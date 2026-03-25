@@ -1,0 +1,21 @@
+/** Shared tokens — light surfaces, orange actions (Gluestack + raw props). */
+export const ui = {
+  screenBg: '#ffffff',
+  surface: '#f9fafb',
+  surface2: '#f3f4f6',
+  border: '#e5e7eb',
+  borderStrong: '#d1d5db',
+  accent: '#ea580c',
+  accentHover: '#c2410c',
+  accentText: '#ffffff',
+  accentMuted: '#fff7ed',
+  label: '#374151',
+  text: '#111827',
+  textMuted: '#6b7280',
+  danger: '#dc2626',
+  warning: '#d97706',
+  marketLightBg: '#ffffff',
+  marketHeroFrom: '#fff7ed',
+  marketHeroTo: '#ffffff',
+  marketHeroFromDark: '#fff7ed',
+} as const;

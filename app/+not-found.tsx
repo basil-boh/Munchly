@@ -1,40 +1,23 @@
+import { Text, VStack } from '@gluestack-ui/themed';
 import { Link, Stack } from 'expo-router';
-import { StyleSheet } from 'react-native';
 
-import { Text, View } from '@/components/Themed';
+import { PrimaryButton, Screen } from '@/components/ui';
+import { ui } from '@/components/ui/theme';
 
 export default function NotFoundScreen() {
   return (
     <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
-        <Text style={styles.title}>This screen doesn't exist.</Text>
-
-        <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home screen!</Text>
-        </Link>
-      </View>
+      <Stack.Screen options={{ headerShown: false }} />
+      <Screen>
+        <VStack flex={1} justifyContent="center" alignItems="center" px="$6" space="lg">
+          <Text fontSize="$xl" fontWeight="$bold" color={ui.text} textAlign="center">
+            This screen doesn&apos;t exist.
+          </Text>
+          <Link href="/" asChild>
+            <PrimaryButton>Go to home</PrimaryButton>
+          </Link>
+        </VStack>
+      </Screen>
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
-  linkText: {
-    fontSize: 14,
-    color: '#2e78b7',
-  },
-});
