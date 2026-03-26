@@ -11,10 +11,11 @@ import { ActivityIndicator, Alert, Platform } from 'react-native';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
-import { GhostDangerButton, PrimaryButton, Screen, SectionLabel, MutedText } from '@/components/ui';
+import { AppTextInput } from '@/components/ui/Fields';
+import { ErrorText, GhostDangerButton, PrimaryButton, Screen, SectionLabel, MutedText } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchMyProfile, uploadProfileAvatar } from '@/lib/api';
+import { fetchMyProfile, updateMyUsername, uploadProfileAvatar } from '@/lib/api';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -43,6 +44,10 @@ export default function ProfileScreen() {
   const { user, configured, signOut } = useAuth();
   const [locationLabel, setLocationLabel] = useState<string | null>(null);
   const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
+  const [usernameInput, setUsernameInput] = useState('');
+  const [usernameFieldError, setUsernameFieldError] = useState(false);
+  const [usernameMessage, setUsernameMessage] = useState<string | null>(null);
+  const [usernameSaving, setUsernameSaving] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
 
@@ -51,6 +56,9 @@ export default function ProfileScreen() {
     try {
       const p = await fetchMyProfile(user.id);
       setProfileDisplayName(p.display_name);
+      setUsernameInput(p.username ?? '');
+      setUsernameFieldError(false);
+      setUsernameMessage(null);
       setAvatarUrl(p.avatar_url);
     } catch {
       // Row may not exist yet; ignore
@@ -111,6 +119,24 @@ export default function ProfileScreen() {
     const { status } = await Notifications.requestPermissionsAsync();
     void Haptics.selectionAsync();
     Alert.alert('Notifications', status === 'granted' ? 'You are opted in.' : 'Permission not granted.');
+  }
+
+  async function saveUsername() {
+    if (!user || !configured) return;
+    setUsernameMessage(null);
+    setUsernameFieldError(false);
+    setUsernameSaving(true);
+    try {
+      await updateMyUsername(user.id, usernameInput);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await refreshProfile();
+    } catch (e) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setUsernameFieldError(true);
+      setUsernameMessage(e instanceof Error ? e.message : 'Could not save username');
+    } finally {
+      setUsernameSaving(false);
+    }
   }
 
   async function useLocation() {
@@ -183,6 +209,39 @@ export default function ProfileScreen() {
             You are browsing as a guest. Sign in to sell and use family menus.
           </Text>
         )}
+        {user ? (
+          <>
+            <SectionLabel mt="$2">Username</SectionLabel>
+            <MutedText fontSize="$sm" mb="$2">
+              Lowercase letters, numbers, and underscores (3–30 characters). Saved handle must be unique.
+            </MutedText>
+            <AppTextInput
+              label="Public username"
+              placeholder="e.g. homecook_sam"
+              value={usernameInput}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+              hasError={usernameFieldError}
+              onChangeText={(t) => {
+                setUsernameInput(t);
+                setUsernameFieldError(false);
+                setUsernameMessage(null);
+              }}
+            />
+            {usernameMessage ? (
+              <ErrorText mb="$2" accessibilityLiveRegion="polite">
+                {usernameMessage}
+              </ErrorText>
+            ) : null}
+            <PrimaryButton
+              onPress={() => void saveUsername()}
+              loading={usernameSaving}
+              isDisabled={usernameSaving}>
+              Save username
+            </PrimaryButton>
+          </>
+        ) : null}
         {!user ? (
           <PrimaryButton onPress={() => router.push('/login')}>Sign in</PrimaryButton>
         ) : (

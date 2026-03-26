@@ -42,14 +42,32 @@ export async function ensureUserProfile(userId: string, displayNameFallback: str
   if (error) throw error;
 }
 
+function normalizeListingSeller(row: Record<string, unknown>): Listing {
+  const { seller: raw, ...rest } = row;
+  let seller: Listing['seller'];
+  if (raw == null) seller = null;
+  else if (Array.isArray(raw)) seller = (raw[0] ?? null) as Listing['seller'];
+  else seller = raw as Listing['seller'];
+  return { ...(rest as Listing), seller };
+}
+
 export async function fetchListings(): Promise<Listing[]> {
   const { data, error } = await supabase
     .from('listings')
-    .select('*')
+    .select(
+      `
+      *,
+      seller:profiles (
+        display_name,
+        avatar_url,
+        username
+      )
+    `
+    )
     .eq('is_available', true)
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []) as Listing[];
+  return (data ?? []).map((row) => normalizeListingSeller(row as Record<string, unknown>));
 }
 
 export async function createListing(input: {
@@ -198,17 +216,73 @@ export async function uploadFamilyDishImage(userId: string, uri: string, mime?: 
 export async function fetchMyProfile(userId: string): Promise<{
   display_name: string | null;
   avatar_url: string | null;
+  username: string | null;
 }> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('display_name, avatar_url')
+    .select('display_name, avatar_url, username')
     .eq('id', userId)
     .single();
   if (error) throw error;
   return {
     display_name: (data?.display_name as string | null) ?? null,
     avatar_url: (data?.avatar_url as string | null) ?? null,
+    username: (data?.username as string | null) ?? null,
   };
+}
+
+const USERNAME_RE = /^[a-z0-9_]{3,30}$/;
+
+/** Lowercase trimmed handle for storage and uniqueness checks. */
+export function normalizeUsername(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+/** Returns a user-facing error string, or null if the format is valid (including empty = clear). */
+export function usernameFormatError(normalized: string): string | null {
+  if (normalized.length === 0) return null;
+  if (normalized.length < 3) return 'At least 3 characters';
+  if (normalized.length > 30) return 'At most 30 characters';
+  if (!USERNAME_RE.test(normalized)) return 'Use lowercase letters, numbers, and underscores only';
+  return null;
+}
+
+/** True if another profile already uses this username (case-insensitive: pass normalized). */
+export async function isUsernameTakenByOther(username: string, currentUserId: string): Promise<boolean> {
+  if (!username) return false;
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('username', username)
+    .neq('id', currentUserId)
+    .maybeSingle();
+  if (error) throw error;
+  return data != null;
+}
+
+/** Pass raw input; empty clears username. Throws on validation or unique violation. */
+export async function updateMyUsername(userId: string, rawInput: string): Promise<void> {
+  const normalized = normalizeUsername(rawInput);
+  const fmt = usernameFormatError(normalized);
+  if (fmt) throw new Error(fmt);
+
+  if (normalized === '') {
+    const { error } = await supabase.from('profiles').update({ username: null }).eq('id', userId);
+    if (error) throw error;
+    return;
+  }
+
+  const taken = await isUsernameTakenByOther(normalized, userId);
+  if (taken) throw new Error('That username is already taken');
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ username: normalized })
+    .eq('id', userId);
+  if (error) {
+    if (error.code === '23505') throw new Error('That username is already taken');
+    throw error;
+  }
 }
 
 /**

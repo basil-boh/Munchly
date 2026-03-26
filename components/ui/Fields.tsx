@@ -15,8 +15,9 @@ type InputFieldProps = ComponentProps<typeof InputField>;
 
 export function AppTextInput({
   label,
+  hasError,
   ...fieldProps
-}: { label: string } & InputFieldProps) {
+}: { label: string; hasError?: boolean } & InputFieldProps) {
   return (
     <FormControl mb="$4">
       <FormControlLabel mb="$1">
@@ -24,7 +25,12 @@ export function AppTextInput({
           {label}
         </FormControlLabelText>
       </FormControlLabel>
-      <Input variant="outline" size="md" borderColor={ui.border} bg={ui.screenBg}>
+      <Input
+        variant="outline"
+        size="md"
+        borderColor={hasError ? ui.danger : ui.border}
+        borderWidth={hasError ? 2 : 1}
+        bg={ui.screenBg}>
         <InputField placeholderTextColor={ui.textMuted} color={ui.text} {...fieldProps} />
       </Input>
     </FormControl>

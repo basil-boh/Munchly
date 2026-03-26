@@ -7,12 +7,19 @@ export type Listing = {
   image_url: string;
   is_available: boolean;
   created_at: string;
+  /** From `profiles` embed when fetching listings (seller may be missing if RLS blocks). */
+  seller?: {
+    display_name: string | null;
+    avatar_url: string | null;
+    username: string | null;
+  } | null;
 };
 
 export type Profile = {
   id: string;
   display_name: string | null;
   avatar_url: string | null;
+  username: string | null;
 };
 
 export type Family = {
