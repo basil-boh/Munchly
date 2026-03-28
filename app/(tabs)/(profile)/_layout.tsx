@@ -11,6 +11,7 @@ export default function ProfileStackLayout() {
     return (
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="family" options={{ headerShown: false }} />
       </Stack>
     );
   }
@@ -19,6 +20,7 @@ export default function ProfileStackLayout() {
   return (
     <Stack screenOptions={header}>
       <Stack.Screen name="index" options={{ title: 'Profile', headerLargeTitle: false }} />
+      <Stack.Screen name="family" options={{ headerShown: false }} />
     </Stack>
   );
 }

@@ -18,9 +18,9 @@ export default function TabLayout() {
         <Icon sf="camera.fill" />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="family">
-        <Label>Family</Label>
-        <Icon sf="person.3.fill" />
+      <NativeTabs.Trigger name="location">
+        <Label>Location</Label>
+        <Icon sf="location.fill" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="(profile)">

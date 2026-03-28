@@ -23,6 +23,11 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'com.basil.mealprep.app',
+    config: {
+      googleMaps: {
+        apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY ?? '',
+      },
+    },
     adaptiveIcon: {
       backgroundColor: '#E6F4FE',
       foregroundImage: './assets/images/android-icon-foreground.png',
@@ -65,6 +70,13 @@ const config: ExpoConfig = {
       'expo-notifications',
       {
         sounds: [],
+      },
+    ],
+    [
+      'expo-maps',
+      {
+        requestLocationPermission: true,
+        locationPermission: 'Meal Prep uses your location to show where you are on the map.',
       },
     ],
     'expo-font',

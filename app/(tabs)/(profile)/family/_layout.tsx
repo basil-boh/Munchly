@@ -12,7 +12,10 @@ export default function FamilyStackLayout() {
     <Stack screenOptions={nativeHeader}>
       <Stack.Screen
         name="index"
-        options={Platform.OS === 'ios' ? { headerShown: false } : { title: 'Family' }}
+        options={{
+          title: 'Family',
+          ...(Platform.OS === 'ios' ? { headerShown: false } : {}),
+        }}
       />
       <Stack.Screen name="members" options={{ title: 'Members' }} />
       <Stack.Screen name="dishes" options={{ title: 'Dishes' }} />

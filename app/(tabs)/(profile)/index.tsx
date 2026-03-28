@@ -253,6 +253,12 @@ export default function ProfileScreen() {
             Sign out
           </GhostDangerButton>
         )}
+        <SectionLabel mt="$2">Family</SectionLabel>
+        <SettingsRow
+          title="Family hub"
+          hint="Menu nights, members, dishes, tastes"
+          onPress={() => router.push('/family')}
+        />
         <SectionLabel mt="$2">Device features</SectionLabel>
         <VStack space="xs">
           <SettingsRow title="Notification permissions" hint="Expo Notifications" onPress={() => void enableNotifications()} />
