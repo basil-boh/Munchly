@@ -18,4 +18,26 @@ export const ui = {
   marketHeroFrom: '#fff7ed',
   marketHeroTo: '#ffffff',
   marketHeroFromDark: '#fff7ed',
+  /** Marketplace listing card (Figma) */
+  marketCardTitle: '#303333',
+  marketCardMuted: '#5D605F',
+  marketCardPrice: '#954A2E',
+  marketCardStar: '#F59E0B',
+  marketCardDot: 'rgba(176, 178, 177, 0.5)',
+  marketCardFavBg: 'rgba(255, 255, 255, 0.8)',
+  /** Marketplace search field (Figma) */
+  marketSearchBg: '#F4F3F2',
+  marketSearchIcon: '#797B7A',
+  marketSearchPlaceholder: 'rgba(93, 96, 95, 0.6)',
+  /** Listing detail screen (Figma) */
+  listingHeroBg: '#F8EBE7',
+  listingAccent: '#A93702',
+  listingAccentSoft: '#FFB59C',
+  listingTitle: '#201A18',
+  listingBody: '#58423A',
+  listingCategoryPillBg: '#DDE1D5',
+  listingCategoryPillText: '#5F645A',
+  listingSellerCardBg: '#FEF1ED',
+  listingStar: '#F26B38',
+  listingDivider: 'rgba(224, 192, 181, 0.15)',
 } as const;

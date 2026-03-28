@@ -1,14 +1,29 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Box, HStack, Pressable, ScrollView, Spinner, Text } from '@gluestack-ui/themed';
+import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Modal, Platform, Pressable as RNPressable, RefreshControl, StyleSheet, View } from 'react-native';
+import {
+  FlatList,
+  Modal,
+  Platform,
+  Pressable as RNPressable,
+  RefreshControl,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
+import { OrderProgressIcon } from '@/components/icons/OrderProgressIcon';
 import { ListingCard } from '@/components/ListingCard';
 import { ErrorText, Screen, ScreenSubtitle, ScreenTitle } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
-import { fetchListings } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
+import { fetchListings, fetchMyProfile } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
@@ -47,8 +62,67 @@ const MARKET_FILTERS = [
 
 type MarketFilterKey = (typeof MARKET_FILTERS)[number]['key'];
 
+const HEADER_AVATAR_SIZE = 36;
+
+function MarketFilterChip({
+  active,
+  label,
+  onPress,
+  accessibilityLabel,
+}: {
+  active: boolean;
+  label: string;
+  onPress: () => void;
+  accessibilityLabel: string;
+}) {
+  const useGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
+  const inner = (
+    <RNPressable
+      onPress={onPress}
+      style={styles.filterChipPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={accessibilityLabel}>
+      <Text
+        color={active ? ui.accentText : ui.label}
+        fontWeight={active ? '$bold' : '$normal'}
+        fontSize="$sm"
+        numberOfLines={1}
+        ellipsizeMode="tail">
+        {label}
+      </Text>
+    </RNPressable>
+  );
+
+  if (useGlass) {
+    return (
+      <GlassView
+        glassEffectStyle="regular"
+        isInteractive
+        colorScheme="light"
+        tintColor={active ? ui.accent : '#ffffff'}
+        style={styles.filterChipGlass}>
+        {inner}
+      </GlassView>
+    );
+  }
+
+  return (
+    <View style={[styles.filterChipFallback, active && styles.filterChipFallbackActive]}>{inner}</View>
+  );
+}
+
+function headerProfileInitial(email: string | undefined): string {
+  const e = email?.trim();
+  if (e && e.length > 0) return e[0].toUpperCase();
+  return '?';
+}
+
 export default function MarketplaceScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { user, configured: authConfigured } = useAuth();
+  const [headerAvatarUrl, setHeaderAvatarUrl] = useState<string | null>(null);
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -56,8 +130,41 @@ export default function MarketplaceScreen() {
   const [activeFilter, setActiveFilter] = useState<MarketFilterKey>('all');
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const [selectedNeighbourhood, setSelectedNeighbourhood] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const heroColors = useMemo(() => [ui.marketHeroFrom, ui.marketHeroTo] as const, []);
+
+  const filteredListings = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return listings;
+    return listings.filter((l) => l.title.toLowerCase().includes(q));
+  }, [listings, searchQuery]);
+
+  useEffect(() => {
+    if (!authConfigured || !isSupabaseConfigured || !user?.id) {
+      setHeaderAvatarUrl(null);
+      return;
+    }
+    let cancelled = false;
+    fetchMyProfile(user.id)
+      .then((p) => {
+        if (!cancelled) setHeaderAvatarUrl(p.avatar_url);
+      })
+      .catch(() => {
+        if (!cancelled) setHeaderAvatarUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authConfigured, user?.id]);
+
+  const onOrderProgressPress = useCallback(() => {
+    // TODO: order progress
+  }, []);
+
+  const onHeaderProfilePress = useCallback(() => {
+    // TODO: profile / account action
+  }, []);
 
   const onFilterPress = useCallback((key: MarketFilterKey) => {
     if (key === 'location') {
@@ -115,13 +222,97 @@ export default function MarketplaceScreen() {
             borderBottomLeftRadius: 20,
             borderBottomRightRadius: 20,
           }}>
-          <ScreenTitle tone="onLight" mb="$0">
-            Home cooks near you
-          </ScreenTitle>
-          <ScreenSubtitle tone="onLight" mt="$1" lineHeight="$md">
-            Discover plates from neighborhood kitchens. Tap a card to view details (coming next).
-          </ScreenSubtitle>
+          <HStack alignItems="flex-start" justifyContent="space-between" space="md" width="100%">
+            <Box flex={1} minWidth={0} pr="$1">
+              <ScreenTitle tone="onLight" mb="$0" numberOfLines={2}>
+                Hidden gems near you
+              </ScreenTitle>
+            </Box>
+            <HStack alignItems="center" space="md" flexShrink={0} pt="$0.5">
+              <Pressable
+                onPress={onOrderProgressPress}
+                accessibilityRole="button"
+                accessibilityLabel="Order progress"
+                p="$1"
+                hitSlop={8}>
+                <OrderProgressIcon height={20} />
+              </Pressable>
+              <Pressable
+                onPress={onHeaderProfilePress}
+                accessibilityRole="button"
+                accessibilityLabel="Your profile"
+                hitSlop={8}>
+                {headerAvatarUrl ? (
+                  <Image
+                    source={{ uri: headerAvatarUrl }}
+                    style={{
+                      width: HEADER_AVATAR_SIZE,
+                      height: HEADER_AVATAR_SIZE,
+                      borderRadius: HEADER_AVATAR_SIZE / 2,
+                      backgroundColor: ui.surface2,
+                    }}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Box
+                    width={HEADER_AVATAR_SIZE}
+                    height={HEADER_AVATAR_SIZE}
+                    borderRadius={HEADER_AVATAR_SIZE / 2}
+                    bg={ui.surface2}
+                    borderWidth={1}
+                    borderColor={ui.border}
+                    alignItems="center"
+                    justifyContent="center">
+                    <Text color={ui.marketCardMuted} fontWeight="$bold" fontSize="$sm">
+                      {headerProfileInitial(user?.email)}
+                    </Text>
+                  </Box>
+                )}
+              </Pressable>
+            </HStack>
+          </HStack>
         </LinearGradient>
+      </Box>
+
+      <Box alignSelf="stretch" px="$5" pt="$2" pb="$3" bg={ui.marketLightBg}>
+        <Box position="relative" height={56} alignSelf="stretch" borderRadius={12} bg={ui.marketSearchBg}>
+          <Box
+            position="absolute"
+            left={16}
+            top={0}
+            bottom={0}
+            width={18}
+            justifyContent="center"
+            alignItems="center"
+            zIndex={1}
+            pointerEvents="none">
+            <Ionicons name="search" size={18} color={ui.marketSearchIcon} />
+          </Box>
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search for local treasures..."
+            placeholderTextColor={ui.marketSearchPlaceholder}
+            accessibilityLabel="Search listings by title"
+            style={[styles.searchInput, searchQuery.length > 0 ? styles.searchInputWithClear : null]}
+          />
+          {searchQuery.length > 0 ? (
+            <Pressable
+              position="absolute"
+              right={10}
+              top={0}
+              bottom={0}
+              width={40}
+              justifyContent="center"
+              alignItems="center"
+              zIndex={2}
+              onPress={() => setSearchQuery('')}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search">
+              <Ionicons name="close" size={22} color={ui.marketSearchIcon} />
+            </Pressable>
+          ) : null}
+        </Box>
       </Box>
 
       <ScrollView
@@ -140,28 +331,13 @@ export default function MarketplaceScreen() {
             const chipLabel =
               key === 'location' && selectedNeighbourhood ? selectedNeighbourhood : label;
             return (
-              <Pressable
+              <MarketFilterChip
                 key={key}
+                active={on}
+                label={chipLabel}
                 onPress={() => onFilterPress(key)}
-                px="$4"
-                py="$2"
-                rounded="$full"
-                borderWidth={1}
-                borderColor={on ? ui.accent : ui.border}
-                bg={on ? ui.accent : ui.surface2}
-                maxWidth={200}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={`Filter: ${chipLabel}`}>
-                <Text
-                  color={on ? ui.accentText : ui.label}
-                  fontWeight={on ? '$bold' : '$normal'}
-                  fontSize="$sm"
-                  numberOfLines={1}
-                  ellipsizeMode="tail">
-                  {chipLabel}
-                </Text>
-              </Pressable>
+                accessibilityLabel={`Filter: ${chipLabel}`}
+              />
             );
           })}
         </HStack>
@@ -248,12 +424,21 @@ export default function MarketplaceScreen() {
           <FlatList<Listing>
             style={{ flex: 1 }}
             contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
-            data={listings}
+            data={filteredListings}
             keyExtractor={(item) => item.id}
             contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ui.accent} />}
-            ListEmptyComponent={isSupabaseConfigured ? <MutedEmpty /> : null}
-            renderItem={({ item }) => <ListingCard listing={item} />}
+            ListEmptyComponent={
+              isSupabaseConfigured ? (
+                <MarketEmpty listingCount={listings.length} searchQuery={searchQuery} />
+              ) : null
+            }
+            renderItem={({ item }) => (
+              <ListingCard
+                listing={item}
+                onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })}
+              />
+            )}
           />
         </Box>
       )}
@@ -261,7 +446,17 @@ export default function MarketplaceScreen() {
   );
 }
 
-function MutedEmpty() {
+function MarketEmpty({ listingCount, searchQuery }: { listingCount: number; searchQuery: string }) {
+  const q = searchQuery.trim();
+  if (listingCount > 0 && q) {
+    return (
+      <Box px="$4" mt="$8" alignItems="center">
+        <ScreenSubtitle tone="onLight" textAlign="center">
+          No dishes match your search. Try a different title.
+        </ScreenSubtitle>
+      </Box>
+    );
+  }
   return (
     <Box px="$4" mt="$8" alignItems="center">
       <ScreenSubtitle tone="onLight" textAlign="center">
@@ -270,3 +465,47 @@ function MutedEmpty() {
     </Box>
   );
 }
+
+const styles = StyleSheet.create({
+  searchInput: {
+    width: '100%',
+    height: 56,
+    paddingLeft: 48,
+    paddingRight: 16,
+    paddingTop: 17,
+    paddingBottom: 17,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '500',
+    color: ui.marketCardTitle,
+    ...Platform.select({ android: { textAlignVertical: 'center' as const } }),
+  },
+  searchInputWithClear: {
+    paddingRight: 48,
+  },
+  filterChipGlass: {
+    maxWidth: 200,
+    alignSelf: 'flex-start',
+    borderRadius: 9999,
+    overflow: 'hidden',
+  },
+  filterChipPress: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  filterChipFallback: {
+    maxWidth: 200,
+    alignSelf: 'flex-start',
+    borderRadius: 9999,
+    borderWidth: 1,
+    borderColor: ui.border,
+    backgroundColor: ui.surface2,
+    overflow: 'hidden',
+  },
+  filterChipFallbackActive: {
+    borderColor: ui.accent,
+    backgroundColor: ui.accent,
+  },
+});

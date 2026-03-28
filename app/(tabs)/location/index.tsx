@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Box, HStack, Pressable, ScrollView, Spinner, Text, VStack } from '@gluestack-ui/themed';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, StyleSheet, View } from 'react-native';
@@ -365,6 +366,41 @@ export default function LocationTabScreen() {
 
   const { AppleMaps, GoogleMaps } = expoMaps;
 
+  const useMapNavLiquidGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
+
+  const mapNavCardContent = (
+    <>
+      {navExpanded ? (
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          {navigationCard}
+        </ScrollView>
+      ) : (
+        <HStack justifyContent="space-between" alignItems="center">
+          <VStack flex={1} mr="$3">
+            <Text fontSize="$sm" color={ui.text} fontWeight="$semibold" numberOfLines={1}>
+              {destinationQuery || 'Destination'}
+            </Text>
+            {navigating ? (
+              <MutedText fontSize="$xs">Calculating route…</MutedText>
+            ) : (
+              <MutedText fontSize="$xs">Showing route</MutedText>
+            )}
+          </VStack>
+          <Pressable
+            onPress={() => setNavExpanded(true)}
+            py="$1"
+            px="$3"
+            bg={ui.accentMuted}
+            borderRadius="$sm">
+            <Text color={ui.accent} fontSize="$sm" fontWeight="$bold">
+              Edit
+            </Text>
+          </Pressable>
+        </HStack>
+      )}
+    </>
+  );
+
   const markers = [
     ...(origin
       ? [
@@ -457,48 +493,34 @@ export default function LocationTabScreen() {
           />
         )}
 
-        <Box
-          position="absolute"
-          left={12}
-          right={12}
-          top={insets.top + 8}
-          maxHeight="55%"
-          bg={ui.screenBg}
-          opacity={0.97}
-          px="$3"
-          py="$3"
-          borderRadius="$xl"
-          borderWidth={1}
-          borderColor={ui.border}>
-          {navExpanded ? (
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              {navigationCard}
-            </ScrollView>
-          ) : (
-            <HStack justifyContent="space-between" alignItems="center">
-              <VStack flex={1} mr="$3">
-                <Text fontSize="$sm" color={ui.text} fontWeight="$semibold" numberOfLines={1}>
-                  {destinationQuery || 'Destination'}
-                </Text>
-                {navigating ? (
-                  <MutedText fontSize="$xs">Calculating route…</MutedText>
-                ) : (
-                  <MutedText fontSize="$xs">Showing route</MutedText>
-                )}
-              </VStack>
-              <Pressable
-                onPress={() => setNavExpanded(true)}
-                py="$1"
-                px="$3"
-                bg={ui.accentMuted}
-                borderRadius="$sm">
-                <Text color={ui.accent} fontSize="$sm" fontWeight="$bold">
-                  Edit
-                </Text>
-              </Pressable>
-            </HStack>
-          )}
-        </Box>
+        {useMapNavLiquidGlass ? (
+          <GlassView
+            glassEffectStyle="regular"
+            isInteractive
+            colorScheme="light"
+            tintColor="#ffffff"
+            style={[styles.navCardGlass, { top: insets.top + 8 }]}>
+            <Box px="$3" py="$3" bg="transparent">
+              {mapNavCardContent}
+            </Box>
+          </GlassView>
+        ) : (
+          <Box
+            position="absolute"
+            left={12}
+            right={12}
+            top={insets.top + 8}
+            maxHeight="55%"
+            bg={ui.screenBg}
+            opacity={0.97}
+            px="$3"
+            py="$3"
+            borderRadius="$xl"
+            borderWidth={1}
+            borderColor={ui.border}>
+            {mapNavCardContent}
+          </Box>
+        )}
       </View>
     </Screen>
   );
@@ -507,5 +529,13 @@ export default function LocationTabScreen() {
 const styles = StyleSheet.create({
   fill: {
     flex: 1,
+  },
+  navCardGlass: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    maxHeight: '55%',
+    borderRadius: 16,
+    overflow: 'hidden',
   },
 });

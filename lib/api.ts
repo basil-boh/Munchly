@@ -70,6 +70,26 @@ export async function fetchListings(): Promise<Listing[]> {
   return (data ?? []).map((row) => normalizeListingSeller(row as Record<string, unknown>));
 }
 
+export async function fetchListingById(id: string): Promise<Listing | null> {
+  const { data, error } = await supabase
+    .from('listings')
+    .select(
+      `
+      *,
+      seller:profiles (
+        display_name,
+        avatar_url,
+        username
+      )
+    `
+    )
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return normalizeListingSeller(data as Record<string, unknown>);
+}
+
 export async function createListing(input: {
   title: string;
   description: string;

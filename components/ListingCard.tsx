@@ -1,7 +1,9 @@
 import * as Haptics from 'expo-haptics';
+import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
+import { Ionicons } from '@expo/vector-icons';
 import { Box, HStack, Text, VStack } from '@gluestack-ui/themed';
-import { Pressable } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { ui } from '@/components/ui/theme';
@@ -9,9 +11,12 @@ import type { Listing } from '@/lib/types';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-const AVATAR_SIZE = 40;
-/** Room for @username under avatar (truncates with ellipsis). */
-const SELLER_COL_WIDTH = 104;
+/** Design width / hero image height from Figma. */
+const IMAGE_ASPECT = 342 / 213.75;
+const FAV_SIZE = 40;
+/** Small circular seller avatar beside title (fixed diameter). */
+const SELLER_AVATAR_SIZE = 40;
+const AVATAR_RING = 1.5;
 
 function formatPrice(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
@@ -23,6 +28,78 @@ function sellerInitial(listing: Listing): string {
   const name = listing.seller?.display_name?.trim();
   if (name) return name.slice(0, 1).toUpperCase();
   return '?';
+}
+
+function sellerLabel(listing: Listing): string {
+  if (listing.seller?.username?.trim()) return `@${listing.seller.username}`;
+  if (listing.seller?.display_name?.trim()) return listing.seller.display_name;
+  return 'Local cook';
+}
+
+function ListingFavBadge({ onPress }: { onPress: () => void }) {
+  const useGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
+  const inner = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Save listing"
+      onPress={onPress}
+      style={({ pressed }) => [styles.favPress, { opacity: pressed ? 0.85 : 1 }]}>
+      <Ionicons name="heart-outline" size={20} color={ui.marketCardPrice} />
+    </Pressable>
+  );
+
+  if (useGlass) {
+    return (
+      <GlassView
+        glassEffectStyle="regular"
+        isInteractive
+        colorScheme="light"
+        tintColor="#ffffff"
+        style={styles.favGlass}>
+        {inner}
+      </GlassView>
+    );
+  }
+
+  return <View style={styles.favFallback}>{inner}</View>;
+}
+
+/** Circular profile image; top-aligned beside title block. */
+function SellerDisplayThumb({ listing }: { listing: Listing }) {
+  const r = SELLER_AVATAR_SIZE / 2;
+  if (listing.seller?.avatar_url) {
+    return (
+      <Box
+        width={SELLER_AVATAR_SIZE}
+        height={SELLER_AVATAR_SIZE}
+        borderRadius={r}
+        overflow="hidden"
+        borderWidth={AVATAR_RING}
+        borderColor={ui.screenBg}
+        bg={ui.surface2}>
+        <Image
+          source={{ uri: listing.seller.avatar_url }}
+          style={StyleSheet.absoluteFillObject}
+          contentFit="cover"
+        />
+      </Box>
+    );
+  }
+  return (
+    <Box
+      width={SELLER_AVATAR_SIZE}
+      height={SELLER_AVATAR_SIZE}
+      borderRadius={r}
+      borderWidth={AVATAR_RING}
+      borderColor={ui.border}
+      bg={ui.surface2}
+      alignItems="center"
+      justifyContent="center">
+      <Text color={ui.marketCardMuted} fontWeight="$bold" fontSize="$sm">
+        {sellerInitial(listing)}
+      </Text>
+    </Box>
+  );
 }
 
 export function ListingCard({ listing, onPress }: { listing: Listing; onPress?: () => void }) {
@@ -43,71 +120,136 @@ export function ListingCard({ listing, onPress }: { listing: Listing; onPress?: 
       }}
       onPress={onPress}
       style={animatedStyle}>
-      <Box bg={ui.screenBg} rounded="$2xl" overflow="hidden" mb="$3.5" borderWidth={1} borderColor={ui.border}>
-        <Image source={{ uri: listing.image_url }} style={{ width: '100%', height: 180 }} contentFit="cover" />
-        <VStack pt="$3" pb="$3" pr="$3" pl={0} style={{ marginLeft: -16 }}>
-          <HStack alignItems="flex-start" space="xs">
-            <VStack alignItems="center" width={SELLER_COL_WIDTH} flexShrink={0}>
-              {listing.seller?.avatar_url ? (
-                <Image
-                  source={{ uri: listing.seller.avatar_url }}
-                  style={{
-                    width: AVATAR_SIZE,
-                    height: AVATAR_SIZE,
-                    borderRadius: AVATAR_SIZE / 2,
-                    backgroundColor: ui.surface2,
-                  }}
-                  contentFit="cover"
-                />
-              ) : (
-                <Box
-                  width={AVATAR_SIZE}
-                  height={AVATAR_SIZE}
-                  borderRadius={AVATAR_SIZE / 2}
-                  bg={ui.surface2}
-                  borderWidth={1}
-                  borderColor={ui.border}
-                  alignItems="center"
-                  justifyContent="center">
-                  <Text color={ui.textMuted} fontWeight="$bold" fontSize="$sm">
-                    {sellerInitial(listing)}
-                  </Text>
-                </Box>
-              )}
-              {listing.seller?.username ? (
-                <Text
-                  color={ui.textMuted}
-                  fontSize="$xs"
-                  fontWeight="$medium"
-                  mt="$1"
-                  numberOfLines={1}
-                  maxWidth={SELLER_COL_WIDTH}
-                  textAlign="center">
-                  @{listing.seller.username}
-                </Text>
-              ) : null}
-            </VStack>
+      <Box mb="$6">
+        {/* Image Card */}
+        <Box
+          bg={ui.screenBg}
+          borderRadius={12}
+          overflow="hidden"
+          style={styles.cardShadow}>
+          <View style={styles.imageWrap}>
+            <View style={{ aspectRatio: IMAGE_ASPECT, width: '100%' }} />
+            <Image
+              source={{ uri: listing.image_url }}
+              style={StyleSheet.absoluteFillObject}
+              contentFit="cover"
+            />
 
-            <VStack flex={1} minWidth={0} justifyContent="flex-start">
-              <VStack space="xs" alignItems="flex-start" style={{ marginLeft: -15 }}>
-                <Text color={ui.text} fontSize="$lg" fontWeight="$bold" numberOfLines={2} textAlign="left">
+            <ListingFavBadge
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }}
+            />
+          </View>
+        </Box>
+
+        {/* Text Body aligned with the image card boundaries */}
+        <VStack pt="$3" space="md" alignItems="flex-start">
+          <HStack alignItems="flex-start" alignSelf="stretch" space="md">
+            <SellerDisplayThumb listing={listing} />
+            <HStack flex={1} minWidth={0} alignItems="flex-start" justifyContent="space-between" space="md">
+              <VStack flex={1} space="xs" alignItems="flex-start" minWidth={0}>
+                <Text
+                  color={ui.marketCardTitle}
+                  fontSize={18}
+                  lineHeight={22}
+                  fontWeight="$bold"
+                  numberOfLines={2}>
                   {listing.title}
                 </Text>
                 {listing.description ? (
-                  <Text color={ui.textMuted} fontSize="$sm" numberOfLines={3} textAlign="left">
+                  <Text
+                    color={ui.marketCardMuted}
+                    fontSize={14}
+                    lineHeight={20}
+                    fontWeight="$medium"
+                    numberOfLines={2}>
                     {listing.description}
                   </Text>
                 ) : null}
               </VStack>
-              <HStack justifyContent="flex-end" mt="$1" width="100%">
-                <Text color={ui.accent} fontWeight="$bold" fontSize="$md">
-                  {formatPrice(listing.price_cents)}
-                </Text>
-              </HStack>
-            </VStack>
+              <Text
+                color={ui.marketCardPrice}
+                fontSize={18}
+                lineHeight={28}
+                fontWeight="$bold"
+                flexShrink={0}>
+                {formatPrice(listing.price_cents)}
+              </Text>
+            </HStack>
+          </HStack>
+
+          <HStack alignItems="center" space="md" alignSelf="stretch" flexWrap="wrap" ml="$1.5">
+            <HStack alignItems="center" space="xs">
+              <Ionicons name="star" size={14} color={ui.marketCardStar} />
+              <Text color={ui.marketCardTitle} fontSize={14} lineHeight={20} fontWeight="$bold">
+                New
+              </Text>
+            </HStack>
+            <Box width={4} height={4} borderRadius={2} bg={ui.marketCardDot} />
+            <Text
+              color={ui.marketCardMuted}
+              fontSize={14}
+              lineHeight={20}
+              fontWeight="$medium"
+              flexShrink={1}
+              numberOfLines={1}>
+              {sellerLabel(listing)}
+            </Text>
           </HStack>
         </VStack>
       </Box>
     </AnimatedPressable>
   );
 }
+
+const styles = StyleSheet.create({
+  cardShadow: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  imageWrap: {
+    position: 'relative',
+    width: '100%',
+  },
+  favGlass: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: FAV_SIZE,
+    height: FAV_SIZE,
+    borderRadius: FAV_SIZE / 2,
+    overflow: 'hidden',
+    zIndex: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  favFallback: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: FAV_SIZE,
+    height: FAV_SIZE,
+    borderRadius: FAV_SIZE / 2,
+    overflow: 'hidden',
+    backgroundColor: ui.marketCardFavBg,
+    zIndex: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  favPress: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
