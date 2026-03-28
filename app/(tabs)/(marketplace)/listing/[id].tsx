@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
@@ -14,7 +15,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
@@ -24,6 +25,9 @@ import type { Listing } from '@/lib/types';
 
 /** Design: hero height / screen width */
 const HERO_HEIGHT_RATIO = 487.5 / 390;
+
+/** Same vertical gradient as the marketplace homepage hero (`LinearGradient` band). */
+const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 
 function formatPrice(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
@@ -110,61 +114,86 @@ export default function ListingDetailScreen() {
 
   if (loading) {
     return (
-      <Screen variant="default" safeAreaEdges={['bottom']}>
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={ui.listingAccent} />
-        </View>
+      <Screen variant="market" safeAreaEdges={['bottom']}>
+        <LinearGradient
+          colors={MARKET_HERO_GRADIENT_COLORS}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[styles.gradientFill, { paddingTop: insets.top }]}>
+          <View style={styles.centered}>
+            <ActivityIndicator size="large" color={ui.listingAccent} />
+          </View>
+        </LinearGradient>
       </Screen>
     );
   }
 
   if (!listing) {
     return (
-      <Screen variant="default" safeAreaEdges={['bottom']}>
-        <View style={[styles.centered, { paddingHorizontal: 24 }]}>
-          <Text style={styles.errorText}>{error ?? 'Listing not found.'}</Text>
-          <Pressable onPress={onBackFallback} accessibilityRole="button">
-            <Text style={styles.errorLink}>Go back</Text>
-          </Pressable>
-        </View>
+      <Screen variant="market" safeAreaEdges={['bottom']}>
+        <LinearGradient
+          colors={MARKET_HERO_GRADIENT_COLORS}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[styles.gradientFill, { paddingTop: insets.top }]}>
+          <View style={[styles.centered, { paddingHorizontal: 24 }]}>
+            <Text style={styles.errorText}>{error ?? 'Listing not found.'}</Text>
+            <Pressable onPress={onBackFallback} accessibilityRole="button">
+              <Text style={styles.errorLink}>Go back</Text>
+            </Pressable>
+          </View>
+        </LinearGradient>
       </Screen>
     );
   }
 
   return (
-    <Screen variant="default" safeAreaEdges={['bottom']}>
-      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <View
-          style={[
-            styles.topNav,
-            {
-              paddingLeft: Math.max(insets.left, 8),
-              paddingRight: Math.max(insets.right, 8),
-            },
-          ]}>
-          <View style={styles.topNavSide}>
-            <BackButtonChrome style={styles.glassBackButton}>
-              <Pressable
-                onPress={onBackFallback}
-                accessibilityRole="button"
-                accessibilityLabel="Back to Marketplace"
-                hitSlop={12}
-                style={styles.backHit}>
-                <Ionicons name="chevron-back" size={26} color={ui.listingAccent} />
-              </Pressable>
-            </BackButtonChrome>
-          </View>
-          <Text style={styles.topNavTitle} numberOfLines={2}>
-            {listing.title}
-          </Text>
-          <View style={styles.topNavSide} />
-        </View>
-
+    <Screen variant="market" safeAreaEdges={['bottom']}>
+      <LinearGradient
+        colors={MARKET_HERO_GRADIENT_COLORS}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={[styles.gradientFill, { paddingTop: insets.top }]}>
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           bounces>
+          <View
+            style={[
+              styles.topNav,
+              {
+                paddingLeft: Math.max(insets.left, 8),
+                paddingRight: Math.max(insets.right, 8),
+              },
+            ]}>
+            <View style={[styles.topNavSide, { zIndex: 1 }]}>
+              <BackButtonChrome style={styles.glassBackButton}>
+                <Pressable
+                  onPress={onBackFallback}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back to Marketplace"
+                  hitSlop={12}
+                  style={styles.backHit}>
+                  <Ionicons name="chevron-back" size={26} color={ui.listingAccent} />
+                </Pressable>
+              </BackButtonChrome>
+            </View>
+            <Text
+              style={[
+                styles.topNavTitle,
+                {
+                  zIndex: 1,
+                  fontSize: 20,
+                  letterSpacing: 0.5,
+                  fontWeight: '800',
+                },
+              ]}>
+              Hearth
+            </Text>
+            <View style={[styles.topNavSide, { zIndex: 1 }]} />
+          </View>
+
           <View style={[styles.heroWrap, { height: heroHeight, backgroundColor: ui.listingHeroBg }]}>
             <Image source={{ uri: listing.image_url }} style={StyleSheet.absoluteFillObject} contentFit="cover" />
           </View>
@@ -182,6 +211,8 @@ export default function ListingDetailScreen() {
                 <Ionicons name="heart-outline" size={20} color={ui.listingAccent} />
               </Pressable>
             </View>
+
+            <Text style={styles.bodyTitle}>{listing.title}</Text>
 
             <View style={styles.ratingRow}>
               <View style={styles.ratingBadge}>
@@ -235,16 +266,19 @@ export default function ListingDetailScreen() {
             </View>
           </View>
         </ScrollView>
-      </SafeAreaView>
+      </LinearGradient>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  gradientFill: {
+    flex: 1,
+  },
   topNav: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: ui.screenBg,
+    backgroundColor: 'transparent',
     paddingVertical: 6,
     gap: 4,
   },
@@ -264,7 +298,7 @@ const styles = StyleSheet.create({
   },
   scroll: {
     flex: 1,
-    backgroundColor: ui.screenBg,
+    backgroundColor: 'transparent',
   },
   scrollContent: {
     paddingBottom: 32,
@@ -296,7 +330,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 32,
     paddingBottom: 8,
-    backgroundColor: ui.screenBg,
+    backgroundColor: 'transparent',
   },
   panelTopRow: {
     flexDirection: 'row',
@@ -318,6 +352,13 @@ const styles = StyleSheet.create({
     letterSpacing: 0.55,
     textTransform: 'uppercase',
     color: ui.listingCategoryPillText,
+  },
+  bodyTitle: {
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: '800',
+    color: ui.listingTitle,
+    marginBottom: 12,
   },
   heartBtn: {
     width: 36,
