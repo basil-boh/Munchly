@@ -1,21 +1,29 @@
 import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
-import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Box, Pressable, Text, VStack } from '@gluestack-ui/themed';
+import { Box, Text as GSText, VStack } from '@gluestack-ui/themed';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Platform } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
-import { AppTextInput } from '@/components/ui/Fields';
-import { ErrorText, GhostDangerButton, PrimaryButton, Screen, SectionLabel, MutedText } from '@/components/ui';
-import { ui } from '@/components/ui/theme';
+import { Screen } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchMyProfile, updateMyUsername, uploadProfileAvatar } from '@/lib/api';
+import { fetchMyProfile, uploadProfileAvatar } from '@/lib/api';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -26,6 +34,26 @@ Notifications.setNotificationHandler({
     shouldShowList: true,
   }),
 });
+
+/** Profile / meal planner UI tokens (Figma). */
+const p = {
+  ink: '#201A18',
+  body: '#53433F',
+  sand: '#EDE4D8',
+  sandDark: '#F9F6F1',
+  editBadge: '#3B6664',
+  mealCardBg: '#F5F0E8',
+  mealBorder: 'rgba(216, 194, 187, 0.3)',
+  orange: '#F26B38',
+  pillBg: '#FFEDE6',
+  pillBorder: 'rgba(242, 107, 56, 0.1)',
+  activityBg: '#F1EAE0',
+  activityBorder: 'rgba(216, 194, 187, 0.2)',
+  divider: 'rgba(216, 194, 187, 0.1)',
+  chevron: '#85736E',
+  danger: '#BA1A1A',
+  rowMuted: '#85736E',
+} as const;
 
 function avatarInitials(email: string | undefined, displayName: string | null): string {
   const n = displayName?.trim();
@@ -41,27 +69,20 @@ function avatarInitials(email: string | undefined, displayName: string | null): 
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user, configured, signOut } = useAuth();
-  const [locationLabel, setLocationLabel] = useState<string | null>(null);
   const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
-  const [usernameInput, setUsernameInput] = useState('');
-  const [usernameFieldError, setUsernameFieldError] = useState(false);
-  const [usernameMessage, setUsernameMessage] = useState<string | null>(null);
-  const [usernameSaving, setUsernameSaving] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
 
   const refreshProfile = useCallback(async () => {
     if (!configured || !user) return;
     try {
-      const p = await fetchMyProfile(user.id);
-      setProfileDisplayName(p.display_name);
-      setUsernameInput(p.username ?? '');
-      setUsernameFieldError(false);
-      setUsernameMessage(null);
-      setAvatarUrl(p.avatar_url);
+      const prof = await fetchMyProfile(user.id);
+      setProfileDisplayName(prof.display_name);
+      setAvatarUrl(prof.avatar_url);
     } catch {
-      // Row may not exist yet; ignore
+      // ignore
     }
   }, [configured, user]);
 
@@ -73,6 +94,8 @@ export default function ProfileScreen() {
     () => avatarInitials(user?.email, profileDisplayName),
     [user?.email, profileDisplayName]
   );
+
+  const displayName = profileDisplayName?.trim() || user?.email?.split('@')[0] || 'Profile';
 
   async function handleAvatarPress() {
     if (!user || !configured) {
@@ -103,186 +126,662 @@ export default function ProfileScreen() {
       const url = await uploadProfileAvatar(user.id, dataUri);
       setAvatarUrl(`${url}?v=${Date.now()}`);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert('Success', 'Profile picture updated');
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'Failed to upload photo. Please try again.');
+      Alert.alert('Error', e instanceof Error ? e.message : 'Failed to upload photo.');
     } finally {
       setAvatarUploading(false);
     }
   }
 
-  async function enableNotifications() {
-    if (Platform.OS === 'web') {
-      Alert.alert('Not available', 'Push notifications are limited on web.');
-      return;
-    }
-    const { status } = await Notifications.requestPermissionsAsync();
+  function goFamilyHub() {
     void Haptics.selectionAsync();
-    Alert.alert('Notifications', status === 'granted' ? 'You are opted in.' : 'Permission not granted.');
+    router.push('/family');
   }
 
-  async function saveUsername() {
-    if (!user || !configured) return;
-    setUsernameMessage(null);
-    setUsernameFieldError(false);
-    setUsernameSaving(true);
-    try {
-      await updateMyUsername(user.id, usernameInput);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await refreshProfile();
-    } catch (e) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setUsernameFieldError(true);
-      setUsernameMessage(e instanceof Error ? e.message : 'Could not save username');
-    } finally {
-      setUsernameSaving(false);
-    }
+  const contentPad = {
+    paddingTop: Math.max(insets.top, 24) + 40,
+    paddingBottom: Math.max(insets.bottom, 24) + 80,
+    paddingHorizontal: 24,
+  };
+
+  if (!configured) {
+    return (
+      <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
+        <Box flex={1} justifyContent="center" px="$5">
+          <ConfigBanner />
+        </Box>
+      </Screen>
+    );
   }
 
-  async function useLocation() {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    void Haptics.selectionAsync();
-    if (status !== 'granted') {
-      Alert.alert('Location', 'Permission not granted.');
-      return;
-    }
-    const pos = await Location.getCurrentPositionAsync({});
-    setLocationLabel(`${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`);
-    Alert.alert('Location saved locally', 'Use this later for nearby seller features.');
+  if (!user) {
+    return (
+      <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
+        <VStack flex={1} justifyContent="center" px="$6" space="md">
+          <GSText fontSize="$xl" fontWeight="$bold" color={p.ink}>
+            Profile
+          </GSText>
+          <GSText color={p.body} lineHeight="$md">
+            Sign in to manage your account and family meal planner.
+          </GSText>
+          <Pressable style={styles.signInBtn} onPress={() => router.push('/login')}>
+            <Text style={styles.signInBtnText}>Sign in</Text>
+          </Pressable>
+        </VStack>
+      </Screen>
+    );
   }
 
   return (
-    <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
-      <VStack flex={1} px="$5" space="md" pb="$6">
-        <Pressable
-          onPress={() => void handleAvatarPress()}
-          accessibilityRole="button"
-          accessibilityLabel="Profile photo"
-          mb="$2">
-          <Box
-            h={120}
-            w={120}
-            borderRadius={60}
-            alignSelf="center"
-            bg={ui.accentMuted}
-            borderWidth={1}
-            borderColor={ui.border}
-            overflow="hidden"
-            alignItems="center"
-            justifyContent="center">
-            {avatarUrl ? (
-              <Image
-                source={{ uri: avatarUrl }}
-                style={{ width: '100%', height: '100%' }}
-                contentFit="cover"
-              />
-            ) : (
-              <Text fontSize="$3xl" fontWeight="$bold" color={ui.textMuted}>
-                {initials}
+    <Screen variant="market" safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.scrollContent, contentPad]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        {/* Profile header */}
+        <View style={styles.profileHeader}>
+          <View style={styles.profileHeaderLeft}>
+            <View style={styles.avatarWrap}>
+              <Pressable onPress={() => void handleAvatarPress()} accessibilityRole="button" accessibilityLabel="Profile photo">
+                <View style={styles.avatarRing}>
+                  {avatarUrl ? (
+                    <Image source={{ uri: avatarUrl }} style={styles.avatarImg} contentFit="cover" />
+                  ) : (
+                    <View style={styles.avatarPlaceholder}>
+                      <Text style={styles.avatarInitials}>{initials}</Text>
+                    </View>
+                  )}
+                  {avatarUploading ? (
+                    <View style={styles.avatarLoading}>
+                      <ActivityIndicator color="#fff" />
+                    </View>
+                  ) : null}
+                </View>
+              </Pressable>
+              <View style={styles.editBadge} pointerEvents="none">
+                <Ionicons name="pencil" size={12} color="#FFFFFF" />
+              </View>
+            </View>
+            <View style={styles.profileTitleBlock}>
+              <Text style={styles.profileName} numberOfLines={1}>
+                {displayName}
               </Text>
-            )}
-            {avatarUploading ? (
-              <Box
-                position="absolute"
-                top={0}
-                left={0}
-                right={0}
-                bottom={0}
-                bg="rgba(0,0,0,0.4)"
-                alignItems="center"
-                justifyContent="center">
-                <ActivityIndicator color="#ffffff" />
-              </Box>
-            ) : null}
-          </Box>
+              <Text style={styles.profileSubtitle} numberOfLines={2}>
+                Your home cooking profile — menus, family, and orders in one place.
+              </Text>
+            </View>
+          </View>
+          <Pressable
+            style={styles.settingsBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            onPress={() => {
+              /* UI only — wire later */
+            }}>
+            <Ionicons name="settings-outline" size={20} color={p.body} />
+          </Pressable>
+        </View>
+
+        {/* Meal planner — navigates to family hub */}
+        <Pressable
+          onPress={goFamilyHub}
+          style={({ pressed }) => [styles.mealCard, pressed && { opacity: 0.96 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Meal planner, open family hub">
+          <View style={styles.mealCardTop}>
+            <View style={styles.mealTitleRow}>
+              <View style={styles.mealIconWrap}>
+                <Ionicons name="calendar-outline" size={18} color={p.orange} />
+              </View>
+              <Text style={styles.mealTitle}>Meal Planner</Text>
+            </View>
+            <View style={styles.activePill}>
+              <Text style={styles.activePillText}>Active</Text>
+            </View>
+          </View>
+
+          <View style={styles.familyList}>
+            <FamilyRow
+              iconBg="#E2E7CC"
+              iconColor="#1A1E0F"
+              icon="people"
+              name="Sarah"
+              tag="Mom"
+              tagBg="#5D624E"
+              tagText="#E2E7CC"
+              initialOn
+            />
+            <FamilyRow
+              iconBg="#BEECE9"
+              iconColor="#00201F"
+              icon="alert-circle-outline"
+              name="Tom"
+              tag="Nuts"
+              tagBg="#BA1A1A"
+              tagText="#FFFFFF"
+              initialOn
+            />
+            <FamilyRowInactive />
+          </View>
+
+          <View style={styles.mealFooter}>
+            <Text style={styles.mealSummary}>3 family members planning</Text>
+            <View style={styles.mealCta}>
+              <Text style={styles.mealCtaText}>Open planner</Text>
+              <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+            </View>
+          </View>
         </Pressable>
-        <Text fontSize="$2xl" fontWeight="$extrabold" color={ui.text}>
-          Account
-        </Text>
-        {!configured ? <ConfigBanner /> : null}
-        {user ? (
-          <Text color={ui.label} fontSize="$md">
-            {user.email}
-          </Text>
-        ) : (
-          <Text color={ui.textMuted} lineHeight="$md">
-            You are browsing as a guest. Sign in to sell and use family menus.
-          </Text>
-        )}
-        {user ? (
-          <>
-            <SectionLabel mt="$2">Username</SectionLabel>
-            <MutedText fontSize="$sm" mb="$2">
-              Lowercase letters, numbers, and underscores (3–30 characters). Saved handle must be unique.
-            </MutedText>
-            <AppTextInput
-              label="Public username"
-              placeholder="e.g. homecook_sam"
-              value={usernameInput}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="username"
-              hasError={usernameFieldError}
-              onChangeText={(t) => {
-                setUsernameInput(t);
-                setUsernameFieldError(false);
-                setUsernameMessage(null);
+
+        {/* Activity & settings */}
+        <View style={styles.activitySection}>
+          <Text style={styles.activityHeading}>Activity & Settings</Text>
+          <View style={styles.activityCard}>
+            <ActivityRow
+              iconBg="rgba(242, 107, 56, 0.1)"
+              iconColor={p.orange}
+              icon="receipt-outline"
+              title="Order History"
+              subtitle="View your last 24 orders"
+              onPress={() => {
+                void Haptics.selectionAsync();
+                router.push('/order-history');
               }}
             />
-            {usernameMessage ? (
-              <ErrorText mb="$2" accessibilityLiveRegion="polite">
-                {usernameMessage}
-              </ErrorText>
-            ) : null}
-            <PrimaryButton
-              onPress={() => void saveUsername()}
-              loading={usernameSaving}
-              isDisabled={usernameSaving}>
-              Save username
-            </PrimaryButton>
-          </>
-        ) : null}
-        {!user ? (
-          <PrimaryButton onPress={() => router.push('/login')}>Sign in</PrimaryButton>
-        ) : (
-          <GhostDangerButton
-            onPress={() => {
-              void signOut();
-              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            }}>
-            Sign out
-          </GhostDangerButton>
-        )}
-        <SectionLabel mt="$2">Family</SectionLabel>
-        <SettingsRow
-          title="Family hub"
-          hint="Menu nights, members, dishes, tastes"
-          onPress={() => router.push('/family')}
-        />
-        <SectionLabel mt="$2">Device features</SectionLabel>
-        <VStack space="xs">
-          <SettingsRow title="Notification permissions" hint="Expo Notifications" onPress={() => void enableNotifications()} />
-          <SettingsRow title="Location (demo)" hint="Expo Location" onPress={() => void useLocation()} />
-        </VStack>
-        {locationLabel ? (
-          <MutedText fontSize="$xs" mt="$1">
-            Last fix: {locationLabel}
-          </MutedText>
-        ) : null}
-      </VStack>
+            <ActivityRow
+              iconBg="rgba(93, 98, 78, 0.1)"
+              iconColor="#5D624E"
+              icon="heart-outline"
+              title="Saved Artisans"
+              subtitle="Manage your favorite HBB stores"
+              onPress={() => {
+                void Haptics.selectionAsync();
+                router.push('/saved-artisans');
+              }}
+            />
+            <ActivityRow
+              iconBg="rgba(59, 102, 100, 0.1)"
+              iconColor="#3B6664"
+              icon="card-outline"
+              title="Payment Methods"
+              subtitle="PayLah! • VISA • GrabPay"
+              onPress={() => {
+                void Haptics.selectionAsync();
+                router.push('/payment-methods');
+              }}
+            />
+            <View style={styles.activityDivider} />
+            <Pressable
+              style={styles.signOutRow}
+              onPress={() => {
+                void signOut();
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Sign out">
+              <View style={[styles.activityIconWrap, { backgroundColor: 'rgba(186, 26, 26, 0.1)' }]}>
+                <Ionicons name="log-out-outline" size={18} color={p.danger} />
+              </View>
+              <Text style={styles.signOutText}>Sign Out</Text>
+              <Ionicons name="chevron-forward" size={14} color={p.chevron} style={styles.rowChevron} />
+            </Pressable>
+          </View>
+        </View>
+      </ScrollView>
     </Screen>
   );
 }
 
-function SettingsRow({ title, hint, onPress }: { title: string; hint: string; onPress: () => void }) {
+/** Profile meal card — orange when on (app primary CTA orange). */
+const TOGGLE_TRACK_OFF = 'rgba(216, 194, 187, 0.6)';
+const TOGGLE_TRACK_ON = p.orange;
+const TOGGLE_IOS_BG = 'rgba(216, 194, 187, 0.5)';
+
+function FamilyRow({
+  iconBg,
+  iconColor,
+  icon,
+  name,
+  tag,
+  tagBg,
+  tagText,
+  initialOn,
+}: {
+  iconBg: string;
+  iconColor: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  name: string;
+  tag: string;
+  tagBg: string;
+  tagText: string;
+  initialOn?: boolean;
+}) {
+  const [on, setOn] = useState(initialOn ?? false);
+
   return (
-    <Pressable onPress={onPress} py="$3.5" borderBottomWidth={1} borderColor={ui.border}>
-      <Text color={ui.text} fontWeight="$semibold">
-        {title}
-      </Text>
-      <MutedText fontSize="$xs" mt="$1">
-        {hint}
-      </MutedText>
+    <View style={styles.familyRow}>
+      <View style={styles.familyRowLeft}>
+        <View style={[styles.familyAvatar, { backgroundColor: iconBg }]}>
+          <Ionicons name={icon} size={16} color={iconColor} />
+        </View>
+        <View>
+          <Text style={styles.familyName}>{name}</Text>
+          <View style={[styles.familyTag, { backgroundColor: tagBg }]}>
+            <Text style={[styles.familyTagText, { color: tagText }]}>{tag}</Text>
+          </View>
+        </View>
+      </View>
+      <Switch
+        value={on}
+        onValueChange={(v) => {
+          void Haptics.selectionAsync();
+          setOn(v);
+        }}
+        trackColor={{ false: TOGGLE_TRACK_OFF, true: TOGGLE_TRACK_ON }}
+        thumbColor="#FFFFFF"
+        ios_backgroundColor={TOGGLE_IOS_BG}
+        accessibilityLabel={`${name}, ${on ? 'on' : 'off'}`}
+      />
+    </View>
+  );
+}
+
+function FamilyRowInactive() {
+  return (
+    <View style={styles.familyRowInactive}>
+      <View style={styles.familyRowLeft}>
+        <View style={[styles.familyAvatar, { backgroundColor: '#E9DFD0' }]}>
+          <Ionicons name="person-outline" size={16} color="#53433F" />
+        </View>
+        <View>
+          <Text style={styles.familyName}>Guest</Text>
+          <View style={[styles.familyTag, { backgroundColor: '#F1EAE0' }]}>
+            <Text style={[styles.familyTagText, { color: p.rowMuted }]}>Pending</Text>
+          </View>
+        </View>
+      </View>
+      <Switch
+        value={false}
+        disabled
+        trackColor={{ false: 'rgba(216, 194, 187, 0.45)', true: TOGGLE_TRACK_ON }}
+        thumbColor="#FFFFFF"
+        ios_backgroundColor="rgba(216, 194, 187, 0.45)"
+      />
+    </View>
+  );
+}
+
+function ActivityRow({
+  iconBg,
+  iconColor,
+  icon,
+  title,
+  subtitle,
+  onPress,
+}: {
+  iconBg: string;
+  iconColor: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  subtitle: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable style={styles.activityRow} onPress={onPress} accessibilityRole="button">
+      <View style={[styles.activityIconWrap, { backgroundColor: iconBg }]}>
+        <Ionicons name={icon} size={20} color={iconColor} />
+      </View>
+      <View style={styles.activityTextCol}>
+        <Text style={styles.activityTitle}>{title}</Text>
+        <Text style={styles.activitySubtitle}>{subtitle}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={14} color={p.chevron} />
     </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    gap: 32,
+    maxWidth: 672,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  profileHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    width: '100%',
+  },
+  profileHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+    flex: 1,
+    minWidth: 0,
+  },
+  avatarWrap: {
+    width: 96,
+    height: 96,
+    position: 'relative',
+  },
+  avatarRing: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    borderWidth: 4,
+    borderColor: p.sand,
+    backgroundColor: 'rgba(255,255,255,0.02)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 4,
+    overflow: 'hidden',
+  },
+  avatarImg: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 44,
+  },
+  avatarPlaceholder: {
+    flex: 1,
+    borderRadius: 44,
+    backgroundColor: p.sand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitials: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: p.body,
+  },
+  avatarLoading: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 27,
+    height: 27,
+    borderRadius: 14,
+    backgroundColor: p.editBadge,
+    borderWidth: 2,
+    borderColor: p.sandDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  profileTitleBlock: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  profileName: {
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '700',
+    color: p.ink,
+  },
+  profileSubtitle: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '500',
+    color: p.body,
+  },
+  settingsBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: p.sand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mealCard: {
+    width: '100%',
+    backgroundColor: p.mealCardBg,
+    borderWidth: 1,
+    borderColor: p.mealBorder,
+    borderRadius: 40,
+    padding: 28,
+    gap: 28,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  mealCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  mealTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  mealIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'rgba(242, 107, 56, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mealTitle: {
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '700',
+    color: p.ink,
+  },
+  activePill: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    backgroundColor: p.pillBg,
+    borderWidth: 1,
+    borderColor: p.pillBorder,
+    borderRadius: 9999,
+  },
+  activePillText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: p.orange,
+  },
+  familyList: {
+    gap: 14,
+  },
+  familyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(216, 194, 187, 0.2)',
+    borderRadius: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  familyRowInactive: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.6)',
+    opacity: 0.85,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(216, 194, 187, 0.4)',
+    borderRadius: 24,
+  },
+  familyRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 16,
+  },
+  familyAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  familyName: {
+    fontSize: 18,
+    lineHeight: 28,
+    fontWeight: '700',
+    color: p.ink,
+    marginBottom: 2,
+  },
+  familyTag: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+    borderRadius: 8,
+  },
+  familyTagText: {
+    fontSize: 10,
+    lineHeight: 15,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  mealFooter: {
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(242, 107, 56, 0.1)',
+    paddingTop: 20,
+    gap: 16,
+    alignItems: 'center',
+  },
+  mealSummary: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '800',
+    color: p.orange,
+  },
+  mealCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: p.orange,
+    borderRadius: 16,
+    paddingVertical: 16,
+    width: '100%',
+    shadowColor: p.orange,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 15,
+    elevation: 6,
+  },
+  mealCtaText: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  activitySection: {
+    gap: 16,
+    width: '100%',
+  },
+  activityHeading: {
+    fontSize: 24,
+    lineHeight: 32,
+    fontWeight: '700',
+    color: p.ink,
+    paddingHorizontal: 4,
+  },
+  activityCard: {
+    backgroundColor: p.activityBg,
+    borderWidth: 1,
+    borderColor: p.activityBorder,
+    borderRadius: 32,
+    padding: 8,
+    gap: 0,
+  },
+  activityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    gap: 16,
+    borderRadius: 16,
+  },
+  activityIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activityTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  activityTitle: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '700',
+    color: p.ink,
+  },
+  activitySubtitle: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500',
+    color: p.body,
+  },
+  activityDivider: {
+    height: 1,
+    backgroundColor: p.divider,
+    marginHorizontal: 8,
+    marginVertical: 4,
+  },
+  signOutRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+    gap: 16,
+    borderRadius: 16,
+  },
+  signOutText: {
+    flex: 1,
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '700',
+    color: p.danger,
+  },
+  rowChevron: {
+    marginLeft: 'auto',
+  },
+  signInBtn: {
+    backgroundColor: p.orange,
+    borderRadius: 9999,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  signInBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+});

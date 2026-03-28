@@ -159,8 +159,12 @@ export default function MarketplaceScreen() {
   }, [authConfigured, user?.id]);
 
   const onOrderProgressPress = useCallback(() => {
-    // TODO: order progress
-  }, []);
+    router.push('/order-progress');
+  }, [router]);
+
+  const onCartPress = useCallback(() => {
+    router.push('/cart');
+  }, [router]);
 
   const onHeaderProfilePress = useCallback(() => {
     // TODO: profile / account action
@@ -225,10 +229,18 @@ export default function MarketplaceScreen() {
           <HStack alignItems="flex-start" justifyContent="space-between" space="md" width="100%">
             <Box flex={1} minWidth={0} pr="$1">
               <ScreenTitle tone="onLight" mb="$0" numberOfLines={2}>
-                Hidden gems near you
+                Hidden gems 
               </ScreenTitle>
             </Box>
             <HStack alignItems="center" space="md" flexShrink={0} pt="$0.5">
+              <Pressable
+                onPress={onCartPress}
+                accessibilityRole="button"
+                accessibilityLabel="Shopping cart"
+                p="$1"
+                hitSlop={8}>
+                <Ionicons name="cart-outline" size={22} color={ui.marketCardPrice} />
+              </Pressable>
               <Pressable
                 onPress={onOrderProgressPress}
                 accessibilityRole="button"

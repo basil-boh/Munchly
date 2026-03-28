@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
-import { fetchListingById } from '@/lib/api';
+import { fetchListingById, fetchListingsBySeller } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
@@ -28,6 +28,8 @@ const HERO_HEIGHT_RATIO = 487.5 / 390;
 
 /** Same vertical gradient as the marketplace homepage hero (`LinearGradient` band). */
 const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
+
+const ADD_TO_CART = '#F26B38';
 
 function formatPrice(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
@@ -50,6 +52,15 @@ function sellerInitial(listing: Listing): string {
   const n = listing.seller?.display_name?.trim();
   if (n) return n.slice(0, 1).toUpperCase();
   return '?';
+}
+
+/** Section title: "More from {seller}" per Figma. */
+function moreFromHeading(listing: Listing): string {
+  const name = listing.seller?.display_name?.trim();
+  if (name) return `More from ${name}`;
+  const u = listing.seller?.username?.trim();
+  if (u) return `More from @${u}`;
+  return 'More from this seller';
 }
 
 const GLASS_BACK_SIZE = 44;
@@ -81,6 +92,7 @@ export default function ListingDetailScreen() {
   const heroHeight = winW * HERO_HEIGHT_RATIO;
 
   const [listing, setListing] = useState<Listing | null>(null);
+  const [relatedListings, setRelatedListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,6 +118,28 @@ export default function ListingDetailScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!listing?.seller_id || !isSupabaseConfigured) {
+      setRelatedListings([]);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const rows = await fetchListingsBySeller(listing.seller_id, {
+          excludeListingId: listing.id,
+          limit: 4,
+        });
+        if (!cancelled) setRelatedListings(rows);
+      } catch {
+        if (!cancelled) setRelatedListings([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [listing?.id, listing?.seller_id]);
 
   const onBackFallback = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -146,6 +180,8 @@ export default function ListingDetailScreen() {
       </Screen>
     );
   }
+
+  const relatedCellW = (winW - 24 * 2 - 24) / 2;
 
   return (
     <Screen variant="market" safeAreaEdges={['bottom']}>
@@ -228,6 +264,17 @@ export default function ListingDetailScreen() {
 
             <Text style={styles.price}>{formatPrice(listing.price_cents)}</Text>
 
+            <Pressable
+              style={styles.addToCartBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Add to cart"
+              onPress={() =>
+                router.push({ pathname: '/cart', params: { listingId: listing.id } })
+              }>
+              <Ionicons name="cart-outline" size={20} color="#FFFFFF" />
+              <Text style={styles.addToCartText}>Add to cart</Text>
+            </Pressable>
+
             <View style={styles.sellerCard}>
               {listing.seller?.avatar_url ? (
                 <Image
@@ -265,6 +312,36 @@ export default function ListingDetailScreen() {
               </View>
             </View>
           </View>
+
+          {relatedListings.length > 0 ? (
+            <View style={styles.relatedSection}>
+              <View style={styles.relatedHeadingWrap}>
+                <Text style={styles.relatedHeading}>{moreFromHeading(listing)}</Text>
+              </View>
+              <View style={styles.relatedGrid}>
+                {relatedListings.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open ${item.title}`}
+                    onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })}
+                    style={{ width: relatedCellW }}>
+                    <View style={styles.relatedImageWrap}>
+                      <Image
+                        source={{ uri: item.image_url }}
+                        style={StyleSheet.absoluteFillObject}
+                        contentFit="cover"
+                      />
+                    </View>
+                    <Text style={styles.relatedItemTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.relatedItemPrice}>{formatPrice(item.price_cents)}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
         </ScrollView>
       </LinearGradient>
     </Screen>
@@ -402,7 +479,24 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -1.8,
     color: ui.listingAccent,
+    marginBottom: 16,
+  },
+  addToCartBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: ADD_TO_CART,
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
     marginBottom: 32,
+  },
+  addToCartText: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   sellerCard: {
     flexDirection: 'row',
@@ -501,6 +595,48 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 16,
     fontWeight: '600',
+    color: ui.listingAccent,
+  },
+  relatedSection: {
+    paddingTop: 16,
+    paddingHorizontal: 24,
+    paddingBottom: 8,
+    gap: 32,
+  },
+  relatedHeadingWrap: {
+    paddingHorizontal: 8,
+  },
+  relatedHeading: {
+    fontSize: 24,
+    lineHeight: 32,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+    color: ui.listingTitle,
+  },
+  relatedGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 24,
+  },
+  relatedImageWrap: {
+    width: '100%',
+    height: 159,
+    borderRadius: 12,
+    backgroundColor: ui.listingHeroBg,
+    overflow: 'hidden',
+  },
+  relatedItemTitle: {
+    marginTop: 12,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: ui.listingTitle,
+  },
+  relatedItemPrice: {
+    marginTop: 4,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '700',
     color: ui.listingAccent,
   },
 });

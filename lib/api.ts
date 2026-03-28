@@ -90,6 +90,45 @@ export async function fetchListingById(id: string): Promise<Listing | null> {
   return normalizeListingSeller(data as Record<string, unknown>);
 }
 
+/** Count of listings where `is_available` is true for a seller (Sell tab metrics). */
+export async function fetchActiveListingCountForSeller(sellerId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('listings')
+    .select('*', { count: 'exact', head: true })
+    .eq('seller_id', sellerId)
+    .eq('is_available', true);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/** Other available listings from the same seller (e.g. listing detail "More from" grid). */
+export async function fetchListingsBySeller(
+  sellerId: string,
+  opts: { excludeListingId?: string; limit?: number } = {}
+): Promise<Listing[]> {
+  const limit = opts.limit ?? 4;
+  let q = supabase
+    .from('listings')
+    .select(
+      `
+      *,
+      seller:profiles (
+        display_name,
+        avatar_url,
+        username
+      )
+    `
+    )
+    .eq('seller_id', sellerId)
+    .eq('is_available', true);
+  if (opts.excludeListingId) {
+    q = q.neq('id', opts.excludeListingId);
+  }
+  const { data, error } = await q.order('created_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return (data ?? []).map((row) => normalizeListingSeller(row as Record<string, unknown>));
+}
+
 export async function createListing(input: {
   title: string;
   description: string;
@@ -110,6 +149,57 @@ export async function createListing(input: {
     .single();
   if (error) throw error;
   return data as Listing;
+}
+
+/** Active (`is_available`) listings for the signed-in seller’s dashboard. */
+export async function fetchMyActiveListings(sellerId: string): Promise<Listing[]> {
+  const { data, error } = await supabase
+    .from('listings')
+    .select(
+      `
+      *,
+      seller:profiles (
+        display_name,
+        avatar_url,
+        username
+      )
+    `
+    )
+    .eq('seller_id', sellerId)
+    .eq('is_available', true)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => normalizeListingSeller(row as Record<string, unknown>));
+}
+
+export async function updateListing(
+  listingId: string,
+  input: {
+    title: string;
+    description: string | null;
+    price_cents: number;
+    image_url: string;
+  }
+): Promise<Listing> {
+  const { data, error } = await supabase
+    .from('listings')
+    .update({
+      title: input.title,
+      description: input.description,
+      price_cents: input.price_cents,
+      image_url: input.image_url,
+    })
+    .eq('id', listingId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Listing;
+}
+
+/** Removes listing from the marketplace (soft delete). */
+export async function deactivateListing(listingId: string): Promise<void> {
+  const { error } = await supabase.from('listings').update({ is_available: false }).eq('id', listingId);
+  if (error) throw error;
 }
 
 function stripDataUrlBase64(input: string): string {
