@@ -5,7 +5,7 @@ import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Box, Text as GSText, VStack } from '@gluestack-ui/themed';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -23,7 +23,7 @@ import { ConfigBanner } from '@/components/ConfigBanner';
 import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { Screen } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchMyProfile, uploadProfileAvatar } from '@/lib/api';
+import { fetchBuyerPastOrdersCount, fetchMyProfile, uploadProfileAvatar } from '@/lib/api';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -74,6 +74,7 @@ export default function ProfileScreen() {
   const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
+  const [pastOrderCount, setPastOrderCount] = useState<number | null>(null);
 
   const refreshProfile = useCallback(async () => {
     if (!configured || !user) return;
@@ -89,6 +90,25 @@ export default function ProfileScreen() {
   useEffect(() => {
     void refreshProfile();
   }, [refreshProfile]);
+
+  const refreshPastOrderCount = useCallback(async () => {
+    if (!configured || !user?.id) {
+      setPastOrderCount(null);
+      return;
+    }
+    try {
+      const n = await fetchBuyerPastOrdersCount(user.id);
+      setPastOrderCount(n);
+    } catch {
+      setPastOrderCount(null);
+    }
+  }, [configured, user?.id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshPastOrderCount();
+    }, [refreshPastOrderCount])
+  );
 
   const initials = useMemo(
     () => avatarInitials(user?.email, profileDisplayName),
@@ -283,7 +303,13 @@ export default function ProfileScreen() {
               iconColor={p.orange}
               icon="receipt-outline"
               title="Order History"
-              subtitle="View your last 24 orders"
+              subtitle={
+                pastOrderCount === null
+                  ? 'Past purchases'
+                  : pastOrderCount === 0
+                    ? 'No past orders yet'
+                    : `${pastOrderCount} past order${pastOrderCount === 1 ? '' : 's'}`
+              }
               onPress={() => {
                 void Haptics.selectionAsync();
                 router.push('/order-history');

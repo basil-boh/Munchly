@@ -36,29 +36,90 @@ import {
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
-/** Singapore towns / neighbourhoods for location filter (UI only until listings carry area). */
+/**
+ * Major Singapore towns / districts (planning areas + common address names).
+ * Listings match when the seller store `location` contains this substring (case-insensitive).
+ */
 const SG_NEIGHBOURHOODS = [
+  'Admiralty',
+  'Alexandra',
   'Ang Mo Kio',
+  'Balestier',
   'Bedok',
   'Bishan',
+  'Boon Lay',
+  'Bras Basah',
+  'Buona Vista',
+  'Bugis',
   'Bukit Batok',
   'Bukit Merah',
   'Bukit Panjang',
+  'Bukit Timah',
+  'Changi',
+  'Chinatown',
+  'Choa Chu Kang',
+  'Clarke Quay',
   'Clementi',
+  'Dhoby Ghaut',
+  'East Coast',
+  'Eunos',
+  'Farrer Park',
   'Geylang',
+  'HarbourFront',
+  'Hillview',
+  'Holland Village',
   'Hougang',
+  'Jalan Besar',
+  'Joo Chiat',
   'Jurong East',
   'Jurong West',
+  'Kallang',
+  'Katong',
+  'Kembangan',
+  'Kent Ridge',
+  'Kovan',
+  'Lavender',
+  'Little India',
+  'Loyang',
+  'MacPherson',
+  'Mandai',
+  'Marina Bay',
   'Marine Parade',
+  'Marsiling',
+  'Mountbatten',
+  'Newton',
+  'Novena',
+  'Orchard',
+  'Outram',
+  'Pasir Panjang',
   'Pasir Ris',
+  'Paya Lebar',
+  'Pioneer',
+  'Potong Pasir',
   'Punggol',
   'Queenstown',
+  'Redhill',
+  'River Valley',
+  'Rochor',
+  'Seletar',
   'Sembawang',
   'Sengkang',
+  'Serangoon',
+  'Sentosa',
+  'Siglap',
   'Simei',
+  'Tai Seng',
   'Tampines',
+  'Tanjong Pagar',
+  'Telok Blangah',
+  'Thomson',
+  'Tiong Bahru',
   'Toa Payoh',
+  'Tuas',
+  'Upper Bukit Timah',
+  'Whampoa',
   'Woodlands',
+  'Yio Chu Kang',
   'Yishun',
 ] as const;
 
@@ -72,6 +133,15 @@ const MARKET_FILTERS = [
 type MarketFilterKey = (typeof MARKET_FILTERS)[number]['key'];
 
 const HEADER_AVATAR_SIZE = 36;
+
+/** True if the store’s address string includes the chosen area (e.g. “Ang Mo Kio” in “Blk 123 Ang Mo Kio Ave 6”). */
+function listingStoreMatchesArea(listing: Listing, areaName: string): boolean {
+  const raw = listing.seller?.store?.location?.trim();
+  if (!raw) return false;
+  const needle = areaName.trim().toLowerCase();
+  if (!needle) return true;
+  return raw.toLowerCase().includes(needle);
+}
 
 function MarketFilterChip({
   active,
@@ -145,10 +215,16 @@ export default function MarketplaceScreen() {
   const heroColors = useMemo(() => [ui.marketHeroFrom, ui.marketHeroTo] as const, []);
 
   const filteredListings = useMemo(() => {
+    let rows = listings;
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return listings;
-    return listings.filter((l) => l.title.toLowerCase().includes(q));
-  }, [listings, searchQuery]);
+    if (q) {
+      rows = rows.filter((l) => l.title.toLowerCase().includes(q));
+    }
+    if (activeFilter === 'location' && selectedNeighbourhood) {
+      rows = rows.filter((l) => listingStoreMatchesArea(l, selectedNeighbourhood));
+    }
+    return rows;
+  }, [listings, searchQuery, activeFilter, selectedNeighbourhood]);
 
   useEffect(() => {
     if (!authConfigured || !isSupabaseConfigured || !user?.id) {
@@ -509,7 +585,12 @@ export default function MarketplaceScreen() {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ui.accent} />}
             ListEmptyComponent={
               isSupabaseConfigured ? (
-                <MarketEmpty listingCount={listings.length} searchQuery={searchQuery} />
+                <MarketEmpty
+                  hasAnyListings={listings.length > 0}
+                  searchQuery={searchQuery}
+                  activeFilter={activeFilter}
+                  selectedNeighbourhood={selectedNeighbourhood}
+                />
               ) : null
             }
             renderItem={({ item }) => (
@@ -527,9 +608,52 @@ export default function MarketplaceScreen() {
   );
 }
 
-function MarketEmpty({ listingCount, searchQuery }: { listingCount: number; searchQuery: string }) {
+function MarketEmpty({
+  hasAnyListings,
+  searchQuery,
+  activeFilter,
+  selectedNeighbourhood,
+}: {
+  hasAnyListings: boolean;
+  searchQuery: string;
+  activeFilter: MarketFilterKey;
+  selectedNeighbourhood: string | null;
+}) {
   const q = searchQuery.trim();
-  if (listingCount > 0 && q) {
+  const area = activeFilter === 'location' ? selectedNeighbourhood : null;
+
+  if (!hasAnyListings) {
+    return (
+      <Box px="$4" mt="$8" alignItems="center">
+        <ScreenSubtitle tone="onLight" textAlign="center">
+          No listings yet. Be the first to sell a dish from the Sell tab.
+        </ScreenSubtitle>
+      </Box>
+    );
+  }
+
+  if (q && area) {
+    return (
+      <Box px="$4" mt="$8" alignItems="center">
+        <ScreenSubtitle tone="onLight" textAlign="center">
+          No dishes match “{q}” with a store in {area}. Try another search or area.
+        </ScreenSubtitle>
+      </Box>
+    );
+  }
+
+  if (area) {
+    return (
+      <Box px="$4" mt="$8" alignItems="center">
+        <ScreenSubtitle tone="onLight" textAlign="center">
+          No listings from stores in {area}. Sellers’ addresses must include this area name, or try a
+          different neighbourhood.
+        </ScreenSubtitle>
+      </Box>
+    );
+  }
+
+  if (q) {
     return (
       <Box px="$4" mt="$8" alignItems="center">
         <ScreenSubtitle tone="onLight" textAlign="center">
@@ -538,10 +662,11 @@ function MarketEmpty({ listingCount, searchQuery }: { listingCount: number; sear
       </Box>
     );
   }
+
   return (
     <Box px="$4" mt="$8" alignItems="center">
       <ScreenSubtitle tone="onLight" textAlign="center">
-        No listings yet. Be the first to sell a dish from the Sell tab.
+        Nothing to show here right now.
       </ScreenSubtitle>
     </Box>
   );

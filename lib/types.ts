@@ -12,6 +12,11 @@ export type Listing = {
     display_name: string | null;
     avatar_url: string | null;
     username: string | null;
+    /** Seller’s store (owner_id = seller_id); used for marketplace location filter. */
+    store?: {
+      name: string;
+      location: string | null;
+    } | null;
   } | null;
 };
 
@@ -95,6 +100,9 @@ export type OrderStatus =
   | 'picked_up'
   | 'completed'
   | 'cancelled';
+
+/** Buyer-facing order history: terminal / archived rows (matches seller history tab). */
+export const BUYER_ORDER_HISTORY_STATUSES: OrderStatus[] = ['completed', 'cancelled', 'picked_up'];
 
 export type DeliveryMethod = 'standard' | 'pickup';
 

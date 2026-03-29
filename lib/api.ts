@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 
 import { supabase } from '@/lib/supabase';
+import { BUYER_ORDER_HISTORY_STATUSES } from '@/lib/types';
 import type {
   DishReaction,
   Family,
@@ -49,11 +50,37 @@ export async function ensureUserProfile(userId: string, displayNameFallback: str
 }
 
 function normalizeListingSeller(row: Record<string, unknown>): Listing {
-  const { seller: raw, ...rest } = row;
-  let seller: Listing['seller'];
-  if (raw == null) seller = null;
-  else if (Array.isArray(raw)) seller = (raw[0] ?? null) as Listing['seller'];
-  else seller = raw as Listing['seller'];
+  const { seller: rawSeller, ...rest } = row;
+  let seller: Listing['seller'] = null;
+  if (rawSeller != null) {
+    const raw = Array.isArray(rawSeller) ? rawSeller[0] : rawSeller;
+    if (raw && typeof raw === 'object') {
+      const s = raw as Record<string, unknown>;
+      const { store: rawStore, ...sellerFields } = s;
+      let store: NonNullable<Listing['seller']>['store'] = null;
+      if (rawStore != null) {
+        const st = Array.isArray(rawStore) ? rawStore[0] : rawStore;
+        if (st && typeof st === 'object') {
+          const o = st as Record<string, unknown>;
+          store = {
+            name: typeof o.name === 'string' ? o.name : String(o.name ?? ''),
+            location:
+              o.location === null || o.location === undefined
+                ? null
+                : typeof o.location === 'string'
+                  ? o.location
+                  : String(o.location),
+          };
+        }
+      }
+      seller = {
+        display_name: (sellerFields.display_name as string | null) ?? null,
+        avatar_url: (sellerFields.avatar_url as string | null) ?? null,
+        username: (sellerFields.username as string | null) ?? null,
+        store,
+      };
+    }
+  }
   return { ...(rest as Listing), seller };
 }
 
@@ -77,15 +104,35 @@ export function formatSupabaseError(e: unknown, fallback = 'Something went wrong
   return fallback;
 }
 
-/** Select embed: use FK name so PostgREST does not fail when multiple listings↔profiles FKs exist. */
+/**
+ * Select embed: FK hints for listings↔profiles and profiles↔stores (store address = `location`).
+ */
 const LISTING_SELLER_EMBED = `
       *,
       seller:profiles!listings_seller_id_fkey (
         display_name,
         avatar_url,
-        username
+        username,
+        store:stores!stores_owner_id_fkey (
+          name,
+          location
+        )
       )
     `;
+
+/** Same seller+store shape for saved_listings → listing embed. */
+const SAVED_LISTING_SELLER_EMBED = `
+        *,
+        seller:profiles!listings_seller_id_fkey (
+          display_name,
+          avatar_url,
+          username,
+          store:stores!stores_owner_id_fkey (
+            name,
+            location
+          )
+        )
+      `;
 
 export async function fetchListings(): Promise<Listing[]> {
   const { data, error } = await supabase
@@ -828,6 +875,17 @@ export async function fetchBuyerOrders(
   return (data ?? []).map((r) => normalizeOrder(r as Record<string, unknown>));
 }
 
+/** Count of orders shown in profile / order history (completed, cancelled, picked up). */
+export async function fetchBuyerPastOrdersCount(buyerId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('orders')
+    .select('id', { count: 'exact', head: true })
+    .eq('buyer_id', buyerId)
+    .in('status', BUYER_ORDER_HISTORY_STATUSES);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 export async function fetchSellerOrders(
   sellerId: string,
   opts: { status?: OrderStatus[]; limit?: number } = {}
@@ -899,8 +957,11 @@ export async function fetchSellerStats(sellerId: string): Promise<{
 function normalizeSavedListingRow(row: Record<string, unknown>): SavedListing {
   const { listing: raw, ...rest } = row;
   let listing: Listing | null = null;
-  if (raw != null && typeof raw === 'object') {
-    listing = normalizeListingSeller(raw as Record<string, unknown>);
+  if (raw != null) {
+    const obj = Array.isArray(raw) ? raw[0] : raw;
+    if (obj && typeof obj === 'object') {
+      listing = normalizeListingSeller(obj as Record<string, unknown>);
+    }
   }
   return {
     ...(rest as Omit<SavedListing, 'listing'>),
@@ -917,12 +978,7 @@ export async function fetchSavedListings(userId: string): Promise<SavedListing[]
       listing_id,
       created_at,
       listing:listings!saved_listings_listing_id_fkey (
-        *,
-        seller:profiles!listings_seller_id_fkey (
-          display_name,
-          avatar_url,
-          username
-        )
+        ${SAVED_LISTING_SELLER_EMBED}
       )
     `
     )

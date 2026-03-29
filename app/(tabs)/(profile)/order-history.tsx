@@ -2,10 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  ImageBackground,
   Platform,
   Pressable,
   ScrollView,
@@ -20,7 +19,7 @@ import { Screen } from '@/components/ui/Screen';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchBuyerOrders } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
-import type { Order, OrderItem } from '@/lib/types';
+import { BUYER_ORDER_HISTORY_STATUSES, type Order, type OrderItem } from '@/lib/types';
 
 const PAGE_BG = '#FFF8F6';
 const INK = '#201A18';
@@ -28,17 +27,14 @@ const BODY = '#58423A';
 const ORANGE = '#F26B38';
 const RUST = '#A93702';
 const CARD_SOFT = '#FEF1ED';
-const BORDER_SOFT = 'rgba(224, 192, 181, 0.3)';
-const PROMO_DARK = '#561700';
-const BENTO_BG = '#ECE0DC';
 const CANCELLED_BADGE = '#78716C';
+const BENTO_BG = '#ECE0DC';
 
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
-/** When an order line has no image. */
-const ORDER_IMAGE_PLACEHOLDER =
-  'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&q=80';
+const HISTORY_FETCH_LIMIT = 100;
+const MAX_ORDER_AGAIN_ITEMS = 8;
 
 function BackButtonChrome({ children, style }: { children: ReactNode; style?: ViewStyle | ViewStyle[] }) {
   const native = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
@@ -68,20 +64,46 @@ function orderCardTitle(order: Order): string {
   return `${items[0].title} +${items.length - 1} more`;
 }
 
-function orderHeroImageUrl(order: Order): string {
-  const first = order.items?.[0];
-  const url = first?.image_url?.trim();
-  return url || ORDER_IMAGE_PLACEHOLDER;
-}
-
 function statusLabelText(status: Order['status']): string {
   if (status === 'cancelled') return 'Cancelled';
   if (status === 'completed') return 'Completed';
+  if (status === 'picked_up') return 'Picked up';
   return status.replace(/_/g, ' ');
 }
 
 function deliveryLabel(method: Order['delivery_method']): string {
   return method === 'pickup' ? 'Pickup' : 'Standard delivery';
+}
+
+/** Most recently ordered listings first (orders already sorted newest first). */
+function orderAgainListings(orders: Order[]): { listingId: string; title: string; imageUrl: string | null }[] {
+  const seen = new Set<string>();
+  const out: { listingId: string; title: string; imageUrl: string | null }[] = [];
+  for (const o of orders) {
+    for (const item of o.items ?? []) {
+      if (seen.has(item.listing_id)) continue;
+      seen.add(item.listing_id);
+      out.push({
+        listingId: item.listing_id,
+        title: item.title,
+        imageUrl: item.image_url,
+      });
+      if (out.length >= MAX_ORDER_AGAIN_ITEMS) return out;
+    }
+  }
+  return out;
+}
+
+function OrderHeroImage({ order }: { order: Order }) {
+  const url = order.items?.[0]?.image_url?.trim();
+  if (url) {
+    return <Image source={{ uri: url }} style={styles.orderHero} contentFit="cover" />;
+  }
+  return (
+    <View style={[styles.orderHero, styles.orderHeroPlaceholder]} accessibilityLabel="No photo for this order">
+      <Ionicons name="restaurant-outline" size={48} color={BODY} />
+    </View>
+  );
 }
 
 export default function OrderHistoryScreen() {
@@ -108,7 +130,10 @@ export default function OrderHistoryScreen() {
     }
     setLoading(true);
     try {
-      const rows = await fetchBuyerOrders(user.id, { status: ['completed', 'cancelled'] });
+      const rows = await fetchBuyerOrders(user.id, {
+        status: [...BUYER_ORDER_HISTORY_STATUSES],
+        limit: HISTORY_FETCH_LIMIT,
+      });
       setOrders(rows);
     } catch {
       setOrders([]);
@@ -123,6 +148,8 @@ export default function OrderHistoryScreen() {
     }, [load])
   );
 
+  const orderAgain = useMemo(() => orderAgainListings(orders), [orders]);
+
   const onBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)/(profile)' as const);
@@ -134,6 +161,10 @@ export default function OrderHistoryScreen() {
 
   const goMarketplace = () => {
     router.push('/(tabs)/(marketplace)' as const);
+  };
+
+  const goListing = (listingId: string) => {
+    router.push(`/(tabs)/(marketplace)/listing/${listingId}` as const);
   };
 
   return (
@@ -182,7 +213,7 @@ export default function OrderHistoryScreen() {
           <View style={styles.pageHeadingBlock}>
             <Text style={styles.heroTitle}>Order history</Text>
             <Text style={styles.heroSubtitle}>
-              View completed orders, download invoices, and reorder meals you love.
+              Completed, picked up, and cancelled orders from your account.
             </Text>
           </View>
         </View>
@@ -194,12 +225,12 @@ export default function OrderHistoryScreen() {
         ) : orders.length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={styles.emptyTitle}>
-              {!user?.id ? 'No orders to show' : 'No completed or cancelled orders yet'}
+              {!user?.id ? 'No orders to show' : 'No past orders yet'}
             </Text>
             <Text style={styles.emptyBody}>
               {!user?.id
-                ? 'Sign in to see purchases you have finished or cancelled.'
-                : 'When you complete or cancel a purchase, it will appear here.'}
+                ? 'Sign in to see orders you have finished, picked up, or cancelled.'
+                : 'When an order is completed, picked up, or cancelled, it will show here.'}
             </Text>
             <Pressable
               style={({ pressed }) => [styles.btnPrimary, pressed && { opacity: 0.92 }]}
@@ -220,14 +251,11 @@ export default function OrderHistoryScreen() {
                 : '';
               const desc = `${summary} · Order #${o.order_number} · ${dateStr} · ${deliveryLabel(o.delivery_method)}${sellerBit}`;
               const isCancelled = o.status === 'cancelled';
+              const firstListingId = o.items?.[0]?.listing_id;
 
               return (
                 <View key={o.id} style={styles.orderCard}>
-                  <Image
-                    source={{ uri: orderHeroImageUrl(o) }}
-                    style={styles.orderHero}
-                    contentFit="cover"
-                  />
+                  <OrderHeroImage order={o} />
                   <View style={styles.orderBody}>
                     <View style={styles.orderTopRow}>
                       <View style={styles.orderLeftCol}>
@@ -249,19 +277,11 @@ export default function OrderHistoryScreen() {
                     <View style={styles.actionRow}>
                       <Pressable
                         style={({ pressed }) => [styles.btnPrimary, pressed && { opacity: 0.92 }]}
-                        onPress={goMarketplace}
+                        onPress={() => (firstListingId ? goListing(firstListingId) : goMarketplace())}
                         accessibilityRole="button"
                         accessibilityLabel="Reorder">
                         <Ionicons name="bag-handle-outline" size={16} color="#FFFFFF" />
                         <Text style={styles.btnPrimaryText}>Reorder</Text>
-                      </Pressable>
-                      <Pressable
-                        style={({ pressed }) => [styles.btnGhost, pressed && { opacity: 0.9 }]}
-                        onPress={() => {}}
-                        accessibilityRole="button"
-                        accessibilityLabel="Download invoice">
-                        <Ionicons name="document-text-outline" size={15} color={BODY} />
-                        <Text style={styles.btnGhostText}>Invoice</Text>
                       </Pressable>
                     </View>
                   </View>
@@ -271,50 +291,39 @@ export default function OrderHistoryScreen() {
           </View>
         )}
 
-        <View style={styles.featuredSection}>
-          <Text style={styles.featuredHeading}>Inspired by your history</Text>
-
-          <View style={styles.bentoWrap}>
-            <Pressable
-              onPress={goMarketplace}
-              style={({ pressed }) => [styles.bentoHero, pressed && { opacity: 0.96 }]}
-              accessibilityRole="button"
-              accessibilityLabel="Shop chef-curated meal kits">
-              <ImageBackground
-                source={{
-                  uri: 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?w=900&q=80',
-                }}
-                style={styles.bentoHeroBg}
-                imageStyle={styles.bentoHeroImageStyle}>
-                <View style={styles.bentoHeroOverlay} />
-                <View style={styles.bentoHeroContent}>
-                  <View style={styles.featuredBadge}>
-                    <Text style={styles.featuredBadgeText}>Featured</Text>
-                  </View>
-                  <Text style={styles.bentoHeroTitle}>Chef-curated meal kits</Text>
-                  <View style={styles.bentoHeroCta}>
-                    <Text style={styles.bentoHeroCtaText}>Shop collection</Text>
-                    <Ionicons name="arrow-forward" size={16} color={RUST} />
-                  </View>
-                </View>
-              </ImageBackground>
-            </Pressable>
-
-            <View style={styles.promoCard}>
-              <Ionicons name="sparkles" size={40} color={PROMO_DARK} />
-              <Text style={styles.promoTitle}>More from local kitchens</Text>
-              <Text style={styles.promoBody}>
-                Discover dishes and meal prep tailored to tastes like yours.
-              </Text>
-              <Pressable
-                style={({ pressed }) => [styles.promoBtn, pressed && { opacity: 0.92 }]}
-                onPress={goMarketplace}
-                accessibilityRole="button">
-                <Text style={styles.promoBtnText}>Browse marketplace</Text>
-              </Pressable>
-            </View>
+        {!loading && orderAgain.length > 0 ? (
+          <View style={styles.orderAgainSection}>
+            <Text style={styles.orderAgainHeading}>Order again</Text>
+            <Text style={styles.orderAgainSub}>From your past orders</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.orderAgainScroll}>
+              {orderAgain.map((row) => {
+                const uri = row.imageUrl?.trim();
+                return (
+                  <Pressable
+                    key={row.listingId}
+                    onPress={() => goListing(row.listingId)}
+                    style={({ pressed }) => [styles.orderAgainCard, pressed && { opacity: 0.94 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open ${row.title}`}>
+                    {uri ? (
+                      <Image source={{ uri }} style={styles.orderAgainImage} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.orderAgainImage, styles.orderAgainImagePlaceholder]}>
+                        <Ionicons name="image-outline" size={28} color={BODY} />
+                      </View>
+                    )}
+                    <Text style={styles.orderAgainTitle} numberOfLines={2}>
+                      {row.title}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
-        </View>
+        ) : null}
       </ScrollView>
     </Screen>
   );
@@ -457,6 +466,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: BENTO_BG,
   },
+  orderHeroPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   orderBody: {
     gap: 0,
   },
@@ -544,130 +557,46 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  btnGhost: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: BORDER_SOFT,
-    minHeight: 48,
-  },
-  btnGhostText: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    color: BODY,
-  },
-  featuredSection: {
-    paddingTop: 8,
-    gap: 32,
+  orderAgainSection: {
+    gap: 12,
     width: '100%',
+    paddingTop: 8,
   },
-  featuredHeading: {
+  orderAgainHeading: {
     fontSize: 24,
     lineHeight: 32,
     fontWeight: '700',
     color: INK,
   },
-  bentoWrap: {
-    gap: 24,
+  orderAgainSub: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: BODY,
+    marginTop: -4,
   },
-  bentoHero: {
-    borderRadius: 16,
-    overflow: 'hidden',
-    minHeight: 320,
-  },
-  bentoHeroBg: {
-    width: '100%',
-    minHeight: 320,
-    justifyContent: 'flex-end',
-  },
-  bentoHeroImageStyle: {
-    borderRadius: 16,
-    opacity: 0.92,
-  },
-  bentoHeroOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(236, 224, 220, 0.35)',
-    borderRadius: 16,
-  },
-  bentoHeroContent: {
-    padding: 32,
-    paddingTop: 100,
-    gap: 9,
-  },
-  featuredBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: RUST,
-    paddingHorizontal: 12,
-    paddingVertical: 3,
-    borderRadius: 9999,
-  },
-  featuredBadgeText: {
-    fontSize: 10,
-    lineHeight: 15,
-    fontWeight: '700',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: '#FFFFFF',
-  },
-  bentoHeroTitle: {
-    fontSize: 30,
-    lineHeight: 38,
-    fontWeight: '800',
-    color: INK,
-    maxWidth: 320,
-  },
-  bentoHeroCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 8,
-  },
-  bentoHeroCtaText: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    color: RUST,
-  },
-  promoCard: {
-    backgroundColor: ORANGE,
-    borderRadius: 16,
-    padding: 32,
-    alignItems: 'center',
+  orderAgainScroll: {
     gap: 16,
-    minHeight: 256,
+    paddingVertical: 8,
+    paddingRight: 8,
+  },
+  orderAgainCard: {
+    width: 140,
+    gap: 10,
+  },
+  orderAgainImage: {
+    width: 140,
+    height: 140,
+    borderRadius: 12,
+    backgroundColor: BENTO_BG,
+  },
+  orderAgainImagePlaceholder: {
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  promoTitle: {
-    fontSize: 20,
-    lineHeight: 28,
-    fontWeight: '700',
-    color: PROMO_DARK,
-    textAlign: 'center',
-  },
-  promoBody: {
+  orderAgainTitle: {
     fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '400',
-    color: 'rgba(86, 23, 0, 0.85)',
-    textAlign: 'center',
-    maxWidth: 278,
-  },
-  promoBtn: {
-    marginTop: 8,
-    backgroundColor: PAGE_BG,
-    paddingVertical: 8,
-    paddingHorizontal: 24,
-    borderRadius: 8,
-  },
-  promoBtnText: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '700',
-    color: RUST,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: INK,
   },
 });
