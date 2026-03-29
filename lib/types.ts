@@ -5,9 +5,9 @@ export type Listing = {
   description: string | null;
   price_cents: number;
   image_url: string;
+  category: string;
   is_available: boolean;
   created_at: string;
-  /** From `profiles` embed when fetching listings (seller may be missing if RLS blocks). */
   seller?: {
     display_name: string | null;
     avatar_url: string | null;
@@ -56,4 +56,84 @@ export type FamilyMenuNight = {
   night_date: string;
   created_by: string;
   notes: string | null;
+};
+
+/** Active listing pin for map (seller store must have coordinates). */
+export type ListingMapPin = {
+  id: string;
+  title: string;
+  image_url: string;
+  latitude: number;
+  longitude: number;
+  storeLocationLabel: string | null;
+  storeName: string | null;
+  sellerLabel: string | null;
+  price_cents: number;
+  description: string | null;
+  category: string;
+};
+
+export type Store = {
+  id: string;
+  owner_id: string;
+  name: string;
+  description: string | null;
+  /** Display address or area (from Google Places or free text). */
+  location: string | null;
+  location_lat: number | null;
+  location_lng: number | null;
+  location_place_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type OrderStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'preparing'
+  | 'ready'
+  | 'picked_up'
+  | 'completed'
+  | 'cancelled';
+
+export type DeliveryMethod = 'standard' | 'pickup';
+
+export type Order = {
+  id: string;
+  order_number: number;
+  buyer_id: string;
+  seller_id: string;
+  status: OrderStatus;
+  delivery_method: DeliveryMethod;
+  delivery_address: string | null;
+  subtotal_cents: number;
+  shipping_cents: number;
+  tax_cents: number;
+  total_cents: number;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  items?: OrderItem[];
+  buyer?: { display_name: string | null; avatar_url: string | null } | null;
+  seller?: { display_name: string | null; avatar_url: string | null } | null;
+  store?: { name: string; location: string | null } | null;
+};
+
+export type OrderItem = {
+  id: string;
+  order_id: string;
+  listing_id: string;
+  title: string;
+  quantity: number;
+  unit_price_cents: number;
+  image_url: string | null;
+};
+
+/** User bookmark for a marketplace listing (`saved_listings` table). */
+export type SavedListing = {
+  user_id: string;
+  listing_id: string;
+  created_at: string;
+  /** Joined listing; null if deleted or not visible under RLS. */
+  listing?: Listing | null;
 };

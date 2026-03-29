@@ -293,11 +293,11 @@ export default function ProfileScreen() {
               iconBg="rgba(93, 98, 78, 0.1)"
               iconColor="#5D624E"
               icon="heart-outline"
-              title="Saved Artisans"
-              subtitle="Manage your favorite HBB stores"
+              title="Saved listings"
+              subtitle="Dishes you saved from the marketplace"
               onPress={() => {
                 void Haptics.selectionAsync();
-                router.push('/saved-artisans');
+                router.push('/saved-listings');
               }}
             />
             <ActivityRow

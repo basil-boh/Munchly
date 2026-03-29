@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+
+import { useFocusEffect, useRouter } from 'expo-router';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -17,6 +19,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
+import { useAuth } from '@/contexts/AuthContext';
+import { fetchSavedListings, unsaveListing } from '@/lib/api';
+import { isSupabaseConfigured } from '@/lib/env';
+import type { Listing, SavedListing } from '@/lib/types';
 
 const PAGE_BG = '#FFF8F6';
 const INK = '#201A18';
@@ -36,6 +42,9 @@ const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 const FAV_SIZE = 40;
 const FAV_SIZE_COMPACT = 36;
 
+const HERO_PLACEHOLDER =
+  'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&q=80';
+
 type FilterKey = 'all' | 'food' | 'craft';
 
 const FILTERS: { key: FilterKey; label: string }[] = [
@@ -44,66 +53,43 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'craft', label: 'Craft' },
 ];
 
-type Artisan = {
-  id: string;
-  heroUri: string;
-  listingTitle: string;
-  artisanName: string;
-  area: string;
-  category: string;
-  rating: string;
-  reviews: string;
-};
+function listingTitle(row: SavedListing): string {
+  return row.listing?.title?.trim() || 'Listing unavailable';
+}
 
-const ARTISANS: Artisan[] = [
-  {
-    id: '1',
-    heroUri: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=800&q=80',
-    listingTitle: 'Sourdough Bread',
-    artisanName: "Sarah's Oven",
-    area: 'Tiong Bahru',
-    category: 'Bakery',
-    rating: '5.0',
-    reviews: '128',
-  },
-  {
-    id: '2',
-    heroUri: 'https://images.unsplash.com/photo-1610701596003-11508766a9d7?w=800&q=80',
-    listingTitle: 'Ceramic Pottery',
-    artisanName: 'Clay & Co.',
-    area: 'Joo Chiat',
-    category: 'Craft',
-    rating: '5.0',
-    reviews: '86',
-  },
-  {
-    id: '3',
-    heroUri: 'https://images.unsplash.com/photo-1603006905004-6f2a41d6a8c0?w=800&q=80',
-    listingTitle: 'Hand-poured Candles',
-    artisanName: 'Glow Studio',
-    area: 'Katong',
-    category: 'Home',
-    rating: '4.9',
-    reviews: '64',
-  },
-  {
-    id: '4',
-    heroUri: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=800&q=80',
-    listingTitle: 'Leather Goods',
-    artisanName: 'Atelier Tan',
-    area: 'Bugis',
-    category: 'Leather',
-    rating: '5.0',
-    reviews: '42',
-  },
-];
+function sellerLine(listing: Listing | null | undefined): string {
+  if (!listing?.seller) return 'Local maker';
+  if (listing.seller.display_name?.trim()) return listing.seller.display_name;
+  if (listing.seller.username?.trim()) return `@${listing.seller.username}`;
+  return 'Local maker';
+}
 
-function ArtisanHeartGlassBadge({
+function heroUriFor(row: SavedListing): string {
+  const raw = row.listing?.image_url?.trim();
+  return raw || HERO_PLACEHOLDER;
+}
+
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  const n = name.trim();
+  return n.length >= 2 ? n.slice(0, 2).toUpperCase() : (n + '•').slice(0, 2).toUpperCase();
+}
+
+function formatSgd(cents: number): string {
+  return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
+}
+
+function SavedListingHeartGlassBadge({
   variant,
   accessibilityLabel,
+  onPress,
+  disabled,
 }: {
   variant: 'hero' | 'row';
   accessibilityLabel: string;
+  onPress: () => void;
+  disabled?: boolean;
 }) {
   const useGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
   const size = variant === 'hero' ? FAV_SIZE : FAV_SIZE_COMPACT;
@@ -112,8 +98,9 @@ function ArtisanHeartGlassBadge({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      onPress={() => {}}
-      style={({ pressed }) => [styles.favPress, { opacity: pressed ? 0.85 : 1 }]}>
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [styles.favPress, { opacity: pressed ? 0.85 : disabled ? 0.5 : 1 }]}>
       <Ionicons name="heart" size={iconSize} color={ui.marketCardPrice} />
     </Pressable>
   );
@@ -157,22 +144,85 @@ function BackButtonChrome({ children, style }: { children: ReactNode; style?: Vi
   return <View style={[style, styles.backGlassFallback]}>{children}</View>;
 }
 
-export default function SavedArtisansScreen() {
+export default function SavedListingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user, loading: authLoading } = useAuth();
   const [filter, setFilter] = useState<FilterKey>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [items, setItems] = useState<SavedListing[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [unsavingId, setUnsavingId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+    if (authLoading) {
+      setLoading(true);
+      return;
+    }
+    if (!user?.id) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const rows = await fetchSavedListings(user.id);
+      setItems(rows);
+    } catch {
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id, authLoading]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
 
   const onBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)/(profile)' as const);
   };
 
-  const visible = ARTISANS.filter((a) => {
-    if (filter === 'all') return true;
-    if (filter === 'food') return ['1', '3'].includes(a.id);
-    return ['2', '4'].includes(a.id);
-  });
+  const goMarketplace = () => {
+    router.push('/(tabs)/(marketplace)' as const);
+  };
+
+  const handleUnsave = useCallback(
+    (listingId: string) => {
+      if (!user?.id) return;
+      setUnsavingId(listingId);
+      setItems((prev) => prev.filter((e) => e.listing_id !== listingId));
+      void (async () => {
+        try {
+          await unsaveListing(user.id, listingId);
+        } catch (e) {
+          Alert.alert('Could not update', e instanceof Error ? e.message : 'Try again.');
+          void load();
+        } finally {
+          setUnsavingId(null);
+        }
+      })();
+    },
+    [user?.id, load]
+  );
+
+  const visible = useMemo(() => {
+    if (filter === 'all') return items;
+    return items.filter((row) => {
+      const cat = row.listing?.category?.toLowerCase() ?? '';
+      if (filter === 'food') return cat.includes('meal') || cat.includes('food');
+      if (filter === 'craft') return cat.includes('craft');
+      return true;
+    });
+  }, [items, filter]);
 
   return (
     <Screen variant="market" bg={PAGE_BG} safeAreaEdges={['bottom']}>
@@ -199,7 +249,7 @@ export default function SavedArtisansScreen() {
             </BackButtonChrome>
           </View>
           <Text style={styles.headerTitle} numberOfLines={1}>
-            Saved artisans
+            Saved listings
           </Text>
           <View style={styles.headerSide} />
         </View>
@@ -210,9 +260,9 @@ export default function SavedArtisansScreen() {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 36) }]}
         showsVerticalScrollIndicator={false}>
         <View style={styles.pageHeader}>
-          <Text style={styles.heroTitle}>Saved Artisans</Text>
+          <Text style={styles.heroTitle}>Saved dishes</Text>
           <Text style={styles.heroSubtitle}>
-            Your curated collection of local makers and home-based creators.
+            Listings you bookmark from the marketplace — open one anytime to order again.
           </Text>
         </View>
 
@@ -256,91 +306,156 @@ export default function SavedArtisansScreen() {
           </View>
         </View>
 
-        <View style={styles.cardStack}>
-          {visible.map((a) => (
-            <ArtisanCard key={a.id} artisan={a} compact={viewMode === 'list'} />
-          ))}
-        </View>
+        {loading ? (
+          <View style={styles.loadingWrap} accessibilityLabel="Loading saved listings">
+            <ActivityIndicator size="large" color={ORANGE} />
+          </View>
+        ) : visible.length === 0 ? (
+          <View style={styles.emptyWrap}>
+            <Text style={styles.emptyTitle}>
+              {!user?.id ? 'Sign in to save listings' : 'No saved listings yet'}
+            </Text>
+            <Text style={styles.emptyBody}>
+              {!user?.id
+                ? 'Save dishes you like from the marketplace and find them here anytime.'
+                : 'Browse the marketplace and tap the heart on a listing to save it here.'}
+            </Text>
+            <Pressable
+              style={({ pressed }) => [styles.btnPrimary, pressed && { opacity: 0.92 }]}
+              onPress={goMarketplace}
+              accessibilityRole="button"
+              accessibilityLabel="Browse marketplace">
+              <Ionicons name="storefront-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.btnPrimaryText}>Browse marketplace</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.cardStack}>
+            {visible.map((entry) => (
+              <SavedListingCard
+                key={entry.listing_id}
+                entry={entry}
+                compact={viewMode === 'list'}
+                onUnsave={() => handleUnsave(entry.listing_id)}
+                unsaving={unsavingId === entry.listing_id}
+                onOpenListing={() =>
+                  router.push(`/(tabs)/(marketplace)/listing/${entry.listing_id}` as const)
+                }
+              />
+            ))}
+          </View>
+        )}
 
-        <View style={styles.discoverBlock}>
-          <Text style={styles.discoverLead}>Looking for more inspiration?</Text>
-          <Pressable
-            onPress={() => router.push('/(tabs)/(marketplace)' as const)}
-            accessibilityRole="button"
-            accessibilityLabel="Discover more artisans"
-            style={({ pressed }) => [styles.discoverBtnOuter, pressed && { opacity: 0.94, transform: [{ scale: 0.99 }] }]}>
-            <LinearGradient
-              colors={[RUST, ORANGE]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.discoverGradient}>
-              <Text style={styles.discoverBtnText}>Discover more artisans</Text>
-              <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
-            </LinearGradient>
-          </Pressable>
-        </View>
       </ScrollView>
     </Screen>
   );
 }
 
-function ArtisanCard({ artisan, compact }: { artisan: Artisan; compact: boolean }) {
+function SavedListingCard({
+  entry,
+  compact,
+  onUnsave,
+  unsaving,
+  onOpenListing,
+}: {
+  entry: SavedListing;
+  compact: boolean;
+  onUnsave: () => void;
+  unsaving: boolean;
+  onOpenListing: () => void;
+}) {
+  const { listing } = entry;
+  const title = listingTitle(entry);
+  const subtitle = sellerLine(listing);
+  const heroUri = heroUriFor(entry);
+  const avatarUrl = listing?.seller?.avatar_url?.trim();
+
   if (compact) {
     return (
-      <View style={styles.card}>
+      <Pressable
+        style={styles.card}
+        onPress={onOpenListing}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${title}`}>
         <View style={styles.listRow}>
-          <Image source={{ uri: artisan.heroUri }} style={styles.listThumb} contentFit="cover" />
+          <Image source={{ uri: heroUri }} style={styles.listThumb} contentFit="cover" />
           <View style={styles.listBody}>
-            <Text style={styles.cardListingTitle} numberOfLines={1}>
-              {artisan.listingTitle}
+            <Text style={styles.cardListingTitle} numberOfLines={2}>
+              {title}
             </Text>
             <Text style={styles.artisanName} numberOfLines={1}>
-              {artisan.artisanName}
+              {subtitle}
             </Text>
-            <Text style={styles.areaText} numberOfLines={1}>
-              {artisan.area}
-            </Text>
-            <View style={styles.metaRow}>
-              <Ionicons name="star" size={12} color={ORANGE} />
-              <Text style={styles.ratingText}>{artisan.rating}</Text>
-              <Text style={styles.reviewsText}>{artisan.reviews} reviews</Text>
-            </View>
+            {listing ? (
+              <View style={styles.metaRow}>
+                <View style={styles.ratingCluster}>
+                  <Ionicons name="pricetag-outline" size={12} color={ORANGE} />
+                  <Text style={styles.ratingText}>{formatSgd(listing.price_cents)}</Text>
+                </View>
+                <View style={styles.categoryPill}>
+                  <Text style={styles.categoryPillText}>{listing.category}</Text>
+                </View>
+              </View>
+            ) : null}
           </View>
-          <ArtisanHeartGlassBadge variant="row" accessibilityLabel="Saved artisan" />
+          <SavedListingHeartGlassBadge
+            variant="row"
+            accessibilityLabel="Remove from saved listings"
+            onPress={onUnsave}
+            disabled={unsaving}
+          />
         </View>
-      </View>
+      </Pressable>
     );
   }
 
   return (
-    <View style={styles.card}>
+    <Pressable
+      style={styles.card}
+      onPress={onOpenListing}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${title}`}>
       <View style={styles.heroWrap}>
-        <Image source={{ uri: artisan.heroUri }} style={styles.heroImage} contentFit="cover" />
-        <ArtisanHeartGlassBadge variant="hero" accessibilityLabel="Remove from saved" />
+        <Image source={{ uri: heroUri }} style={styles.heroImage} contentFit="cover" />
+        <SavedListingHeartGlassBadge
+          variant="hero"
+          accessibilityLabel="Remove from saved listings"
+          onPress={onUnsave}
+          disabled={unsaving}
+        />
       </View>
       <View style={styles.cardBody}>
-        <Text style={styles.cardListingTitle}>{artisan.listingTitle}</Text>
+        <Text style={styles.cardListingTitle}>{title}</Text>
         <View style={styles.titleRow}>
-          <View style={styles.portrait}>
-            <Text style={styles.portraitInitials}>{artisan.artisanName.slice(0, 2).toUpperCase()}</Text>
-          </View>
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={styles.portraitImage} contentFit="cover" />
+          ) : (
+            <View style={styles.portrait}>
+              <Text style={styles.portraitInitials}>{initialsFromName(subtitle)}</Text>
+            </View>
+          )}
           <View style={styles.titleCol}>
-            <Text style={styles.artisanName}>{artisan.artisanName}</Text>
-            <Text style={styles.areaText}>{artisan.area}</Text>
+            <Text style={styles.artisanName} numberOfLines={1}>
+              {subtitle}
+            </Text>
+            <Text style={styles.areaText} numberOfLines={2}>
+              {listing?.description?.trim() || 'Tap to view details'}
+            </Text>
           </View>
         </View>
-        <View style={styles.metaRow}>
-          <View style={styles.ratingCluster}>
-            <Ionicons name="star" size={12} color={ORANGE} />
-            <Text style={styles.ratingText}>{artisan.rating}</Text>
-            <Text style={styles.reviewsText}>{artisan.reviews} reviews</Text>
+        {listing ? (
+          <View style={styles.metaRow}>
+            <View style={styles.ratingCluster}>
+              <Ionicons name="pricetag-outline" size={12} color={ORANGE} />
+              <Text style={styles.ratingText}>{formatSgd(listing.price_cents)}</Text>
+            </View>
+            <View style={styles.categoryPill}>
+              <Text style={styles.categoryPillText}>{listing.category}</Text>
+            </View>
           </View>
-          <View style={styles.categoryPill}>
-            <Text style={styles.categoryPillText}>{artisan.category}</Text>
-          </View>
-        </View>
+        ) : null}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -475,6 +590,55 @@ const styles = StyleSheet.create({
       android: { elevation: 2 },
     }),
   },
+  loadingWrap: {
+    width: '100%',
+    paddingVertical: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyWrap: {
+    width: '100%',
+    gap: 16,
+    alignItems: 'flex-start',
+  },
+  emptyTitle: {
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '700',
+    color: INK,
+  },
+  emptyBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '400',
+    color: BODY,
+    maxWidth: 400,
+  },
+  btnPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: ORANGE,
+    paddingVertical: 12,
+    paddingHorizontal: 32,
+    borderRadius: 8,
+    marginTop: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: RUST,
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.1,
+        shadowRadius: 15,
+      },
+      android: { elevation: 3 },
+    }),
+  },
+  btnPrimaryText: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
   cardStack: {
     gap: 24,
     width: '100%',
@@ -589,6 +753,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  portraitImage: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: AVATAR_BORDER,
+    backgroundColor: PILL_SOFT,
+  },
   portraitInitials: {
     fontSize: 14,
     fontWeight: '800',
@@ -671,48 +843,5 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 4,
-  },
-  discoverBlock: {
-    alignItems: 'center',
-    paddingTop: 8,
-    gap: 24,
-    width: '100%',
-  },
-  discoverLead: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '500',
-    color: BODY,
-    textAlign: 'center',
-  },
-  discoverBtnOuter: {
-    borderRadius: 12,
-    overflow: 'hidden',
-    maxWidth: 320,
-    width: '100%',
-    ...Platform.select({
-      ios: {
-        shadowColor: RUST,
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.2,
-        shadowRadius: 15,
-      },
-      android: { elevation: 6 },
-    }),
-  },
-  discoverGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 16,
-    paddingHorizontal: 32,
-    minHeight: 56,
-  },
-  discoverBtnText: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    color: '#FFFFFF',
   },
 });

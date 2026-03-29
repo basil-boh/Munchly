@@ -36,15 +36,19 @@ function sellerLabel(listing: Listing): string {
   return 'Local cook';
 }
 
-function ListingFavBadge({ onPress }: { onPress: () => void }) {
+function ListingFavBadge({ saved, onPress }: { saved: boolean; onPress: () => void }) {
   const useGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
   const inner = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Save listing"
+      accessibilityLabel={saved ? 'Unsave listing' : 'Save listing'}
       onPress={onPress}
       style={({ pressed }) => [styles.favPress, { opacity: pressed ? 0.85 : 1 }]}>
-      <Ionicons name="heart-outline" size={20} color={ui.marketCardPrice} />
+      <Ionicons
+        name={saved ? 'heart' : 'heart-outline'}
+        size={20}
+        color={saved ? ui.listingStar : ui.marketCardPrice}
+      />
     </Pressable>
   );
 
@@ -102,7 +106,19 @@ function SellerDisplayThumb({ listing }: { listing: Listing }) {
   );
 }
 
-export function ListingCard({ listing, onPress }: { listing: Listing; onPress?: () => void }) {
+export function ListingCard({
+  listing,
+  onPress,
+  listingSaved = false,
+  onToggleListingSave,
+}: {
+  listing: Listing;
+  onPress?: () => void;
+  /** Whether this listing id is in the user's `saved_listings`. */
+  listingSaved?: boolean;
+  /** Toggle bookmark for this listing in `saved_listings`. */
+  onToggleListingSave?: (listing: Listing) => void;
+}) {
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -136,8 +152,10 @@ export function ListingCard({ listing, onPress }: { listing: Listing; onPress?: 
             />
 
             <ListingFavBadge
+              saved={listingSaved}
               onPress={() => {
                 void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                onToggleListingSave?.(listing);
               }}
             />
           </View>

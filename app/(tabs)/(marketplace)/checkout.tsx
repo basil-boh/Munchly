@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -19,7 +20,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
-import { fetchListingById } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
+import { createOrder, fetchListingById, requireAuthedUserId, ensureUserProfile } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
@@ -67,10 +69,13 @@ export default function CheckoutScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { listingId } = useLocalSearchParams<{ listingId?: string }>();
+  const { user, loading: authLoading } = useAuth();
   const [listing, setListing] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
   const [delivery, setDelivery] = useState<'standard' | 'pickup'>('standard');
   const [payment, setPayment] = useState<'card' | 'paynow' | 'apple'>('apple');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [placingOrder, setPlacingOrder] = useState(false);
 
   useEffect(() => {
     if (!listingId || !isSupabaseConfigured) {
@@ -99,6 +104,75 @@ export default function CheckoutScreen() {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)/(marketplace)' as const);
   }, [router]);
+
+  const placeOrder = useCallback(async () => {
+    if (placingOrder) return;
+    if (!listing || !listingId) {
+      Alert.alert('Cannot place order', 'Listing information is missing.');
+      return;
+    }
+    if (authLoading) return;
+    if (!user) {
+      Alert.alert('Sign in required', 'Sign in to place an order.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign in', onPress: () => router.push('/login') },
+      ]);
+      return;
+    }
+    const addr = deliveryAddress.trim();
+    if (delivery === 'standard' && addr.length === 0) {
+      Alert.alert('Delivery address', 'Enter your full delivery address for standard delivery.');
+      return;
+    }
+
+    const shippingCents = delivery === 'standard' ? 450 : 0;
+    const subtotalCents = listing.price_cents;
+    const taxCents = Math.round((subtotalCents + shippingCents) * 0.09);
+    const totalCents = subtotalCents + shippingCents + taxCents;
+
+    setPlacingOrder(true);
+    try {
+      const { id: buyerId, email } = await requireAuthedUserId();
+      await ensureUserProfile(buyerId, email?.split('@')[0] ?? user.email?.split('@')[0] ?? 'You');
+      await createOrder({
+        buyer_id: buyerId,
+        seller_id: listing.seller_id,
+        delivery_method: delivery,
+        delivery_address: delivery === 'standard' ? addr : null,
+        subtotal_cents: subtotalCents,
+        shipping_cents: shippingCents,
+        tax_cents: taxCents,
+        total_cents: totalCents,
+        notes: null,
+        items: [
+          {
+            listing_id: listing.id,
+            title: listing.title,
+            quantity: 1,
+            unit_price_cents: listing.price_cents,
+            image_url: listing.image_url ?? null,
+          },
+        ],
+      });
+      Alert.alert('Order placed!', undefined, [
+        { text: 'OK', onPress: () => router.replace('/order-progress') },
+      ]);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Something went wrong.';
+      Alert.alert('Order failed', message);
+    } finally {
+      setPlacingOrder(false);
+    }
+  }, [
+    placingOrder,
+    listing,
+    listingId,
+    authLoading,
+    user,
+    deliveryAddress,
+    delivery,
+    router,
+  ]);
 
   const itemTitle = listing?.title ?? 'Heritage Kuih Platter';
   const desc = listing?.description?.trim() ?? '';
@@ -252,6 +326,8 @@ export default function CheckoutScreen() {
                   placeholder="Full Address in Singapore"
                   placeholderTextColor={PLACEHOLDER}
                   editable={delivery === 'standard'}
+                  value={deliveryAddress}
+                  onChangeText={setDeliveryAddress}
                 />
               </View>
             </View>
@@ -365,9 +441,17 @@ export default function CheckoutScreen() {
                 </Text>
               </View>
 
-              <Pressable style={styles.ctaBtn} accessibilityRole="button" onPress={() => {}}>
+              <Pressable
+                style={styles.ctaBtn}
+                accessibilityRole="button"
+                onPress={() => void placeOrder()}
+                disabled={placingOrder || authLoading}>
                 <Text style={styles.ctaText}>Place order</Text>
-                <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                {placingOrder ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                )}
               </Pressable>
 
               <Text style={styles.legalText}>

@@ -9,6 +9,12 @@ import type {
   FamilyMember,
   FamilyMenuNight,
   Listing,
+  ListingMapPin,
+  Order,
+  OrderItem,
+  OrderStatus,
+  SavedListing,
+  Store,
 } from '@/lib/types';
 
 /**
@@ -51,19 +57,40 @@ function normalizeListingSeller(row: Record<string, unknown>): Listing {
   return { ...(rest as Listing), seller };
 }
 
-export async function fetchListings(): Promise<Listing[]> {
-  const { data, error } = await supabase
-    .from('listings')
-    .select(
-      `
+/** PostgREST / Auth errors for UI; works when `instanceof Error` is false (e.g. some RN throws). */
+export function formatSupabaseError(e: unknown, fallback = 'Something went wrong'): string {
+  if (typeof e === 'string' && e.trim()) return e;
+  if (e && typeof e === 'object') {
+    const o = e as Record<string, unknown>;
+    const message = typeof o.message === 'string' ? o.message : '';
+    const code = typeof o.code === 'string' ? o.code : '';
+    const details = typeof o.details === 'string' ? o.details : '';
+    const hint = typeof o.hint === 'string' ? o.hint : '';
+    const parts: string[] = [];
+    if (message) parts.push(message);
+    if (code) parts.push(`code: ${code}`);
+    if (details) parts.push(details);
+    if (hint) parts.push(hint);
+    if (parts.length) return parts.join(' · ');
+  }
+  if (e instanceof Error && e.message) return e.message;
+  return fallback;
+}
+
+/** Select embed: use FK name so PostgREST does not fail when multiple listings↔profiles FKs exist. */
+const LISTING_SELLER_EMBED = `
       *,
-      seller:profiles (
+      seller:profiles!listings_seller_id_fkey (
         display_name,
         avatar_url,
         username
       )
-    `
-    )
+    `;
+
+export async function fetchListings(): Promise<Listing[]> {
+  const { data, error } = await supabase
+    .from('listings')
+    .select(LISTING_SELLER_EMBED)
     .eq('is_available', true)
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -73,16 +100,7 @@ export async function fetchListings(): Promise<Listing[]> {
 export async function fetchListingById(id: string): Promise<Listing | null> {
   const { data, error } = await supabase
     .from('listings')
-    .select(
-      `
-      *,
-      seller:profiles (
-        display_name,
-        avatar_url,
-        username
-      )
-    `
-    )
+    .select(LISTING_SELLER_EMBED)
     .eq('id', id)
     .maybeSingle();
   if (error) throw error;
@@ -109,16 +127,7 @@ export async function fetchListingsBySeller(
   const limit = opts.limit ?? 4;
   let q = supabase
     .from('listings')
-    .select(
-      `
-      *,
-      seller:profiles (
-        display_name,
-        avatar_url,
-        username
-      )
-    `
-    )
+    .select(LISTING_SELLER_EMBED)
     .eq('seller_id', sellerId)
     .eq('is_available', true);
   if (opts.excludeListingId) {
@@ -135,6 +144,7 @@ export async function createListing(input: {
   price_cents: number;
   image_url: string;
   seller_id: string;
+  category?: string;
 }) {
   const { data, error } = await supabase
     .from('listings')
@@ -144,6 +154,7 @@ export async function createListing(input: {
       price_cents: input.price_cents,
       image_url: input.image_url,
       seller_id: input.seller_id,
+      category: input.category || 'Meals',
     })
     .select('*')
     .single();
@@ -155,16 +166,7 @@ export async function createListing(input: {
 export async function fetchMyActiveListings(sellerId: string): Promise<Listing[]> {
   const { data, error } = await supabase
     .from('listings')
-    .select(
-      `
-      *,
-      seller:profiles (
-        display_name,
-        avatar_url,
-        username
-      )
-    `
-    )
+    .select(LISTING_SELLER_EMBED)
     .eq('seller_id', sellerId)
     .eq('is_available', true)
     .order('created_at', { ascending: false });
@@ -582,4 +584,393 @@ export async function setAttendees(nightId: string, memberIds: string[]) {
   const rows = memberIds.map((member_id) => ({ night_id: nightId, member_id }));
   const { error } = await supabase.from('menu_night_attendees').insert(rows);
   if (error) throw error;
+}
+
+// ─── Store ─────────────────────────────────────────
+
+export async function fetchMyStore(ownerId: string): Promise<Store | null> {
+  const { data, error } = await supabase
+    .from('stores')
+    .select('*')
+    .eq('owner_id', ownerId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Store) ?? null;
+}
+
+export async function createStore(input: {
+  owner_id: string;
+  name: string;
+  description: string;
+  location: string | null;
+  location_lat: number | null;
+  location_lng: number | null;
+  location_place_id: string | null;
+}): Promise<Store> {
+  const { data, error } = await supabase
+    .from('stores')
+    .insert({
+      owner_id: input.owner_id,
+      name: input.name,
+      description: input.description || null,
+      location: input.location,
+      location_lat: input.location_lat,
+      location_lng: input.location_lng,
+      location_place_id: input.location_place_id,
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Store;
+}
+
+export async function updateStore(
+  storeId: string,
+  input: {
+    name: string;
+    description: string | null;
+    location: string | null;
+    location_lat: number | null;
+    location_lng: number | null;
+    location_place_id: string | null;
+  }
+): Promise<Store> {
+  const { data, error } = await supabase
+    .from('stores')
+    .update({
+      name: input.name,
+      description: input.description,
+      location: input.location,
+      location_lat: input.location_lat,
+      location_lng: input.location_lng,
+      location_place_id: input.location_place_id,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', storeId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Store;
+}
+
+/**
+ * Marketplace listings whose seller has a store with saved map coordinates.
+ * Used by the Location tab; listings without store lat/lng are omitted.
+ */
+export async function fetchListingMapPins(): Promise<ListingMapPin[]> {
+  type Row = {
+    id: string;
+    title: string;
+    image_url: string;
+    price_cents: number;
+    description: string | null;
+    category: string;
+    seller: unknown;
+  };
+  const { data, error } = await supabase
+    .from('listings')
+    .select(
+      `
+      id,
+      title,
+      image_url,
+      price_cents,
+      description,
+      category,
+      seller:profiles!listings_seller_id_fkey (
+        display_name,
+        username,
+        store:stores!stores_owner_id_fkey (
+          name,
+          location_lat,
+          location_lng,
+          location
+        )
+      )
+    `
+    )
+    .eq('is_available', true);
+  if (error) throw error;
+
+  const pins: ListingMapPin[] = [];
+  for (const raw of (data ?? []) as Row[]) {
+    const sellerRaw = raw.seller;
+    let sellerObj: Record<string, unknown> | null = null;
+    if (sellerRaw != null && typeof sellerRaw === 'object') {
+      sellerObj = Array.isArray(sellerRaw)
+        ? ((sellerRaw[0] as Record<string, unknown>) ?? null)
+        : (sellerRaw as Record<string, unknown>);
+    }
+    const storeRaw = sellerObj?.store;
+    let store: {
+      name?: unknown;
+      location_lat?: unknown;
+      location_lng?: unknown;
+      location?: unknown;
+    } | null = null;
+    if (storeRaw != null && typeof storeRaw === 'object') {
+      const s = Array.isArray(storeRaw) ? storeRaw[0] : storeRaw;
+      if (s && typeof s === 'object')
+        store = s as { name?: unknown; location_lat?: unknown; location_lng?: unknown; location?: unknown };
+    }
+    const lat = typeof store?.location_lat === 'number' ? store.location_lat : null;
+    const lng = typeof store?.location_lng === 'number' ? store.location_lng : null;
+    if (lat == null || lng == null) continue;
+    if (!raw.image_url?.trim()) continue;
+
+    const dn = typeof sellerObj?.display_name === 'string' ? sellerObj.display_name.trim() : '';
+    const un = typeof sellerObj?.username === 'string' ? sellerObj.username.trim() : '';
+    const sellerLabel = dn || (un ? `@${un}` : null);
+
+    pins.push({
+      id: raw.id,
+      title: raw.title,
+      image_url: raw.image_url,
+      latitude: lat,
+      longitude: lng,
+      storeLocationLabel: typeof store?.location === 'string' ? store.location : null,
+      storeName: typeof store?.name === 'string' ? store.name : null,
+      sellerLabel,
+      price_cents: raw.price_cents,
+      description: raw.description,
+      category: raw.category || 'Meals',
+    });
+  }
+  return pins;
+}
+
+// ─── Orders ────────────────────────────────────────
+
+export async function createOrder(input: {
+  buyer_id: string;
+  seller_id: string;
+  delivery_method: 'standard' | 'pickup';
+  delivery_address: string | null;
+  subtotal_cents: number;
+  shipping_cents: number;
+  tax_cents: number;
+  total_cents: number;
+  notes: string | null;
+  items: { listing_id: string; title: string; quantity: number; unit_price_cents: number; image_url: string | null }[];
+}): Promise<Order> {
+  const { data: order, error } = await supabase
+    .from('orders')
+    .insert({
+      buyer_id: input.buyer_id,
+      seller_id: input.seller_id,
+      delivery_method: input.delivery_method,
+      delivery_address: input.delivery_address,
+      subtotal_cents: input.subtotal_cents,
+      shipping_cents: input.shipping_cents,
+      tax_cents: input.tax_cents,
+      total_cents: input.total_cents,
+      notes: input.notes,
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+
+  if (input.items.length > 0) {
+    const itemRows = input.items.map((item) => ({
+      order_id: order.id,
+      listing_id: item.listing_id,
+      title: item.title,
+      quantity: item.quantity,
+      unit_price_cents: item.unit_price_cents,
+      image_url: item.image_url,
+    }));
+    const { error: itemErr } = await supabase.from('order_items').insert(itemRows);
+    if (itemErr) throw itemErr;
+  }
+
+  return order as Order;
+}
+
+function normalizeOrderRelation<T>(raw: unknown): T | null {
+  if (raw == null) return null;
+  if (Array.isArray(raw)) return (raw[0] ?? null) as T | null;
+  return raw as T;
+}
+
+function normalizeOrder(row: Record<string, unknown>): Order {
+  const { buyer: rawBuyer, seller: rawSeller, store: rawStore, order_items: rawItems, ...rest } = row;
+  return {
+    ...(rest as Order),
+    buyer: normalizeOrderRelation(rawBuyer),
+    seller: normalizeOrderRelation(rawSeller),
+    store: normalizeOrderRelation(rawStore),
+    items: Array.isArray(rawItems) ? (rawItems as OrderItem[]) : undefined,
+  };
+}
+
+const ORDER_SELECT = `
+  *,
+  buyer:profiles!orders_buyer_id_fkey(display_name, avatar_url),
+  seller:profiles!orders_seller_id_fkey(display_name, avatar_url),
+  order_items(*)
+`;
+
+export async function fetchBuyerOrders(
+  buyerId: string,
+  opts: { status?: OrderStatus[]; limit?: number } = {}
+): Promise<Order[]> {
+  let q = supabase
+    .from('orders')
+    .select(ORDER_SELECT)
+    .eq('buyer_id', buyerId);
+  if (opts.status && opts.status.length > 0) {
+    q = q.in('status', opts.status);
+  }
+  const { data, error } = await q
+    .order('created_at', { ascending: false })
+    .limit(opts.limit ?? 50);
+  if (error) throw error;
+  return (data ?? []).map((r) => normalizeOrder(r as Record<string, unknown>));
+}
+
+export async function fetchSellerOrders(
+  sellerId: string,
+  opts: { status?: OrderStatus[]; limit?: number } = {}
+): Promise<Order[]> {
+  let q = supabase
+    .from('orders')
+    .select(ORDER_SELECT)
+    .eq('seller_id', sellerId);
+  if (opts.status && opts.status.length > 0) {
+    q = q.in('status', opts.status);
+  }
+  const { data, error } = await q
+    .order('created_at', { ascending: false })
+    .limit(opts.limit ?? 50);
+  if (error) throw error;
+  return (data ?? []).map((r) => normalizeOrder(r as Record<string, unknown>));
+}
+
+export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<Order> {
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('id', orderId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Order;
+}
+
+export async function fetchSellerStats(sellerId: string): Promise<{
+  totalOrders: number;
+  completedOrders: number;
+  totalRevenueCents: number;
+  activeListings: number;
+}> {
+  const [ordersRes, completedRes, listingsRes] = await Promise.all([
+    supabase.from('orders').select('*', { count: 'exact', head: true }).eq('seller_id', sellerId),
+    supabase
+      .from('orders')
+      .select('total_cents')
+      .eq('seller_id', sellerId)
+      .in('status', ['completed', 'picked_up']),
+    supabase
+      .from('listings')
+      .select('*', { count: 'exact', head: true })
+      .eq('seller_id', sellerId)
+      .eq('is_available', true),
+  ]);
+
+  if (ordersRes.error) throw ordersRes.error;
+  if (completedRes.error) throw completedRes.error;
+  if (listingsRes.error) throw listingsRes.error;
+
+  const totalRevenueCents = (completedRes.data ?? []).reduce(
+    (sum, r) => sum + ((r as { total_cents: number }).total_cents ?? 0),
+    0
+  );
+
+  return {
+    totalOrders: ordersRes.count ?? 0,
+    completedOrders: completedRes.data?.length ?? 0,
+    totalRevenueCents,
+    activeListings: listingsRes.count ?? 0,
+  };
+}
+
+// ─── Saved listings (bookmarks) ────────────────────
+
+function normalizeSavedListingRow(row: Record<string, unknown>): SavedListing {
+  const { listing: raw, ...rest } = row;
+  let listing: Listing | null = null;
+  if (raw != null && typeof raw === 'object') {
+    listing = normalizeListingSeller(raw as Record<string, unknown>);
+  }
+  return {
+    ...(rest as Omit<SavedListing, 'listing'>),
+    listing,
+  };
+}
+
+export async function fetchSavedListings(userId: string): Promise<SavedListing[]> {
+  const { data, error } = await supabase
+    .from('saved_listings')
+    .select(
+      `
+      user_id,
+      listing_id,
+      created_at,
+      listing:listings!saved_listings_listing_id_fkey (
+        *,
+        seller:profiles!listings_seller_id_fkey (
+          display_name,
+          avatar_url,
+          username
+        )
+      )
+    `
+    )
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => normalizeSavedListingRow(r as Record<string, unknown>));
+}
+
+/** Listing IDs the signed-in user has saved (for marketplace hearts). */
+export async function fetchSavedListingIds(userId: string): Promise<Set<string>> {
+  const { data, error } = await supabase.from('saved_listings').select('listing_id').eq('user_id', userId);
+  if (error) throw error;
+  return new Set((data ?? []).map((r) => r.listing_id as string));
+}
+
+/** Insert-only bookmark; ignores duplicate key. */
+export async function saveListing(userId: string, listingId: string): Promise<void> {
+  const { error } = await supabase.from('saved_listings').insert({ user_id: userId, listing_id: listingId });
+  if (error && error.code !== '23505') throw error;
+}
+
+export async function unsaveListing(userId: string, listingId: string): Promise<void> {
+  const { error } = await supabase
+    .from('saved_listings')
+    .delete()
+    .eq('user_id', userId)
+    .eq('listing_id', listingId);
+  if (error) throw error;
+}
+
+export async function isListingSaved(userId: string, listingId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('saved_listings')
+    .select('user_id')
+    .eq('user_id', userId)
+    .eq('listing_id', listingId)
+    .maybeSingle();
+  if (error) throw error;
+  return data != null;
+}
+
+export async function fetchStoreForSeller(sellerId: string): Promise<Store | null> {
+  const { data, error } = await supabase
+    .from('stores')
+    .select('*')
+    .eq('owner_id', sellerId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Store) ?? null;
 }

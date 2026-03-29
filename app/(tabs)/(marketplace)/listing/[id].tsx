@@ -17,44 +17,22 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  formatListingPrice,
+  LISTING_DETAIL_HERO_HEIGHT_RATIO,
+  ListingDetailContent,
+} from '@/components/ListingDetailContent';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { fetchListingById, fetchListingsBySeller } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
-/** Design: hero height / screen width */
-const HERO_HEIGHT_RATIO = 487.5 / 390;
-
-/** Same vertical gradient as the marketplace homepage hero (`LinearGradient` band). */
 const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 
-const ADD_TO_CART = '#F26B38';
+const GLASS_BACK_SIZE = 44;
+const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
-function formatPrice(cents: number) {
-  return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
-}
-
-function sellerDisplayName(listing: Listing): string {
-  if (listing.seller?.display_name?.trim()) return listing.seller.display_name;
-  if (listing.seller?.username?.trim()) return `@${listing.seller.username}`;
-  return 'Home cook';
-}
-
-function sellerSubtitle(listing: Listing): string {
-  if (listing.seller?.username?.trim()) return `@${listing.seller.username}`;
-  return 'Local seller';
-}
-
-function sellerInitial(listing: Listing): string {
-  const u = listing.seller?.username?.trim();
-  if (u) return u.slice(0, 1).toUpperCase();
-  const n = listing.seller?.display_name?.trim();
-  if (n) return n.slice(0, 1).toUpperCase();
-  return '?';
-}
-
-/** Section title: "More from {seller}" per Figma. */
 function moreFromHeading(listing: Listing): string {
   const name = listing.seller?.display_name?.trim();
   if (name) return `More from ${name}`;
@@ -62,9 +40,6 @@ function moreFromHeading(listing: Listing): string {
   if (u) return `More from @${u}`;
   return 'More from this seller';
 }
-
-const GLASS_BACK_SIZE = 44;
-const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
 function BackButtonChrome({
   children,
@@ -89,7 +64,7 @@ export default function ListingDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
-  const heroHeight = winW * HERO_HEIGHT_RATIO;
+  const heroHeight = winW * LISTING_DETAIL_HERO_HEIGHT_RATIO;
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [relatedListings, setRelatedListings] = useState<Listing[]>([]);
@@ -230,88 +205,7 @@ export default function ListingDetailScreen() {
             <View style={[styles.topNavSide, { zIndex: 1 }]} />
           </View>
 
-          <View style={[styles.heroWrap, { height: heroHeight, backgroundColor: ui.listingHeroBg }]}>
-            <Image source={{ uri: listing.image_url }} style={StyleSheet.absoluteFillObject} contentFit="cover" />
-          </View>
-
-          <View style={styles.panel}>
-            <View style={styles.panelTopRow}>
-              <View style={styles.categoryPill}>
-                <Text style={styles.categoryPillText}>LOCAL PICKUP</Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Save listing"
-                style={styles.heartBtn}
-                hitSlop={8}>
-                <Ionicons name="heart-outline" size={20} color={ui.listingAccent} />
-              </Pressable>
-            </View>
-
-            <Text style={styles.bodyTitle}>{listing.title}</Text>
-
-            <View style={styles.ratingRow}>
-              <View style={styles.ratingBadge}>
-                <Text style={styles.ratingBadgeText}>5.0</Text>
-              </View>
-              <View style={styles.starsRow}>
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <Ionicons key={i} name="star" size={14} color={ui.listingStar} style={{ opacity: 0.4 }} />
-                ))}
-              </View>
-              <Text style={styles.reviewHint}>Reviews coming soon</Text>
-            </View>
-
-            <Text style={styles.price}>{formatPrice(listing.price_cents)}</Text>
-
-            <Pressable
-              style={styles.addToCartBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Add to cart"
-              onPress={() =>
-                router.push({ pathname: '/cart', params: { listingId: listing.id } })
-              }>
-              <Ionicons name="cart-outline" size={20} color="#FFFFFF" />
-              <Text style={styles.addToCartText}>Add to cart</Text>
-            </Pressable>
-
-            <View style={styles.sellerCard}>
-              {listing.seller?.avatar_url ? (
-                <Image
-                  source={{ uri: listing.seller.avatar_url }}
-                  style={styles.sellerAvatar}
-                  contentFit="cover"
-                />
-              ) : (
-                <View style={[styles.sellerAvatar, styles.sellerAvatarPlaceholder]}>
-                  <Text style={styles.sellerAvatarInitial}>{sellerInitial(listing)}</Text>
-                </View>
-              )}
-              <View style={styles.sellerTextCol}>
-                <Text style={styles.sellerName}>{sellerDisplayName(listing)}</Text>
-                <Text style={styles.sellerSub}>{sellerSubtitle(listing)}</Text>
-              </View>
-            </View>
-
-            {listing.description ? (
-              <Text style={styles.description}>{listing.description}</Text>
-            ) : (
-              <Text style={styles.descriptionMuted}>No description provided.</Text>
-            )}
-
-            <View style={styles.divider} />
-
-            <View style={styles.metaRow}>
-              <View style={styles.metaItem}>
-                <Ionicons name="location-outline" size={14} color={ui.listingAccent} />
-                <Text style={styles.metaText}>Pickup in your area</Text>
-              </View>
-              <View style={styles.metaItem}>
-                <Ionicons name="time-outline" size={14} color={ui.listingAccent} />
-                <Text style={styles.metaText}>Made fresh to order</Text>
-              </View>
-            </View>
-          </View>
+          <ListingDetailContent listing={listing} variant="screen" heroHeight={heroHeight} />
 
           {relatedListings.length > 0 ? (
             <View style={styles.relatedSection}>
@@ -336,7 +230,7 @@ export default function ListingDetailScreen() {
                     <Text style={styles.relatedItemTitle} numberOfLines={2}>
                       {item.title}
                     </Text>
-                    <Text style={styles.relatedItemPrice}>{formatPrice(item.price_cents)}</Text>
+                    <Text style={styles.relatedItemPrice}>{formatListingPrice(item.price_cents)}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -398,187 +292,6 @@ const styles = StyleSheet.create({
     height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  heroWrap: {
-    width: '100%',
-    position: 'relative',
-  },
-  panel: {
-    paddingHorizontal: 24,
-    paddingTop: 32,
-    paddingBottom: 8,
-    backgroundColor: 'transparent',
-  },
-  panelTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  categoryPill: {
-    backgroundColor: ui.listingCategoryPillBg,
-    paddingVertical: 4,
-    paddingHorizontal: 12,
-    borderRadius: 9999,
-    alignSelf: 'flex-start',
-  },
-  categoryPillText: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '700',
-    letterSpacing: 0.55,
-    textTransform: 'uppercase',
-    color: ui.listingCategoryPillText,
-  },
-  bodyTitle: {
-    fontSize: 26,
-    lineHeight: 32,
-    fontWeight: '800',
-    color: ui.listingTitle,
-    marginBottom: 12,
-  },
-  heartBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  ratingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 24,
-  },
-  ratingBadge: {
-    backgroundColor: ui.listingAccent,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-    borderRadius: 4,
-  },
-  ratingBadgeText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    color: ui.listingAccentSoft,
-  },
-  starsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  reviewHint: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: ui.listingBody,
-  },
-  price: {
-    fontSize: 36,
-    lineHeight: 40,
-    fontWeight: '800',
-    letterSpacing: -1.8,
-    color: ui.listingAccent,
-    marginBottom: 16,
-  },
-  addToCartBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: ADD_TO_CART,
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    marginBottom: 32,
-  },
-  addToCartText: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  sellerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    gap: 16,
-    backgroundColor: ui.listingSellerCardBg,
-    borderRadius: 12,
-    marginBottom: 32,
-  },
-  sellerAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: ui.surface2,
-  },
-  sellerAvatarPlaceholder: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: ui.border,
-  },
-  sellerAvatarInitial: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: ui.listingBody,
-  },
-  sellerTextCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  sellerName: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '700',
-    color: ui.listingTitle,
-  },
-  sellerSub: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: ui.listingBody,
-    marginTop: 2,
-  },
-  description: {
-    fontSize: 14,
-    lineHeight: 23,
-    color: ui.listingBody,
-    marginBottom: 16,
-  },
-  descriptionMuted: {
-    fontSize: 14,
-    lineHeight: 23,
-    color: ui.textMuted,
-    fontStyle: 'italic',
-    marginBottom: 16,
-  },
-  divider: {
-    borderTopWidth: 1,
-    borderTopColor: ui.listingDivider,
-    paddingTop: 17,
-    marginBottom: 0,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 16,
-    flexWrap: 'wrap',
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flex: 1,
-    minWidth: '42%',
-  },
-  metaText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '500',
-    color: ui.listingBody,
-    flex: 1,
   },
   centered: {
     flex: 1,

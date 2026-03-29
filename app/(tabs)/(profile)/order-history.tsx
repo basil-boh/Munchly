@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
-import { type ReactNode } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { type ReactNode, useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   ImageBackground,
   Platform,
   Pressable,
@@ -16,6 +17,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
+import { useAuth } from '@/contexts/AuthContext';
+import { fetchBuyerOrders } from '@/lib/api';
+import { isSupabaseConfigured } from '@/lib/env';
+import type { Order, OrderItem } from '@/lib/types';
 
 const PAGE_BG = '#FFF8F6';
 const INK = '#201A18';
@@ -26,37 +31,14 @@ const CARD_SOFT = '#FEF1ED';
 const BORDER_SOFT = 'rgba(224, 192, 181, 0.3)';
 const PROMO_DARK = '#561700';
 const BENTO_BG = '#ECE0DC';
+const CANCELLED_BADGE = '#78716C';
 
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
-type OrderRow = {
-  id: string;
-  imageUri: string;
-  label: string;
-  title: string;
-  description: string;
-  total: string;
-};
-
-const MOCK_ORDERS: OrderRow[] = [
-  {
-    id: '1',
-    imageUri: 'https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=800&q=80',
-    label: 'Completed',
-    title: 'Weekend brunch box',
-    description: 'Smoked salmon, eggs & sourdough · Order #8824 · 24 Mar 2026',
-    total: 'S$ 128.00',
-  },
-  {
-    id: '2',
-    imageUri: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=800&q=80',
-    label: 'Completed',
-    title: 'Wood-fired margherita ×2',
-    description: 'Fresh basil & bufala · Order #8791 · 18 Mar 2026',
-    total: 'S$ 89.50',
-  },
-];
+/** When an order line has no image. */
+const ORDER_IMAGE_PLACEHOLDER =
+  'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&q=80';
 
 function BackButtonChrome({ children, style }: { children: ReactNode; style?: ViewStyle | ViewStyle[] }) {
   const native = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
@@ -70,9 +52,76 @@ function BackButtonChrome({ children, style }: { children: ReactNode; style?: Vi
   return <View style={[style, styles.backGlassFallback]}>{children}</View>;
 }
 
+function formatSgd(cents: number) {
+  return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
+}
+
+function buildItemSummary(items: OrderItem[] | undefined): string {
+  if (!items?.length) return 'No items';
+  return items.map((i) => `${i.quantity}× ${i.title}`).join(', ');
+}
+
+function orderCardTitle(order: Order): string {
+  const items = order.items ?? [];
+  if (items.length === 0) return 'Order';
+  if (items.length === 1) return items[0].title;
+  return `${items[0].title} +${items.length - 1} more`;
+}
+
+function orderHeroImageUrl(order: Order): string {
+  const first = order.items?.[0];
+  const url = first?.image_url?.trim();
+  return url || ORDER_IMAGE_PLACEHOLDER;
+}
+
+function statusLabelText(status: Order['status']): string {
+  if (status === 'cancelled') return 'Cancelled';
+  if (status === 'completed') return 'Completed';
+  return status.replace(/_/g, ' ');
+}
+
+function deliveryLabel(method: Order['delivery_method']): string {
+  return method === 'pickup' ? 'Pickup' : 'Standard delivery';
+}
+
 export default function OrderHistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user, loading: authLoading } = useAuth();
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setOrders([]);
+      setLoading(false);
+      return;
+    }
+    if (authLoading) {
+      setLoading(true);
+      return;
+    }
+    if (!user?.id) {
+      setOrders([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const rows = await fetchBuyerOrders(user.id, { status: ['completed', 'cancelled'] });
+      setOrders(rows);
+    } catch {
+      setOrders([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id, authLoading]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
 
   const onBack = () => {
     if (router.canGoBack()) router.back();
@@ -81,6 +130,10 @@ export default function OrderHistoryScreen() {
 
   const goProfile = () => {
     router.replace('/(tabs)/(profile)' as const);
+  };
+
+  const goMarketplace = () => {
+    router.push('/(tabs)/(marketplace)' as const);
   };
 
   return (
@@ -134,51 +187,96 @@ export default function OrderHistoryScreen() {
           </View>
         </View>
 
-        <View style={styles.orderStack}>
-          {MOCK_ORDERS.map((o) => (
-            <View key={o.id} style={styles.orderCard}>
-              <Image source={{ uri: o.imageUri }} style={styles.orderHero} contentFit="cover" />
-              <View style={styles.orderBody}>
-                <View style={styles.orderTopRow}>
-                  <View style={styles.orderLeftCol}>
-                    <Text style={styles.statusLabel}>{o.label}</Text>
-                    <Text style={styles.productTitle}>{o.title}</Text>
-                    <Text style={styles.productDesc}>{o.description}</Text>
-                  </View>
-                  <View style={styles.priceCol}>
-                    <Text style={styles.priceMain}>{o.total}</Text>
-                    <Text style={styles.priceSub}>Total</Text>
+        {loading ? (
+          <View style={styles.loadingWrap} accessibilityLabel="Loading orders">
+            <ActivityIndicator size="large" color={ORANGE} />
+          </View>
+        ) : orders.length === 0 ? (
+          <View style={styles.emptyWrap}>
+            <Text style={styles.emptyTitle}>
+              {!user?.id ? 'No orders to show' : 'No completed or cancelled orders yet'}
+            </Text>
+            <Text style={styles.emptyBody}>
+              {!user?.id
+                ? 'Sign in to see purchases you have finished or cancelled.'
+                : 'When you complete or cancel a purchase, it will appear here.'}
+            </Text>
+            <Pressable
+              style={({ pressed }) => [styles.btnPrimary, pressed && { opacity: 0.92 }]}
+              onPress={goMarketplace}
+              accessibilityRole="button"
+              accessibilityLabel="Browse marketplace">
+              <Ionicons name="storefront-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.btnPrimaryText}>Browse marketplace</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.orderStack}>
+            {orders.map((o) => {
+              const dateStr = new Date(o.created_at).toLocaleDateString();
+              const summary = buildItemSummary(o.items);
+              const sellerBit = o.seller?.display_name?.trim()
+                ? ` · ${o.seller.display_name.trim()}`
+                : '';
+              const desc = `${summary} · Order #${o.order_number} · ${dateStr} · ${deliveryLabel(o.delivery_method)}${sellerBit}`;
+              const isCancelled = o.status === 'cancelled';
+
+              return (
+                <View key={o.id} style={styles.orderCard}>
+                  <Image
+                    source={{ uri: orderHeroImageUrl(o) }}
+                    style={styles.orderHero}
+                    contentFit="cover"
+                  />
+                  <View style={styles.orderBody}>
+                    <View style={styles.orderTopRow}>
+                      <View style={styles.orderLeftCol}>
+                        <Text
+                          style={[
+                            styles.statusLabel,
+                            isCancelled ? styles.statusLabelCancelled : styles.statusLabelCompleted,
+                          ]}>
+                          {statusLabelText(o.status)}
+                        </Text>
+                        <Text style={styles.productTitle}>{orderCardTitle(o)}</Text>
+                        <Text style={styles.productDesc}>{desc}</Text>
+                      </View>
+                      <View style={styles.priceCol}>
+                        <Text style={styles.priceMain}>{formatSgd(o.total_cents)}</Text>
+                        <Text style={styles.priceSub}>Total</Text>
+                      </View>
+                    </View>
+                    <View style={styles.actionRow}>
+                      <Pressable
+                        style={({ pressed }) => [styles.btnPrimary, pressed && { opacity: 0.92 }]}
+                        onPress={goMarketplace}
+                        accessibilityRole="button"
+                        accessibilityLabel="Reorder">
+                        <Ionicons name="bag-handle-outline" size={16} color="#FFFFFF" />
+                        <Text style={styles.btnPrimaryText}>Reorder</Text>
+                      </Pressable>
+                      <Pressable
+                        style={({ pressed }) => [styles.btnGhost, pressed && { opacity: 0.9 }]}
+                        onPress={() => {}}
+                        accessibilityRole="button"
+                        accessibilityLabel="Download invoice">
+                        <Ionicons name="document-text-outline" size={15} color={BODY} />
+                        <Text style={styles.btnGhostText}>Invoice</Text>
+                      </Pressable>
+                    </View>
                   </View>
                 </View>
-                <View style={styles.actionRow}>
-                  <Pressable
-                    style={({ pressed }) => [styles.btnPrimary, pressed && { opacity: 0.92 }]}
-                    onPress={() => router.push('/(tabs)/(marketplace)' as const)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Reorder">
-                    <Ionicons name="bag-handle-outline" size={16} color="#FFFFFF" />
-                    <Text style={styles.btnPrimaryText}>Reorder</Text>
-                  </Pressable>
-                  <Pressable
-                    style={({ pressed }) => [styles.btnGhost, pressed && { opacity: 0.9 }]}
-                    onPress={() => {}}
-                    accessibilityRole="button"
-                    accessibilityLabel="Download invoice">
-                    <Ionicons name="document-text-outline" size={15} color={BODY} />
-                    <Text style={styles.btnGhostText}>Invoice</Text>
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          ))}
-        </View>
+              );
+            })}
+          </View>
+        )}
 
         <View style={styles.featuredSection}>
           <Text style={styles.featuredHeading}>Inspired by your history</Text>
 
           <View style={styles.bentoWrap}>
             <Pressable
-              onPress={() => router.push('/(tabs)/(marketplace)' as const)}
+              onPress={goMarketplace}
               style={({ pressed }) => [styles.bentoHero, pressed && { opacity: 0.96 }]}
               accessibilityRole="button"
               accessibilityLabel="Shop chef-curated meal kits">
@@ -210,7 +308,7 @@ export default function OrderHistoryScreen() {
               </Text>
               <Pressable
                 style={({ pressed }) => [styles.promoBtn, pressed && { opacity: 0.92 }]}
-                onPress={() => router.push('/(tabs)/(marketplace)' as const)}
+                onPress={goMarketplace}
                 accessibilityRole="button">
                 <Text style={styles.promoBtnText}>Browse marketplace</Text>
               </Pressable>
@@ -319,6 +417,30 @@ const styles = StyleSheet.create({
     color: BODY,
     maxWidth: 512,
   },
+  loadingWrap: {
+    width: '100%',
+    paddingVertical: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyWrap: {
+    width: '100%',
+    gap: 16,
+    alignItems: 'flex-start',
+  },
+  emptyTitle: {
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '700',
+    color: INK,
+  },
+  emptyBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '400',
+    color: BODY,
+    maxWidth: 400,
+  },
   orderStack: {
     gap: 48,
     width: '100%',
@@ -355,7 +477,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1.2,
     textTransform: 'uppercase',
+  },
+  statusLabelCompleted: {
     color: RUST,
+  },
+  statusLabelCancelled: {
+    color: CANCELLED_BADGE,
   },
   productTitle: {
     fontSize: 20,

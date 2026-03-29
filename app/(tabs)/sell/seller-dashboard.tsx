@@ -19,9 +19,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchMyActiveListings, fetchMyProfile } from '@/lib/api';
+import { fetchMyActiveListings, fetchMyProfile, fetchSellerOrders, fetchSellerStats } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
-import type { Listing } from '@/lib/types';
+import type { Listing, Order } from '@/lib/types';
 
 const INK = '#201A18';
 const BODY = '#58423A';
@@ -38,15 +38,22 @@ const AVATAR_SIZE = 36;
 /** Same vertical gradient as marketplace listing detail (`listing/[id]`). */
 const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 
-/** Static sublines for product rows (no sales API); real title/price/image come from listings. */
-const ROW_DECOR: { trend: string; trendSub: string; sold: string }[] = [
-  { trend: '+12%', trendSub: 'growth', sold: 'Sold: 42 units' },
-  { trend: '', trendSub: 'Steady', sold: 'Sold: 28 units' },
-  { trend: '-4%', trendSub: 'decrease', sold: 'Sold: 18 units' },
-];
-
 function formatSgd(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
+}
+
+function formatTimeAgo(iso: string): string {
+  const then = new Date(iso).getTime();
+  const now = Date.now();
+  const sec = Math.floor((now - then) / 1000);
+  if (sec < 45) return 'Just now';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} min ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} hr ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day} day${day === 1 ? '' : 's'} ago`;
+  return new Date(iso).toLocaleDateString('en-SG', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 function BackButtonChrome({
@@ -80,31 +87,46 @@ export default function SellerDashboardScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const [listings, setListings] = useState<Listing[]>([]);
-  const [loadingListings, setLoadingListings] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [stats, setStats] = useState<{
+    totalOrders: number;
+    completedOrders: number;
+    totalRevenueCents: number;
+    activeListings: number;
+  } | null>(null);
+  const [recentOrders, setRecentOrders] = useState<Order[]>([]);
 
   const load = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
       setListings([]);
       setDisplayName(null);
       setAvatarUrl(null);
-      setLoadingListings(false);
+      setStats(null);
+      setRecentOrders([]);
+      setLoading(false);
       return;
     }
-    setLoadingListings(true);
+    setLoading(true);
     try {
-      const [rows, profile] = await Promise.all([
+      const [rows, profile, sellerStats, orders] = await Promise.all([
         fetchMyActiveListings(user.id),
         fetchMyProfile(user.id),
+        fetchSellerStats(user.id),
+        fetchSellerOrders(user.id, { limit: 3 }),
       ]);
       setListings(rows);
       setDisplayName(profile.display_name?.trim() || null);
       setAvatarUrl(profile.avatar_url);
+      setStats(sellerStats);
+      setRecentOrders(orders);
     } catch {
       setListings([]);
+      setStats(null);
+      setRecentOrders([]);
     } finally {
-      setLoadingListings(false);
+      setLoading(false);
     }
   }, [user?.id]);
 
@@ -121,6 +143,11 @@ export default function SellerDashboardScreen() {
 
   const shopLabel = displayName ?? 'Your shop';
   const topListings = listings.slice(0, 3);
+
+  const subHeroText =
+    stats != null
+      ? `${stats.completedOrders} completed orders · ${formatSgd(stats.totalRevenueCents)} from completed sales`
+      : 'Your seller overview and latest orders.';
 
   return (
     <Screen variant="market" safeAreaEdges={['bottom']}>
@@ -179,120 +206,131 @@ export default function SellerDashboardScreen() {
           </View>
 
           <View style={styles.dashboardBody}>
-        <Text style={styles.hello}>Hello, {shopLabel}</Text>
-        <Text style={styles.subHero}>Your shop is performing 12% better than last month.</Text>
+            <Text style={styles.hello}>Hello, {shopLabel}</Text>
+            <Text style={styles.subHero}>{subHeroText}</Text>
 
-        <View style={styles.actionRow}>
-          <Pressable style={styles.actionPill} onPress={() => {}} accessibilityRole="button">
-            <Ionicons name="add-circle-outline" size={18} color={ACCENT} />
-            <Text style={styles.actionPillText}>Add New Product</Text>
-          </Pressable>
-          <Pressable
-            style={styles.actionPill}
-            onPress={() => router.push('/sell/manage-orders')}
-            accessibilityRole="button">
-            <Ionicons name="receipt-outline" size={18} color={ACCENT} />
-            <Text style={styles.actionPillText}>Manage Orders</Text>
-          </Pressable>
-        </View>
-        <Pressable
-          style={styles.actionWide}
-          onPress={() => router.push('/sell/seller-analytics')}
-          accessibilityRole="button"
-        >
-          <Ionicons name="bar-chart-outline" size={18} color={ACCENT} />
-          <Text style={styles.actionWideText}>View Analytics</Text>
-        </Pressable>
+            <View style={styles.actionRow}>
+              <Pressable
+                style={styles.actionPill}
+                onPress={() => router.replace('/(tabs)/sell' as const)}
+                accessibilityRole="button">
+                <Ionicons name="add-circle-outline" size={18} color={ACCENT} />
+                <Text style={styles.actionPillText}>Add New Product</Text>
+              </Pressable>
+              <Pressable
+                style={styles.actionPill}
+                onPress={() => router.push('/sell/manage-orders')}
+                accessibilityRole="button">
+                <Ionicons name="receipt-outline" size={18} color={ACCENT} />
+                <Text style={styles.actionPillText}>Manage Orders</Text>
+              </Pressable>
+            </View>
+            <Pressable
+              style={styles.actionWide}
+              onPress={() => router.push('/sell/seller-analytics')}
+              accessibilityRole="button">
+              <Ionicons name="bar-chart-outline" size={18} color={ACCENT} />
+              <Text style={styles.actionWideText}>View Analytics</Text>
+            </Pressable>
 
-        <View style={styles.metricsGrid}>
-          <View style={styles.metricTile}>
-            <Text style={styles.metricTileLabel}>Total Sales</Text>
-            <Text style={styles.metricTileValue}>S$4,280</Text>
-            <Text style={styles.metricTileDelta}>8.2%</Text>
-          </View>
-          <View style={styles.metricTile}>
-            <Text style={styles.metricTileLabel}>Total Orders</Text>
-            <Text style={styles.metricTileValue}>156</Text>
-            <Text style={styles.metricTileDelta}>14%</Text>
-          </View>
-          <View style={styles.metricTile}>
-            <Text style={styles.metricTileLabel}>Active Listings</Text>
-            <Text style={styles.metricTileValue}>24</Text>
-            <Text style={styles.metricTileStable}>Stable</Text>
-          </View>
-        </View>
+            <View style={styles.metricsGrid}>
+              <View style={styles.metricTile}>
+                <Text style={styles.metricTileLabel}>Total Sales</Text>
+                {loading ? (
+                  <ActivityIndicator color={ACCENT} style={styles.metricSpinner} />
+                ) : (
+                  <>
+                    <Text style={styles.metricTileValue}>
+                      {stats != null ? formatSgd(stats.totalRevenueCents) : '—'}
+                    </Text>
+                    <Text style={styles.metricTileStable}>
+                      {stats != null ? `${stats.completedOrders} completed` : ''}
+                    </Text>
+                  </>
+                )}
+              </View>
+              <View style={styles.metricTile}>
+                <Text style={styles.metricTileLabel}>Total Orders</Text>
+                {loading ? (
+                  <ActivityIndicator color={ACCENT} style={styles.metricSpinner} />
+                ) : (
+                  <>
+                    <Text style={styles.metricTileValue}>{stats != null ? String(stats.totalOrders) : '—'}</Text>
+                    <Text style={styles.metricTileStable}>{stats != null ? 'All time' : ''}</Text>
+                  </>
+                )}
+              </View>
+              <View style={styles.metricTile}>
+                <Text style={styles.metricTileLabel}>Active Listings</Text>
+                {loading ? (
+                  <ActivityIndicator color={ACCENT} style={styles.metricSpinner} />
+                ) : (
+                  <>
+                    <Text style={styles.metricTileValue}>
+                      {stats != null ? String(stats.activeListings) : '—'}
+                    </Text>
+                    <Text style={styles.metricTileStable}>{stats != null ? 'Live' : ''}</Text>
+                  </>
+                )}
+              </View>
+            </View>
 
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Product Performance</Text>
-          <Pressable onPress={() => {}} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.viewAll}>View All</Text>
-          </Pressable>
-        </View>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>Product Performance</Text>
+              <Pressable onPress={() => {}} accessibilityRole="button" hitSlop={8}>
+                <Text style={styles.viewAll}>View All</Text>
+              </Pressable>
+            </View>
 
-        {loadingListings ? (
-          <View style={styles.loadingProducts}>
-            <ActivityIndicator color={ACCENT} />
-          </View>
-        ) : topListings.length === 0 ? (
-          <Text style={styles.emptyProducts}>No active listings yet. Publish a product from the Sell tab.</Text>
-        ) : (
-          <View style={styles.productList}>
-            {topListings.map((item, index) => {
-              const decor = ROW_DECOR[index] ?? ROW_DECOR[0];
-              return (
-                <View key={item.id} style={styles.productCard}>
-                  <Image source={{ uri: item.image_url }} style={styles.productThumb} contentFit="cover" />
-                  <View style={styles.productBody}>
-                    <View style={styles.productTop}>
-                      {index === 0 ? (
-                        <View style={styles.sigBadge}>
-                          <Text style={styles.sigBadgeText}>Signature</Text>
-                        </View>
-                      ) : null}
-                      <Text style={styles.productTitle} numberOfLines={2}>
-                        {item.title}
-                      </Text>
-                      <Text style={styles.productPrice}>{formatSgd(item.price_cents)}</Text>
-                    </View>
-                    {decor.trend ? (
-                      <View style={styles.trendRow}>
-                        <Text style={[styles.trendPct, decor.trend.startsWith('-') ? styles.trendDown : styles.trendUp]}>
-                          {decor.trend}
+            {loading ? (
+              <View style={styles.loadingProducts}>
+                <ActivityIndicator color={ACCENT} />
+              </View>
+            ) : topListings.length === 0 ? (
+              <Text style={styles.emptyProducts}>No active listings yet. Publish a product from the Sell tab.</Text>
+            ) : (
+              <View style={styles.productList}>
+                {topListings.map((item, index) => (
+                  <View key={item.id} style={styles.productCard}>
+                    <Image source={{ uri: item.image_url }} style={styles.productThumb} contentFit="cover" />
+                    <View style={styles.productBody}>
+                      <View style={styles.productTop}>
+                        {index === 0 ? (
+                          <View style={styles.sigBadge}>
+                            <Text style={styles.sigBadgeText}>Signature</Text>
+                          </View>
+                        ) : null}
+                        <Text style={styles.productTitle} numberOfLines={2}>
+                          {item.title}
                         </Text>
-                        <Text style={styles.trendSub}>{decor.trendSub}</Text>
+                        <Text style={styles.productPrice}>{formatSgd(item.price_cents)}</Text>
                       </View>
-                    ) : (
-                      <Text style={styles.steadyLabel}>{decor.trendSub}</Text>
-                    )}
-                    <Text style={styles.soldLine}>{decor.sold}</Text>
+                      <Text style={styles.activeLabel}>Active</Text>
+                    </View>
                   </View>
-                </View>
-              );
-            })}
-          </View>
-        )}
+                ))}
+              </View>
+            )}
 
-        <Text style={styles.sectionTitlePad}>Recent Activity</Text>
-        <View style={styles.card}>
-          <ActivityRow icon="bag-outline" title="New order #8291" meta="2 mins ago • S$45.00" />
-          <View style={styles.divider} />
-          <ActivityRow icon="wallet-outline" title="Payout processed" meta="4 hours ago • S$1,200.50" />
-          <View style={styles.divider} />
-          <ActivityRow icon="star-outline" title="Product review" meta="Yesterday • 5 stars" />
-        </View>
+            <Text style={styles.sectionTitlePad}>Recent Activity</Text>
+            <View style={styles.card}>
+              {recentOrders.length === 0 ? (
+                <Text style={styles.emptyActivity}>No recent orders yet.</Text>
+              ) : (
+                recentOrders.map((order, index) => (
+                  <View key={order.id}>
+                    {index > 0 ? <View style={styles.divider} /> : null}
+                    <ActivityRow
+                      icon="receipt-outline"
+                      title={`Order #${order.order_number}`}
+                      meta={`${formatTimeAgo(order.created_at)} · ${formatSgd(order.total_cents)}`}
+                    />
+                  </View>
+                ))
+              )}
+            </View>
 
-        <View style={styles.tipCard}>
-          <Text style={styles.tipTitle}>Maker&apos;s Tip</Text>
-          <Text style={styles.tipBody}>
-            Holiday season is approaching! Sellers who update their inventory 4 weeks in advance see a 30% boost in
-            early bookings.
-          </Text>
-          <Pressable style={styles.tipCta} onPress={() => {}} accessibilityRole="button">
-            <Text style={styles.tipCtaText}>Get Ready</Text>
-          </Pressable>
-        </View>
-
-        <Text style={styles.tabHint}>Marketplace · Map · Sell · Profile</Text>
+            <Text style={styles.tabHint}>Marketplace · Map · Sell · Profile</Text>
           </View>
         </ScrollView>
       </LinearGradient>
@@ -460,6 +498,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(32, 26, 24, 0.06)',
   },
+  metricSpinner: {
+    marginVertical: 8,
+  },
   metricTileLabel: {
     fontSize: 10,
     fontWeight: '700',
@@ -593,6 +634,12 @@ const styles = StyleSheet.create({
     color: MUTED,
     marginTop: 4,
   },
+  activeLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: MUTED,
+    marginTop: 4,
+  },
   soldLine: {
     fontSize: 12,
     color: MUTED,
@@ -605,6 +652,13 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     borderWidth: 1,
     borderColor: 'rgba(32, 26, 24, 0.06)',
+  },
+  emptyActivity: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: MUTED,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

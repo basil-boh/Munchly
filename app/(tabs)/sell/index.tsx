@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Box, ScrollView, Text, VStack } from '@gluestack-ui/themed';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
+import { StoreLocationField } from '@/components/StoreLocationField';
 import {
   PrimaryButton,
   Screen,
@@ -25,9 +26,17 @@ import {
 } from '@/components/ui';
 import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { createListing, fetchActiveListingCountForSeller, uploadListingImage } from '@/lib/api';
-import { isSupabaseConfigured } from '@/lib/env';
+import {
+  createListing,
+  createStore,
+  fetchActiveListingCountForSeller,
+  fetchMyStore,
+  updateStore,
+  uploadListingImage,
+} from '@/lib/api';
+import { googlePlacesApiKey, isSupabaseConfigured } from '@/lib/env';
 import { listingFields } from '@/lib/prestoStyle';
+import type { Store } from '@/lib/types';
 
 /** Sell / onboarding — aligned with Figma (colors & radii). */
 const sell = {
@@ -48,6 +57,16 @@ const HERO_ASPECT = 342 / 149.63;
 const CATEGORIES = ['Meals', 'Bakes', 'Snacks', 'Drinks', 'Other'] as const;
 
 const SELL_HERO_IMAGE = require('../../../assets/images/sell_hero.png');
+
+type StoreLocationMeta = { lat: number; lng: number; placeId: string | null };
+
+const LOCATION_FIELD_COLORS = {
+  placeholder: sell.placeholder,
+  headline: sell.headline,
+  border: sell.border,
+  muted: sell.muted,
+  inputBg: sell.inputBg,
+} as const;
 
 function FieldLabel({ children }: { children: string }) {
   return (
@@ -72,9 +91,22 @@ export default function SellScreen() {
   const { user, configured } = useAuth();
   const router = useRouter();
 
+  const [myStore, setMyStore] = useState<Store | null>(null);
+  const [storeLoading, setStoreLoading] = useState(true);
+  const [storeSaveSuccess, setStoreSaveSuccess] = useState(false);
+  const [savingStore, setSavingStore] = useState(false);
+
   const [storeName, setStoreName] = useState('');
   const [storeDescription, setStoreDescription] = useState('');
-  const [neighborhood, setNeighborhood] = useState('');
+  const [locationText, setLocationText] = useState('');
+  const [locationMeta, setLocationMeta] = useState<StoreLocationMeta | null>(null);
+
+  const [editStoreModal, setEditStoreModal] = useState(false);
+  const [editStoreName, setEditStoreName] = useState('');
+  const [editStoreDescription, setEditStoreDescription] = useState('');
+  const [editLocationText, setEditLocationText] = useState('');
+  const [editLocationMeta, setEditLocationMeta] = useState<StoreLocationMeta | null>(null);
+  const [savingEditStore, setSavingEditStore] = useState(false);
 
   const [title, setTitle] = useState('');
   const [productDescription, setProductDescription] = useState('');
@@ -85,6 +117,28 @@ export default function SellScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [categoryModal, setCategoryModal] = useState(false);
   const [activeListingCount, setActiveListingCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!storeSaveSuccess) return;
+    const t = setTimeout(() => setStoreSaveSuccess(false), 2500);
+    return () => clearTimeout(t);
+  }, [storeSaveSuccess]);
+
+  useEffect(() => {
+    if (!editStoreModal || !myStore) return;
+    setEditStoreName(myStore.name);
+    setEditStoreDescription(myStore.description ?? '');
+    setEditLocationText(myStore.location ?? '');
+    setEditLocationMeta(
+      myStore.location_lat != null && myStore.location_lng != null
+        ? {
+            lat: myStore.location_lat,
+            lng: myStore.location_lng,
+            placeId: myStore.location_place_id,
+          }
+        : null
+    );
+  }, [editStoreModal, myStore]);
 
   const loadActiveListingCount = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
@@ -99,10 +153,28 @@ export default function SellScreen() {
     }
   }, [user?.id]);
 
+  const loadStore = useCallback(async () => {
+    if (!user?.id || !isSupabaseConfigured) {
+      setMyStore(null);
+      setStoreLoading(false);
+      return;
+    }
+    setStoreLoading(true);
+    try {
+      const s = await fetchMyStore(user.id);
+      setMyStore(s);
+    } catch {
+      setMyStore(null);
+    } finally {
+      setStoreLoading(false);
+    }
+  }, [user?.id]);
+
   useFocusEffect(
     useCallback(() => {
+      void loadStore();
       void loadActiveListingCount();
-    }, [loadActiveListingCount])
+    }, [loadStore, loadActiveListingCount])
   );
 
   async function pickFromLibrary() {
@@ -127,12 +199,81 @@ export default function SellScreen() {
     setCategoryModal(true);
   }
 
+  async function saveStore() {
+    if (!user) {
+      Alert.alert('Sign in required', 'Create an account to set up your store.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign in', onPress: () => router.push('/login') },
+      ]);
+      return;
+    }
+    if (!storeName.trim()) {
+      Alert.alert('Store name', 'Enter a name for your store.');
+      return;
+    }
+    setSavingStore(true);
+    try {
+      const loc = locationText.trim();
+      const created = await createStore({
+        owner_id: user.id,
+        name: storeName.trim(),
+        description: storeDescription.trim(),
+        location: loc || null,
+        location_lat: locationMeta?.lat ?? null,
+        location_lng: locationMeta?.lng ?? null,
+        location_place_id: locationMeta?.placeId?.trim() ? locationMeta.placeId.trim() : null,
+      });
+      setMyStore(created);
+      setStoreName('');
+      setStoreDescription('');
+      setLocationText('');
+      setLocationMeta(null);
+      setStoreSaveSuccess(true);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      Alert.alert('Could not create store', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setSavingStore(false);
+    }
+  }
+
+  async function saveEditedStore() {
+    if (!user || !myStore) return;
+    if (!editStoreName.trim()) {
+      Alert.alert('Store name', 'Enter a name for your store.');
+      return;
+    }
+    setSavingEditStore(true);
+    try {
+      const loc = editLocationText.trim();
+      const updated = await updateStore(myStore.id, {
+        name: editStoreName.trim(),
+        description: editStoreDescription.trim() ? editStoreDescription.trim() : null,
+        location: loc || null,
+        location_lat: editLocationMeta?.lat ?? null,
+        location_lng: editLocationMeta?.lng ?? null,
+        location_place_id: editLocationMeta?.placeId?.trim() ? editLocationMeta.placeId.trim() : null,
+      });
+      setMyStore(updated);
+      setEditStoreModal(false);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      Alert.alert('Could not update store', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setSavingEditStore(false);
+    }
+  }
+
   async function publish() {
     if (!user) {
       Alert.alert('Sign in required', 'Create an account to post a listing.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Sign in', onPress: () => router.push('/login') },
       ]);
+      return;
+    }
+    if (!myStore) {
+      Alert.alert('Store required', 'Set up your store before publishing a listing.');
       return;
     }
     if (!imageUri) {
@@ -148,24 +289,14 @@ export default function SellScreen() {
     try {
       const publicUrl = await uploadListingImage(user.id, imageUri, mime);
       const cents = Math.round(priceNum * 100);
-      const storeMeta = [
-        storeName.trim() && `Store: ${storeName.trim()}`,
-        storeDescription.trim(),
-        neighborhood.trim() && `Area: ${neighborhood.trim()}`,
-      ]
-        .filter(Boolean)
-        .join('\n\n');
-      const productDesc = productDescription.trim();
-      const description =
-        [storeMeta && `--- Store ---\n${storeMeta}`, productDesc && `--- Dish ---\n${productDesc}`]
-          .filter(Boolean)
-          .join('\n\n') || productDesc;
+      const desc = productDescription.trim() || '—';
       await createListing({
         title: title.trim(),
-        description: description || '—',
+        description: desc,
         price_cents: cents,
         image_url: publicUrl,
         seller_id: user.id,
+        category,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Alert.alert('Listed!', 'Your dish is live on the marketplace.', [
@@ -176,9 +307,6 @@ export default function SellScreen() {
             setProductDescription('');
             setPrice('');
             setImageUri(null);
-            setStoreName('');
-            setStoreDescription('');
-            setNeighborhood('');
             void loadActiveListingCount();
           },
         },
@@ -213,6 +341,9 @@ export default function SellScreen() {
     );
   }
 
+  const showListingFlow = !storeLoading && myStore !== null;
+  const showStoreSetupOnly = !storeLoading && myStore === null;
+
   return (
     <Screen variant="market" safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
       <Modal visible={categoryModal} transparent animationType="fade" onRequestClose={() => setCategoryModal(false)}>
@@ -240,6 +371,74 @@ export default function SellScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal visible={editStoreModal} transparent animationType="fade" onRequestClose={() => setEditStoreModal(false)}>
+        <View style={styles.modalRoot}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setEditStoreModal(false)} accessibilityLabel="Close" />
+          <View style={styles.modalCenter} pointerEvents="box-none">
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.editStoreModalScroll}
+              showsVerticalScrollIndicator={false}>
+              <View style={styles.modalCard}>
+                <Text style={styles.modalTitle}>Edit store</Text>
+                <View style={styles.fieldBlock}>
+                  <FieldLabel>Store Name</FieldLabel>
+                  <TextInput
+                    value={editStoreName}
+                    onChangeText={setEditStoreName}
+                    placeholder="e.g. The Flourish Studio"
+                    placeholderTextColor={sell.placeholder}
+                    style={styles.textInput}
+                  />
+                </View>
+                <View style={styles.fieldBlock}>
+                  <FieldLabel>Description</FieldLabel>
+                  <TextInput
+                    value={editStoreDescription}
+                    onChangeText={setEditStoreDescription}
+                    placeholder="Tell your community what makes your craft unique..."
+                    placeholderTextColor={sell.placeholder}
+                    style={[styles.textInput, styles.textArea]}
+                    multiline
+                    textAlignVertical="top"
+                  />
+                </View>
+                <View style={styles.fieldBlock}>
+                  <StoreLocationField
+                    label="Location"
+                    value={editLocationText}
+                    onChangeText={setEditLocationText}
+                    onPlaceResolved={(p) =>
+                      setEditLocationMeta(p ? { lat: p.lat, lng: p.lng, placeId: p.placeId } : null)
+                    }
+                    placeholder="Search address or area (Singapore)"
+                    apiKey={googlePlacesApiKey}
+                    colors={LOCATION_FIELD_COLORS}
+                  />
+                </View>
+                <Pressable
+                  onPress={() => void saveEditedStore()}
+                  disabled={savingEditStore}
+                  style={({ pressed }) => [
+                    styles.editStoreSaveBtn,
+                    pressed && !savingEditStore && { opacity: 0.9 },
+                  ]}>
+                  {savingEditStore ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.editStoreSaveBtnText}>Save changes</Text>
+                  )}
+                </Pressable>
+                <Pressable style={styles.modalCancel} onPress={() => setEditStoreModal(false)}>
+                  <Text style={styles.modalCancelText}>Cancel</Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       <ScrollView
         flex={1}
         keyboardShouldPersistTaps="handled"
@@ -308,139 +507,203 @@ export default function SellScreen() {
 
         <View style={styles.sectionGap} />
 
-        {/* Section 1 — Store profile */}
-        <StepHeader step={1} title="Store Profile" />
-        <View style={styles.formCard}>
-          <View style={styles.fieldBlock}>
-            <FieldLabel>Store Name</FieldLabel>
-            <TextInput
-              value={storeName}
-              onChangeText={setStoreName}
-              placeholder="e.g. The Flourish Studio"
-              placeholderTextColor={sell.placeholder}
-              style={styles.textInput}
-            />
+        {storeLoading ? (
+          <View style={styles.storeLoadingWrap}>
+            <ActivityIndicator size="large" color={sell.primary} />
           </View>
-          <View style={styles.fieldBlock}>
-            <FieldLabel>Description</FieldLabel>
-            <TextInput
-              value={storeDescription}
-              onChangeText={setStoreDescription}
-              placeholder="Tell your community what makes your craft unique..."
-              placeholderTextColor={sell.placeholder}
-              style={[styles.textInput, styles.textArea]}
-              multiline
-              textAlignVertical="top"
-            />
-          </View>
-          <View style={styles.fieldBlock}>
-            <FieldLabel>Neighborhood / Location</FieldLabel>
-            <View style={styles.locInputWrap}>
-              <Ionicons name="location-outline" size={16} color={sell.placeholder} style={styles.locIcon} />
-              <TextInput
-                value={neighborhood}
-                onChangeText={setNeighborhood}
-                placeholder="e.g. Tiong Bahru"
-                placeholderTextColor={sell.placeholder}
-                style={[styles.textInput, styles.locInput]}
-              />
+        ) : null}
+
+        {storeSaveSuccess && showListingFlow ? (
+          <View style={styles.successBanner}>
+            <Ionicons name="checkmark-circle" size={24} color="#15803D" />
+            <View style={styles.successBannerTextCol}>
+              <Text style={styles.successBannerTitle}>Store created</Text>
+              <Text style={styles.successBannerBody}>You can now list your first product below.</Text>
             </View>
           </View>
-          <View style={styles.tipBox}>
-            <Ionicons name="leaf-outline" size={20} color={sell.tipIcon} />
-            <View style={styles.tipTextCol}>
-              <Text style={styles.tipTitle}>Local pickup only</Text>
-              <Text style={styles.tipBody}>
-                Buyers meet you in your neighborhood. Keep your pin approximate until an order is confirmed.
+        ) : null}
+
+        {showListingFlow && myStore ? (
+          <View style={styles.storeInfoCard}>
+            <View style={styles.storeInfoTextCol}>
+              <Text style={styles.storeInfoName} numberOfLines={2}>
+                {myStore.name}
+              </Text>
+              {myStore.location ? (
+                <View style={styles.storeInfoLocRow}>
+                  <Ionicons name="location-outline" size={14} color={sell.muted} />
+                  <Text style={styles.storeInfoLocation} numberOfLines={2}>
+                    {myStore.location}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <Pressable
+              onPress={() => setEditStoreModal(true)}
+              style={({ pressed }) => [styles.editStoreChip, pressed && { opacity: 0.88 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Edit store details">
+              <Text style={styles.editStoreChipText}>Edit store</Text>
+              <Ionicons name="chevron-forward" size={16} color={sell.primary} />
+            </Pressable>
+          </View>
+        ) : null}
+
+        {showStoreSetupOnly ? (
+          <>
+            <StepHeader step={1} title="Store Profile" />
+            <View style={styles.formCard}>
+              <View style={styles.fieldBlock}>
+                <FieldLabel>Store Name</FieldLabel>
+                <TextInput
+                  value={storeName}
+                  onChangeText={setStoreName}
+                  placeholder="e.g. The Flourish Studio"
+                  placeholderTextColor={sell.placeholder}
+                  style={styles.textInput}
+                />
+              </View>
+              <View style={styles.fieldBlock}>
+                <FieldLabel>Description</FieldLabel>
+                <TextInput
+                  value={storeDescription}
+                  onChangeText={setStoreDescription}
+                  placeholder="Tell your community what makes your craft unique..."
+                  placeholderTextColor={sell.placeholder}
+                  style={[styles.textInput, styles.textArea]}
+                  multiline
+                  textAlignVertical="top"
+                />
+              </View>
+              <View style={styles.fieldBlock}>
+                <StoreLocationField
+                  label="Location"
+                  value={locationText}
+                  onChangeText={setLocationText}
+                  onPlaceResolved={(p) =>
+                    setLocationMeta(p ? { lat: p.lat, lng: p.lng, placeId: p.placeId } : null)
+                  }
+                  placeholder="Search address or area (Singapore)"
+                  apiKey={googlePlacesApiKey}
+                  colors={LOCATION_FIELD_COLORS}
+                />
+              </View>
+              <View style={styles.tipBox}>
+                <Ionicons name="leaf-outline" size={20} color={sell.tipIcon} />
+                <View style={styles.tipTextCol}>
+                  <Text style={styles.tipTitle}>Local pickup only</Text>
+                  <Text style={styles.tipBody}>
+                    Pick a suggested address when possible so buyers know where to meet. You can still type freely if
+                    needed.
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.submitSection}>
+              <Pressable
+                onPress={() => void saveStore()}
+                disabled={savingStore}
+                style={({ pressed }) => [styles.submitBtn, pressed && !savingStore && { opacity: 0.9 }]}>
+                {savingStore ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.submitBtnText}>Save store</Text>
+                )}
+              </Pressable>
+              <Text style={styles.disclaimer}>
+                You can edit your store details anytime from this screen after your store is created.
               </Text>
             </View>
-          </View>
-        </View>
+          </>
+        ) : null}
 
-        <View style={styles.sectionGap} />
+        {showListingFlow ? (
+          <>
+            <View style={styles.sectionGap} />
 
-        {/* Section 2 — First product */}
-        <StepHeader step={2} title="Upload First Product" />
-        <View style={styles.formCard}>
-          <Pressable
-            onPress={() => void pickFromLibrary()}
-            style={styles.uploadZone}
-            accessibilityRole="button"
-            accessibilityLabel="Choose product photo from library">
-            <View style={styles.uploadIconCircle}>
-              <Ionicons name="cloud-upload-outline" size={28} color={sell.primary} />
-            </View>
-            <View style={styles.uploadLabels}>
-              <Text style={styles.uploadTitle}>Upload photo</Text>
-            </View>
-          </Pressable>
-          {imageUri ? (
-            <Image source={{ uri: imageUri }} style={styles.previewImage} contentFit="cover" />
-          ) : null}
-
-          <View style={styles.fieldBlock}>
-            <FieldLabel>Product Name</FieldLabel>
-            <TextInput
-              value={title}
-              onChangeText={setTitle}
-              placeholder="Name of your creation"
-              placeholderTextColor={sell.placeholder}
-              style={styles.textInput}
-            />
-          </View>
-
-          <View style={styles.fieldBlock}>
-            <FieldLabel>Description</FieldLabel>
-            <TextInput
-              value={productDescription}
-              onChangeText={setProductDescription}
-              placeholder="Ingredients, pickup window, allergens…"
-              placeholderTextColor={sell.placeholder}
-              style={[styles.textInput, styles.textArea]}
-              multiline
-              textAlignVertical="top"
-            />
-          </View>
-
-          <View style={styles.priceRow}>
-            <View style={styles.priceCol}>
-              <FieldLabel>Price (SGD)</FieldLabel>
-              <TextInput
-                value={price}
-                onChangeText={setPrice}
-                placeholder="0.00"
-                placeholderTextColor={sell.placeholder}
-                style={styles.textInput}
-                keyboardType="decimal-pad"
-              />
-            </View>
-            <View style={styles.priceCol}>
-              <FieldLabel>Category</FieldLabel>
-              <Pressable onPress={pickCategory} style={styles.selectInput} accessibilityRole="button">
-                <Text style={styles.selectText}>{category}</Text>
-                <Ionicons name="chevron-down" size={18} color={sell.placeholder} />
+            <StepHeader step={1} title="Upload your product" />
+            <View style={styles.formCard}>
+              <Pressable
+                onPress={() => void pickFromLibrary()}
+                style={styles.uploadZone}
+                accessibilityRole="button"
+                accessibilityLabel="Choose product photo from library">
+                <View style={styles.uploadIconCircle}>
+                  <Ionicons name="cloud-upload-outline" size={28} color={sell.primary} />
+                </View>
+                <View style={styles.uploadLabels}>
+                  <Text style={styles.uploadTitle}>Upload photo</Text>
+                </View>
               </Pressable>
-            </View>
-          </View>
-        </View>
+              {imageUri ? (
+                <Image source={{ uri: imageUri }} style={styles.previewImage} contentFit="cover" />
+              ) : null}
 
-        {/* Submit */}
-        <View style={styles.submitSection}>
-          <Pressable
-            onPress={() => void publish()}
-            disabled={submitting}
-            style={({ pressed }) => [styles.submitBtn, pressed && !submitting && { opacity: 0.9 }]}>
-            {submitting ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.submitBtnText}>Publish listing</Text>
-            )}
-          </Pressable>
-          <Text style={styles.disclaimer}>
-            By publishing, you agree listings are accurate and comply with local food rules. You can edit or remove
-            anytime.
-          </Text>
-        </View>
+              <View style={styles.fieldBlock}>
+                <FieldLabel>Product Name</FieldLabel>
+                <TextInput
+                  value={title}
+                  onChangeText={setTitle}
+                  placeholder="Name of your creation"
+                  placeholderTextColor={sell.placeholder}
+                  style={styles.textInput}
+                />
+              </View>
+
+              <View style={styles.fieldBlock}>
+                <FieldLabel>Description</FieldLabel>
+                <TextInput
+                  value={productDescription}
+                  onChangeText={setProductDescription}
+                  placeholder="Ingredients, pickup window, allergens…"
+                  placeholderTextColor={sell.placeholder}
+                  style={[styles.textInput, styles.textArea]}
+                  multiline
+                  textAlignVertical="top"
+                />
+              </View>
+
+              <View style={styles.priceRow}>
+                <View style={styles.priceCol}>
+                  <FieldLabel>Price (SGD)</FieldLabel>
+                  <TextInput
+                    value={price}
+                    onChangeText={setPrice}
+                    placeholder="0.00"
+                    placeholderTextColor={sell.placeholder}
+                    style={styles.textInput}
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+                <View style={styles.priceCol}>
+                  <FieldLabel>Category</FieldLabel>
+                  <Pressable onPress={pickCategory} style={styles.selectInput} accessibilityRole="button">
+                    <Text style={styles.selectText}>{category}</Text>
+                    <Ionicons name="chevron-down" size={18} color={sell.placeholder} />
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.submitSection}>
+              <Pressable
+                onPress={() => void publish()}
+                disabled={submitting}
+                style={({ pressed }) => [styles.submitBtn, pressed && !submitting && { opacity: 0.9 }]}>
+                {submitting ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.submitBtnText}>Publish listing</Text>
+                )}
+              </Pressable>
+              <Text style={styles.disclaimer}>
+                By publishing, you agree listings are accurate and comply with local food rules. You can edit or remove
+                anytime.
+              </Text>
+            </View>
+          </>
+        ) : null}
       </ScrollView>
     </Screen>
   );
@@ -614,18 +877,6 @@ const styles = StyleSheet.create({
   textArea: {
     minHeight: 104,
     paddingTop: 12,
-  },
-  locInputWrap: {
-    position: 'relative',
-    justifyContent: 'center',
-  },
-  locIcon: {
-    position: 'absolute',
-    left: 14,
-    zIndex: 1,
-  },
-  locInput: {
-    paddingLeft: 40,
   },
   tipBox: {
     flexDirection: 'row',
@@ -802,5 +1053,113 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: sell.muted,
     fontWeight: '600',
+  },
+  storeLoadingWrap: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'stretch',
+  },
+  successBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    padding: 16,
+    marginBottom: 24,
+    backgroundColor: 'rgba(216, 250, 215, 0.35)',
+    borderWidth: 1,
+    borderColor: 'rgba(21, 128, 61, 0.25)',
+    borderRadius: 16,
+    alignSelf: 'stretch',
+  },
+  successBannerTextCol: {
+    flex: 1,
+    gap: 4,
+  },
+  successBannerTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: sell.headline,
+  },
+  successBannerBody: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: sell.muted,
+  },
+  storeInfoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 16,
+    marginBottom: 24,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: sell.border,
+    borderRadius: 16,
+    alignSelf: 'stretch',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  storeInfoTextCol: {
+    flex: 1,
+    gap: 4,
+    minWidth: 0,
+  },
+  storeInfoName: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: sell.headline,
+  },
+  storeInfoLocRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  storeInfoLocation: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: sell.muted,
+    flex: 1,
+  },
+  editStoreChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 9999,
+    backgroundColor: sell.inputBg,
+    borderWidth: 1,
+    borderColor: sell.border,
+  },
+  editStoreChipText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: sell.primary,
+  },
+  editStoreModalScroll: {
+    paddingVertical: 24,
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  editStoreSaveBtn: {
+    backgroundColor: sell.primary,
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+    minHeight: 48,
+  },
+  editStoreSaveBtnText: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -17,6 +19,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
+import { useAuth } from '@/contexts/AuthContext';
+import { fetchSellerOrders, updateOrderStatus, fetchSellerStats } from '@/lib/api';
+import { isSupabaseConfigured } from '@/lib/env';
+import type { Order, OrderStatus } from '@/lib/types';
 
 const BG = '#FAF9F8';
 const HISTORY_BG = '#FCF9F8';
@@ -61,16 +67,89 @@ const ORDER_TABS = [
   { key: 'history' as const, label: 'History' },
 ];
 
-const HIST_AVATAR_URIS = {
-  eleanor:
-    'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=128&h=128&fit=crop&crop=face',
-  julian:
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=128&h=128&fit=crop&crop=face',
-  sourdough:
-    'https://images.unsplash.com/photo-1549931319-a545dcf3bc73?w=128&h=128&fit=crop',
-};
-
 type OrderTab = (typeof ORDER_TABS)[number]['key'];
+
+const ACTIVE_STATUSES = new Set<OrderStatus>(['pending', 'confirmed', 'preparing']);
+const HISTORY_STATUSES = new Set<OrderStatus>(['completed', 'cancelled', 'picked_up']);
+
+const currencyFormatter = new Intl.NumberFormat('en-SG', {
+  style: 'currency',
+  currency: 'SGD',
+});
+
+const dateTimeFormatter = new Intl.DateTimeFormat('en-SG', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+const timeHourFormatter = new Intl.DateTimeFormat('en-SG', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+function formatSgd(cents: number): string {
+  return currencyFormatter.format(cents / 100);
+}
+
+function buyerDisplayName(order: Order): string {
+  const n = order.buyer?.display_name?.trim();
+  if (n) return n;
+  return 'Buyer';
+}
+
+function initialsFromName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function activeStatusLabel(status: OrderStatus): string {
+  switch (status) {
+    case 'pending':
+      return 'Pending';
+    case 'confirmed':
+      return 'Confirmed';
+    case 'preparing':
+      return 'Preparing';
+    default:
+      return 'In preparation';
+  }
+}
+
+function readyStatusLine(order: Order): string {
+  if (order.delivery_method === 'pickup') return 'Waiting for Pickup';
+  return 'Awaiting Courier';
+}
+
+function historyStatusMeta(order: Order): { label: string; variant: 'green' | 'red' | 'muted' } {
+  switch (order.status) {
+    case 'completed':
+      return { label: 'Completed', variant: 'green' };
+    case 'picked_up':
+      return { label: 'Picked up', variant: 'green' };
+    case 'cancelled':
+      return { label: 'Cancelled', variant: 'red' };
+    default:
+      return { label: order.status, variant: 'muted' };
+  }
+}
+
+function historySubtitle(order: Order): string {
+  const n = order.items?.length ?? 0;
+  const itemPart = `${n} item${n === 1 ? '' : 's'}`;
+  if (order.status === 'cancelled') {
+    return `${itemPart} · Order cancelled`;
+  }
+  const dm =
+    order.delivery_method === 'pickup'
+      ? order.status === 'picked_up'
+        ? 'Pickup completed'
+        : 'Pickup'
+      : 'Delivery';
+  return `${itemPart} · ${dm}`;
+}
 
 function OrdersFilterChip({
   active,
@@ -138,15 +217,101 @@ function BackButtonChrome({
 export default function ManageOrdersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const [orderTab, setOrderTab] = useState<OrderTab>('ready');
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [stats, setStats] = useState<{
+    totalOrders: number;
+    completedOrders: number;
+    totalRevenueCents: number;
+    activeListings: number;
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const sellerId = user?.id;
+
+  const load = useCallback(async () => {
+    if (!sellerId || !isSupabaseConfigured) {
+      setOrders([]);
+      setStats(null);
+      setLoading(false);
+      setStatsLoading(false);
+      return;
+    }
+    setLoading(true);
+    setStatsLoading(true);
+    try {
+      const [orderRows, statRow] = await Promise.all([
+        fetchSellerOrders(sellerId, { limit: 100 }),
+        fetchSellerStats(sellerId),
+      ]);
+      setOrders(orderRows);
+      setStats(statRow);
+    } catch {
+      setOrders([]);
+      setStats(null);
+    } finally {
+      setLoading(false);
+      setStatsLoading(false);
+    }
+  }, [sellerId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
+
+  const activeOrders = useMemo(
+    () => orders.filter((o) => ACTIVE_STATUSES.has(o.status)),
+    [orders]
+  );
+  const readyOrders = useMemo(() => orders.filter((o) => o.status === 'ready'), [orders]);
+  const historyOrders = useMemo(
+    () => orders.filter((o) => HISTORY_STATUSES.has(o.status)),
+    [orders]
+  );
+
+  const waitingPickupCount = useMemo(
+    () => readyOrders.filter((o) => o.delivery_method === 'pickup').length,
+    [readyOrders]
+  );
+  const awaitingCourierCount = useMemo(
+    () => readyOrders.filter((o) => o.delivery_method === 'standard').length,
+    [readyOrders]
+  );
+
+  const padMetric = (n: number) => (n < 10 ? `0${n}` : String(n));
 
   const onBackFallback = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/sell/seller-dashboard');
   }, [router]);
 
+  const advanceStatus = useCallback(
+    async (orderId: string, next: OrderStatus) => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      setUpdatingId(orderId);
+      try {
+        await updateOrderStatus(orderId, next);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        await load();
+      } catch {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      } finally {
+        setUpdatingId(null);
+      }
+    },
+    [load]
+  );
+
   const scrollBg = orderTab === 'history' ? HISTORY_BG : BG;
   const contentGap = orderTab === 'history' ? 32 : 20;
+
+  const showConfiguredEmpty = !isSupabaseConfigured || !sellerId;
+  const initialLoading = !showConfiguredEmpty && loading && orders.length === 0;
 
   return (
     <Screen variant="market" safeAreaEdges={['bottom']}>
@@ -212,17 +377,97 @@ export default function ManageOrdersScreen() {
             ))}
           </View>
 
-          {orderTab === 'active' ? (
+          {showConfiguredEmpty ? (
             <View style={styles.activePlaceholder}>
-              <Ionicons name="flame-outline" size={40} color={METRIC_ACCENT} />
-              <Text style={styles.activePlaceholderTitle}>In preparation</Text>
-              <Text style={styles.activePlaceholderBody}>
-                Orders being cooked or packed will show here.
+              <Ionicons name="cloud-offline-outline" size={40} color={METRIC_ACCENT} />
+              <Text style={styles.activePlaceholderTitle}>
+                {!isSupabaseConfigured ? 'Backend not configured' : 'Sign in required'}
               </Text>
+              <Text style={styles.activePlaceholderBody}>
+                {!isSupabaseConfigured
+                  ? 'Configure Supabase to load seller orders.'
+                  : 'Sign in to load and manage your orders.'}
+              </Text>
+            </View>
+          ) : initialLoading ? (
+            <View style={styles.loadingBlock}>
+              <ActivityIndicator size="large" color={METRIC_ACCENT} />
+              <Text style={styles.loadingHint}>Loading orders…</Text>
             </View>
           ) : null}
 
-          {orderTab === 'ready' ? (
+          {!showConfiguredEmpty && !initialLoading && orderTab === 'active' ? (
+            <>
+              {loading && orders.length > 0 ? (
+                <View style={styles.inlineLoading}>
+                  <ActivityIndicator size="small" color={METRIC_ACCENT} />
+                </View>
+              ) : null}
+              {activeOrders.length === 0 ? (
+                <View style={styles.activePlaceholder}>
+                  <Ionicons name="flame-outline" size={40} color={METRIC_ACCENT} />
+                  <Text style={styles.activePlaceholderTitle}>Nothing in the kitchen</Text>
+                  <Text style={styles.activePlaceholderBody}>
+                    New orders that are pending, confirmed, or being prepared will show here.
+                  </Text>
+                </View>
+              ) : (
+                activeOrders.map((order) => {
+                  const name = buyerDisplayName(order);
+                  const busy = updatingId === order.id;
+                  return (
+                    <View key={order.id} style={styles.orderCard}>
+                      <View style={styles.orderRowHeader}>
+                        {order.buyer?.avatar_url ? (
+                          <Image source={{ uri: order.buyer.avatar_url }} style={styles.avatarSmImg} contentFit="cover" />
+                        ) : (
+                          <View style={styles.avatarSm}>
+                            <Text style={styles.avatarSmText}>{initialsFromName(name)}</Text>
+                          </View>
+                        )}
+                        <View style={styles.orderHeaderText}>
+                          <Text style={styles.customerNameFlat}>{name}</Text>
+                        </View>
+                      </View>
+                      <Text style={styles.statusLine}>{activeStatusLabel(order.status)}</Text>
+                      <Text style={styles.orderId}>Order #{order.order_number}</Text>
+
+                      <View style={styles.lineItems}>
+                        {(order.items ?? []).map((item) => (
+                          <View key={item.id} style={styles.lineItem}>
+                            <Text style={styles.lineQty}>
+                              {item.quantity}× {item.title}
+                            </Text>
+                            <Text style={styles.lineDesc}>{formatSgd(item.unit_price_cents)} each</Text>
+                          </View>
+                        ))}
+                      </View>
+
+                      <View style={styles.totalRow}>
+                        <Text style={styles.totalLabel}>Total Amount</Text>
+                        <Text style={styles.totalValue}>{formatSgd(order.total_cents)}</Text>
+                      </View>
+
+                      <Pressable
+                        style={[styles.primaryBtn, busy && styles.primaryBtnDisabled]}
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: busy }}
+                        disabled={busy}
+                        onPress={() => void advanceStatus(order.id, 'ready')}>
+                        {busy ? (
+                          <ActivityIndicator color="#FFF7F5" />
+                        ) : (
+                          <Text style={styles.primaryBtnText}>Mark as Ready</Text>
+                        )}
+                      </Pressable>
+                    </View>
+                  );
+                })
+              )}
+            </>
+          ) : null}
+
+          {!showConfiguredEmpty && !initialLoading && orderTab === 'ready' ? (
             <>
               <View style={styles.metricsBento}>
                 <View style={styles.metricTile}>
@@ -230,7 +475,7 @@ export default function ManageOrdersScreen() {
                     <Text style={styles.metricLabelText}>Waiting Pickup</Text>
                   </View>
                   <View style={styles.metricValueRow}>
-                    <Text style={styles.metricValueNum}>12</Text>
+                    <Text style={styles.metricValueNum}>{padMetric(waitingPickupCount)}</Text>
                     <Ionicons name="trending-up" size={14} color={METRIC_ACCENT} />
                   </View>
                 </View>
@@ -239,93 +484,124 @@ export default function ManageOrdersScreen() {
                     <Text style={styles.metricLabelTextWide}>Awaiting Courier</Text>
                   </View>
                   <View style={styles.metricValueRow}>
-                    <Text style={styles.metricValueNum}>04</Text>
+                    <Text style={styles.metricValueNum}>{padMetric(awaitingCourierCount)}</Text>
                     <Ionicons name="caret-up" size={14} color={METRIC_ACCENT} />
                   </View>
                 </View>
               </View>
 
-              <Text style={styles.sectionHeading}>Waiting Pickup</Text>
+              <Text style={styles.sectionHeading}>Ready for handover</Text>
 
-              <View style={styles.orderCard}>
-                <View style={[styles.orderTopRow, styles.orderTopRowTimeOnly]}>
-                  <View style={styles.timeBadge}>
-                    <Text style={styles.timeBadgeText}>08</Text>
-                  </View>
+              {loading && orders.length > 0 ? (
+                <View style={styles.inlineLoading}>
+                  <ActivityIndicator size="small" color={METRIC_ACCENT} />
                 </View>
-                <Text style={styles.customerName}>Sarah L.</Text>
-                <Text style={styles.statusLine}>Waiting for Pickup</Text>
-                <Text style={styles.orderId}>Order #8824</Text>
+              ) : null}
 
-                <View style={styles.lineItems}>
-                  <View style={styles.lineItem}>
-                    <Text style={styles.lineQty}>2× Pandan Kuih Lapis</Text>
-                    <Text style={styles.lineDesc}>Authentic Southeast Asian layers</Text>
-                  </View>
-                  <View style={styles.lineItem}>
-                    <Text style={styles.lineQty}>1× Jar of Sambal</Text>
-                    <Text style={styles.lineDesc}>Hand-ground house special</Text>
-                  </View>
+              {readyOrders.length === 0 ? (
+                <View style={styles.activePlaceholder}>
+                  <Ionicons name="checkmark-done-outline" size={40} color={METRIC_ACCENT} />
+                  <Text style={styles.activePlaceholderTitle}>All caught up</Text>
+                  <Text style={styles.activePlaceholderBody}>
+                    When an order is ready for pickup or courier, it will appear here.
+                  </Text>
                 </View>
+              ) : (
+                readyOrders.map((order) => {
+                  const name = buyerDisplayName(order);
+                  const busy = updatingId === order.id;
+                  const showTimeOnly = order.delivery_method === 'pickup';
+                  const created = new Date(order.created_at);
+                  const timeLabel = Number.isNaN(created.getTime())
+                    ? '—'
+                    : timeHourFormatter.format(created);
 
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Total Amount</Text>
-                  <Text style={styles.totalValue}>$36.00</Text>
-                </View>
+                  return (
+                    <View key={order.id} style={styles.orderCard}>
+                      {showTimeOnly ? (
+                        <View style={[styles.orderTopRow, styles.orderTopRowTimeOnly]}>
+                          <View style={styles.timeBadge}>
+                            <Text style={styles.timeBadgeText}>{timeLabel}</Text>
+                          </View>
+                        </View>
+                      ) : (
+                        <View style={styles.orderRowHeader}>
+                          {order.buyer?.avatar_url ? (
+                            <Image
+                              source={{ uri: order.buyer.avatar_url }}
+                              style={styles.avatarSmImg}
+                              contentFit="cover"
+                            />
+                          ) : (
+                            <View style={styles.avatarSm}>
+                              <Text style={styles.avatarSmText}>{initialsFromName(name)}</Text>
+                            </View>
+                          )}
+                          <View style={styles.orderHeaderText}>
+                            <Text style={styles.customerNameFlat}>{name}</Text>
+                          </View>
+                        </View>
+                      )}
+                      {!showTimeOnly ? null : <Text style={styles.customerName}>{name}</Text>}
+                      <Text style={styles.statusLine}>{readyStatusLine(order)}</Text>
+                      <Text style={styles.orderId}>Order #{order.order_number}</Text>
 
-                <Pressable style={styles.primaryBtn} accessibilityRole="button">
-                  <Text style={styles.primaryBtnText}>Mark as Picked Up</Text>
-                </Pressable>
-              </View>
+                      <View style={styles.lineItems}>
+                        {(order.items ?? []).map((item) => (
+                          <View key={item.id} style={styles.lineItem}>
+                            <Text style={styles.lineQty}>
+                              {item.quantity}× {item.title}
+                            </Text>
+                            <Text style={styles.lineDesc}>{formatSgd(item.unit_price_cents)} each</Text>
+                          </View>
+                        ))}
+                      </View>
 
-              <View style={styles.orderCard}>
-                <View style={styles.orderRowHeader}>
-                  <View style={styles.avatarSm}>
-                    <Text style={styles.avatarSmText}>MC</Text>
-                  </View>
-                  <View style={styles.orderHeaderText}>
-                    <Text style={styles.customerNameFlat}>Marcus Chen</Text>
-                  </View>
-                </View>
-                <Text style={styles.statusLine}>Awaiting Courier</Text>
-                <Text style={styles.orderId}>Order #8821</Text>
+                      <View style={styles.totalRow}>
+                        <Text style={styles.totalLabel}>Total Amount</Text>
+                        <Text style={styles.totalValue}>{formatSgd(order.total_cents)}</Text>
+                      </View>
 
-                <View style={styles.lineItems}>
-                  <View style={styles.lineItem}>
-                    <Text style={styles.lineQty}>1× Sourdough Bread</Text>
-                    <Text style={styles.lineDesc}>Natural 24h cold fermentation</Text>
-                  </View>
-                </View>
-
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Total Amount</Text>
-                  <Text style={styles.totalValue}>$15.00</Text>
-                </View>
-
-                <Pressable style={styles.primaryBtn} accessibilityRole="button">
-                  <Text style={styles.primaryBtnText}>Mark as Handed Over</Text>
-                </Pressable>
-              </View>
+                      <Pressable
+                        style={[styles.primaryBtn, busy && styles.primaryBtnDisabled]}
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: busy }}
+                        disabled={busy}
+                        onPress={() => void advanceStatus(order.id, 'picked_up')}>
+                        {busy ? (
+                          <ActivityIndicator color="#FFF7F5" />
+                        ) : (
+                          <Text style={styles.primaryBtnText}>Mark as Picked Up</Text>
+                        )}
+                      </Pressable>
+                    </View>
+                  );
+                })
+              )}
             </>
           ) : null}
 
-          {orderTab === 'history' ? (
+          {!showConfiguredEmpty && !initialLoading && orderTab === 'history' ? (
             <>
               <View style={styles.histBentoWrap}>
                 <View style={styles.histLifetimeCard}>
                   <View style={styles.histLifetimeTop}>
                     <Text style={styles.histLifetimeLabel}>Lifetime Performance</Text>
                     <View style={styles.histOrdersHeroRow}>
-                      <Text style={styles.histOrdersHeroNum}>142</Text>
+                      <Text style={styles.histOrdersHeroNum}>
+                        {statsLoading ? '—' : stats?.totalOrders ?? 0}
+                      </Text>
                       <Text style={styles.histOrdersHeroWord}>orders</Text>
                     </View>
                   </View>
                   <View style={styles.histLifetimeFooter}>
                     <View style={styles.histTopSellerPill}>
                       <Ionicons name="trending-up" size={10} color={HIST_INK} />
-                      <Text style={styles.histTopSellerText}>Top 5% Seller</Text>
+                      <Text style={styles.histTopSellerText}>
+                        {statsLoading ? '…' : `${stats?.completedOrders ?? 0} completed`}
+                      </Text>
                     </View>
-                    <Text style={styles.histVsMonth}>vs last month</Text>
+                    <Text style={styles.histVsMonth}>all time</Text>
                   </View>
                 </View>
 
@@ -336,11 +612,15 @@ export default function ManageOrdersScreen() {
                   style={styles.histRevenueCard}>
                   <Text style={styles.histRevenueLabel}>Total Revenue</Text>
                   <View style={styles.histRevenueAmountBlock}>
-                    <Text style={styles.histRevenueAmount}>$12,450.00</Text>
+                    <Text style={styles.histRevenueAmount}>
+                      {statsLoading ? '—' : formatSgd(stats?.totalRevenueCents ?? 0)}
+                    </Text>
                   </View>
                   <View style={styles.histRevenueBadge}>
-                    <Ionicons name="caret-up" size={10} color="#FFFFFF" />
-                    <Text style={styles.histRevenueBadgeText}>+12% vs last month</Text>
+                    <Ionicons name="storefront-outline" size={10} color="#FFFFFF" />
+                    <Text style={styles.histRevenueBadgeText}>
+                      {statsLoading ? '…' : `${stats?.activeListings ?? 0} active listings`}
+                    </Text>
                   </View>
                 </LinearGradient>
               </View>
@@ -362,105 +642,94 @@ export default function ManageOrdersScreen() {
                 </Pressable>
               </View>
 
+              {loading && orders.length > 0 ? (
+                <View style={styles.inlineLoading}>
+                  <ActivityIndicator size="small" color={HIST_ACCENT} />
+                </View>
+              ) : null}
+
               <View style={styles.histListGap}>
-                <View style={styles.histOrderCard}>
-                  <View style={styles.histOrderMain}>
-                    <View style={styles.histOrderRow}>
-                      <Image
-                        source={{ uri: HIST_AVATAR_URIS.eleanor }}
-                        style={styles.histThumb}
-                        contentFit="cover"
-                      />
-                      <View style={styles.histOrderBody}>
-                        <View style={styles.histNameRow}>
-                          <Text style={styles.histNameText} numberOfLines={2}>
-                            Eleanor Shellstrop
-                          </Text>
-                          <View style={styles.histBadgeGreen}>
-                            <Text style={styles.histBadgeGreenText}>Completed</Text>
-                          </View>
-                        </View>
-                        <Text style={styles.histOrderSub} numberOfLines={1}>
-                          2 items · Pickup completed
-                        </Text>
-                        <Text style={styles.histOrderMeta}>Oct 24, 2025 · 2:14 PM</Text>
-                      </View>
-                    </View>
-                    <View style={styles.histOrderFooter}>
-                      <Text style={styles.histPriceBold}>$42.00</Text>
-                      <Pressable style={styles.histViewDetails} accessibilityRole="button">
-                        <Text style={styles.histViewDetailsText}>View details</Text>
-                        <Ionicons name="chevron-forward" size={10} color={HIST_ACCENT} />
-                      </Pressable>
-                    </View>
+                {historyOrders.length === 0 ? (
+                  <View style={styles.histEmptyWrap}>
+                    <Text style={styles.histEmptyText}>No completed or cancelled orders yet.</Text>
                   </View>
-                </View>
+                ) : (
+                  historyOrders.map((order) => {
+                    const name = buyerDisplayName(order);
+                    const meta = historyStatusMeta(order);
+                    const dt = new Date(order.created_at);
+                    const metaStr = Number.isNaN(dt.getTime()) ? '' : dateTimeFormatter.format(dt);
+                    const cancelled = order.status === 'cancelled';
 
-                <View style={styles.histOrderCard}>
-                  <View style={styles.histOrderMain}>
-                    <View style={styles.histOrderRow}>
-                      <View style={styles.histThumbDim}>
-                        <Image
-                          source={{ uri: HIST_AVATAR_URIS.julian }}
-                          style={styles.histThumbInner}
-                          contentFit="cover"
-                        />
-                      </View>
-                      <View style={styles.histOrderBody}>
-                        <View style={styles.histNameRow}>
-                          <Text style={styles.histNameText}>Julian Black</Text>
-                          <View style={styles.histBadgeRed}>
-                            <Text style={styles.histBadgeRedText}>Cancelled</Text>
+                    return (
+                      <View key={order.id} style={styles.histOrderCard}>
+                        <View style={styles.histOrderMain}>
+                          <View style={styles.histOrderRow}>
+                            {order.buyer?.avatar_url ? (
+                              cancelled ? (
+                                <View style={styles.histThumbDim}>
+                                  <Image
+                                    source={{ uri: order.buyer.avatar_url }}
+                                    style={styles.histThumbInner}
+                                    contentFit="cover"
+                                  />
+                                </View>
+                              ) : (
+                                <Image
+                                  source={{ uri: order.buyer.avatar_url }}
+                                  style={styles.histThumb}
+                                  contentFit="cover"
+                                />
+                              )
+                            ) : (
+                              <View style={[styles.histThumb, styles.histThumbInitials]}>
+                                <Text style={styles.histThumbInitialsText}>{initialsFromName(name)}</Text>
+                              </View>
+                            )}
+                            <View style={styles.histOrderBody}>
+                              <View style={styles.histNameRow}>
+                                <Text style={styles.histNameText} numberOfLines={2}>
+                                  {name}
+                                </Text>
+                                {meta.variant === 'green' ? (
+                                  <View style={styles.histBadgeGreen}>
+                                    <Text style={styles.histBadgeGreenText}>{meta.label}</Text>
+                                  </View>
+                                ) : meta.variant === 'red' ? (
+                                  <View style={styles.histBadgeRed}>
+                                    <Text style={styles.histBadgeRedText}>{meta.label}</Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                              <Text
+                                style={cancelled ? styles.histOrderSubRed : styles.histOrderSub}
+                                numberOfLines={cancelled ? 2 : 1}>
+                                {historySubtitle(order)}
+                              </Text>
+                              <Text style={styles.histOrderMeta}>{metaStr}</Text>
+                            </View>
+                          </View>
+                          <View style={styles.histOrderFooter}>
+                            <Text style={cancelled ? styles.histPriceStruck : styles.histPriceBold}>
+                              {formatSgd(order.total_cents)}
+                            </Text>
+                            <Pressable style={cancelled ? styles.histViewDetailsMuted : styles.histViewDetails} accessibilityRole="button">
+                              <Text
+                                style={cancelled ? styles.histViewDetailsTextMuted : styles.histViewDetailsText}>
+                                View details
+                              </Text>
+                              <Ionicons
+                                name="chevron-forward"
+                                size={10}
+                                color={cancelled ? HIST_BODY : HIST_ACCENT}
+                              />
+                            </Pressable>
                           </View>
                         </View>
-                        <Text style={styles.histOrderSubRed} numberOfLines={2}>
-                          Payment refunded · Order cancelled by customer
-                        </Text>
-                        <Text style={styles.histOrderMeta}>Oct 22, 2025 · 9:03 AM</Text>
                       </View>
-                    </View>
-                    <View style={styles.histOrderFooter}>
-                      <Text style={styles.histPriceStruck}>$28.50</Text>
-                      <Pressable style={styles.histViewDetailsMuted} accessibilityRole="button">
-                        <Text style={styles.histViewDetailsTextMuted}>View details</Text>
-                        <Ionicons name="chevron-forward" size={10} color={HIST_BODY} />
-                      </Pressable>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.histOrderCard}>
-                  <View style={styles.histOrderMain}>
-                    <View style={styles.histOrderRow}>
-                      <Image
-                        source={{ uri: HIST_AVATAR_URIS.sourdough }}
-                        style={styles.histThumb}
-                        contentFit="cover"
-                      />
-                      <View style={styles.histOrderBody}>
-                        <View style={styles.histNameRow}>
-                          <Text style={styles.histNameText} numberOfLines={2}>
-                            River Valley Sourdough
-                          </Text>
-                          <View style={styles.histBadgeGreen}>
-                            <Text style={styles.histBadgeGreenText}>Completed</Text>
-                          </View>
-                        </View>
-                        <Text style={styles.histOrderSub} numberOfLines={1}>
-                          1 item · Scheduled pickup
-                        </Text>
-                        <Text style={styles.histOrderMeta}>Oct 18, 2025 · 11:45 AM</Text>
-                      </View>
-                    </View>
-                    <View style={styles.histOrderFooter}>
-                      <Text style={styles.histPriceBold}>$18.00</Text>
-                      <Pressable style={styles.histViewDetails} accessibilityRole="button">
-                        <Text style={styles.histViewDetailsText}>View details</Text>
-                        <Ionicons name="chevron-forward" size={10} color={HIST_ACCENT} />
-                      </Pressable>
-                    </View>
-                  </View>
-                </View>
+                    );
+                  })
+                )}
               </View>
             </>
           ) : null}
@@ -581,6 +850,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 22,
     color: MUTED,
+    textAlign: 'center',
+  },
+  loadingBlock: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 48,
+    gap: 12,
+  },
+  loadingHint: {
+    fontSize: 14,
+    color: MUTED,
+    fontWeight: '500',
+  },
+  inlineLoading: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  histEmptyWrap: {
+    paddingVertical: 24,
+    alignItems: 'center',
+  },
+  histEmptyText: {
+    fontSize: 14,
+    lineHeight: 22,
+    color: HIST_BODY,
     textAlign: 'center',
   },
   metricsBento: {
@@ -710,6 +1004,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  avatarSmImg: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(169, 55, 2, 0.08)',
+  },
   avatarSmText: {
     fontSize: 15,
     fontWeight: '800',
@@ -763,6 +1063,10 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 48,
+  },
+  primaryBtnDisabled: {
+    opacity: 0.7,
   },
   primaryBtnText: {
     fontSize: 15,
@@ -968,6 +1272,15 @@ const styles = StyleSheet.create({
   histThumbInner: {
     width: 64,
     height: 64,
+  },
+  histThumbInitials: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  histThumbInitialsText: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: HIST_ACCENT,
   },
   histOrderBody: {
     flex: 1,

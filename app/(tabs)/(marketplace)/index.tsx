@@ -3,9 +3,10 @@ import { Box, HStack, Pressable, ScrollView, Spinner, Text } from '@gluestack-ui
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Modal,
   Platform,
@@ -23,7 +24,15 @@ import { ListingCard } from '@/components/ListingCard';
 import { ErrorText, Screen, ScreenSubtitle, ScreenTitle } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchListings, fetchMyProfile } from '@/lib/api';
+import {
+  ensureUserProfile,
+  fetchListings,
+  fetchMyProfile,
+  fetchSavedListingIds,
+  formatSupabaseError,
+  saveListing,
+  unsaveListing,
+} from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
@@ -131,6 +140,7 @@ export default function MarketplaceScreen() {
   const [locationModalVisible, setLocationModalVisible] = useState(false);
   const [selectedNeighbourhood, setSelectedNeighbourhood] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [savedListingIds, setSavedListingIds] = useState<Set<string>>(() => new Set());
 
   const heroColors = useMemo(() => [ui.marketHeroFrom, ui.marketHeroTo] as const, []);
 
@@ -198,7 +208,8 @@ export default function MarketplaceScreen() {
       const rows = await fetchListings();
       setListings(rows);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load listings');
+      if (__DEV__) console.error('[Marketplace] fetchListings failed', e);
+      setError(formatSupabaseError(e, 'Failed to load listings'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -209,10 +220,66 @@ export default function MarketplaceScreen() {
     void load();
   }, [load]);
 
+  const loadSavedListingIds = useCallback(async () => {
+    if (!user?.id || !isSupabaseConfigured) {
+      setSavedListingIds(new Set());
+      return;
+    }
+    try {
+      const ids = await fetchSavedListingIds(user.id);
+      setSavedListingIds(ids);
+    } catch {
+      setSavedListingIds(new Set());
+    }
+  }, [user?.id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadSavedListingIds();
+    }, [loadSavedListingIds])
+  );
+
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     void load();
-  }, [load]);
+    void loadSavedListingIds();
+  }, [load, loadSavedListingIds]);
+
+  const handleToggleListingSave = useCallback(
+    async (listing: Listing) => {
+      if (!isSupabaseConfigured) return;
+      if (!user) {
+        Alert.alert('Sign in required', 'Sign in to save listings to your list.', [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Sign in', onPress: () => router.push('/login') },
+        ]);
+        return;
+      }
+      if (listing.seller_id === user.id) {
+        Alert.alert('Your listing', 'You can’t save your own listing.');
+        return;
+      }
+      const isSaved = savedListingIds.has(listing.id);
+      try {
+        const fallbackName = user.email?.split('@')[0]?.trim() || 'You';
+        await ensureUserProfile(user.id, fallbackName);
+        if (isSaved) {
+          await unsaveListing(user.id, listing.id);
+          setSavedListingIds((prev) => {
+            const next = new Set(prev);
+            next.delete(listing.id);
+            return next;
+          });
+        } else {
+          await saveListing(user.id, listing.id);
+          setSavedListingIds((prev) => new Set(prev).add(listing.id));
+        }
+      } catch (e) {
+        Alert.alert('Could not save', e instanceof Error ? e.message : 'Try again.');
+      }
+    },
+    [user, savedListingIds, router]
+  );
 
   return (
     <Screen variant="market" safeAreaEdges={['bottom']}>
@@ -448,6 +515,8 @@ export default function MarketplaceScreen() {
             renderItem={({ item }) => (
               <ListingCard
                 listing={item}
+                listingSaved={savedListingIds.has(item.id)}
+                onToggleListingSave={isSupabaseConfigured ? handleToggleListingSave : undefined}
                 onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })}
               />
             )}

@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchMyActiveListings } from '@/lib/api';
+import { fetchMyActiveListings, fetchSellerStats } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
@@ -44,12 +44,11 @@ const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 const CHART_BAR_HEIGHTS = [0.4, 0.45, 0.2, 0.55, 0.1, 0.25, 0.35];
 const CHART_H = 200;
 
-/** Static sublines when no sales API; real title/price/image from listings. */
-const ROW_DECOR: { trend: string; sold: string }[] = [
-  { trend: '+12%', sold: 'Sold: 42 units' },
-  { trend: '+8%', sold: 'Sold: 28 units' },
-  { trend: '+5%', sold: 'Sold: 18 units' },
-];
+const EMPTY_STATS = {
+  totalOrders: 0,
+  totalRevenueCents: 0,
+  activeListings: 0,
+};
 
 const LOCATIONS = [
   { name: 'Tampines', pct: '45%', fill: 0.45, color: ACCENT },
@@ -84,22 +83,33 @@ export default function SellerAnalyticsScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const [listings, setListings] = useState<Listing[]>([]);
-  const [loadingListings, setLoadingListings] = useState(true);
+  const [stats, setStats] = useState(EMPTY_STATS);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
       setListings([]);
-      setLoadingListings(false);
+      setStats(EMPTY_STATS);
+      setLoading(false);
       return;
     }
-    setLoadingListings(true);
+    setLoading(true);
     try {
-      const rows = await fetchMyActiveListings(user.id);
+      const [statsRow, rows] = await Promise.all([
+        fetchSellerStats(user.id),
+        fetchMyActiveListings(user.id),
+      ]);
+      setStats({
+        totalOrders: statsRow.totalOrders,
+        totalRevenueCents: statsRow.totalRevenueCents,
+        activeListings: statsRow.activeListings,
+      });
       setListings(rows);
     } catch {
+      setStats(EMPTY_STATS);
       setListings([]);
     } finally {
-      setLoadingListings(false);
+      setLoading(false);
     }
   }, [user?.id]);
 
@@ -166,52 +176,54 @@ export default function SellerAnalyticsScreen() {
             { paddingBottom: Math.max(insets.bottom, 32) },
           ]}
           showsVerticalScrollIndicator={false}>
-          <View style={styles.bento}>
-            <View style={styles.statCard}>
-              <View style={styles.statTop}>
-                <View style={[styles.statIconWrap, { backgroundColor: PEACH_TINT }]}>
-                  <Ionicons name="trending-up" size={22} color={ACCENT} />
-                </View>
-                <View style={styles.trendRow}>
-                  <Ionicons name="caret-up" size={12} color={GREEN} />
-                  <Text style={styles.trendUp}>12.4%</Text>
-                </View>
-              </View>
-              <View style={styles.statBody}>
-                <Text style={styles.statLabel}>TOTAL SALES</Text>
-                <Text style={styles.statValue}>$4,285.50</Text>
-              </View>
+          {loading ? (
+            <View style={styles.bentoLoading}>
+              <ActivityIndicator color={ACCENT} size="large" />
             </View>
+          ) : (
+            <View style={styles.bento}>
+              <View style={styles.statCard}>
+                <View style={styles.statTop}>
+                  <View style={[styles.statIconWrap, { backgroundColor: PEACH_TINT }]}>
+                    <Ionicons name="trending-up" size={22} color={ACCENT} />
+                  </View>
+                  <Text style={styles.thisWeek}>All time</Text>
+                </View>
+                <View style={styles.statBody}>
+                  <Text style={styles.statLabel}>TOTAL SALES</Text>
+                  <Text style={styles.statValue}>
+                    {formatSgd(stats.totalRevenueCents)}
+                  </Text>
+                </View>
+              </View>
 
-            <View style={styles.statCard}>
-              <View style={styles.statTop}>
-                <View style={[styles.statIconWrap, { backgroundColor: GREEN_TINT }]}>
-                  <Ionicons name="bag-handle-outline" size={22} color={GREEN} />
+              <View style={styles.statCard}>
+                <View style={styles.statTop}>
+                  <View style={[styles.statIconWrap, { backgroundColor: GREEN_TINT }]}>
+                    <Ionicons name="bag-handle-outline" size={22} color={GREEN} />
+                  </View>
+                  <Text style={styles.thisWeek}>All time</Text>
                 </View>
-                <Text style={styles.thisWeek}>This week</Text>
+                <View style={styles.statBody}>
+                  <Text style={styles.statLabel}>TOTAL ORDERS</Text>
+                  <Text style={styles.statValue}>{String(stats.totalOrders)}</Text>
+                </View>
               </View>
-              <View style={styles.statBody}>
-                <Text style={styles.statLabel}>TOTAL ORDERS</Text>
-                <Text style={styles.statValue}>142</Text>
-              </View>
-            </View>
 
-            <View style={styles.statCard}>
-              <View style={styles.statTop}>
-                <View style={[styles.statIconWrap, { backgroundColor: BLUE_TINT }]}>
-                  <Ionicons name="people-outline" size={22} color={BLUE} />
+              <View style={styles.statCard}>
+                <View style={styles.statTop}>
+                  <View style={[styles.statIconWrap, { backgroundColor: BLUE_TINT }]}>
+                    <Ionicons name="layers-outline" size={22} color={BLUE} />
+                  </View>
+                  <Text style={styles.thisWeek}>Live</Text>
                 </View>
-                <View style={styles.trendRow}>
-                  <Ionicons name="caret-down" size={12} color={ACCENT} />
-                  <Text style={styles.trendDown}>2.4%</Text>
+                <View style={styles.statBody}>
+                  <Text style={styles.statLabel}>ACTIVE LISTINGS</Text>
+                  <Text style={styles.statValue}>{String(stats.activeListings)}</Text>
                 </View>
-              </View>
-              <View style={styles.statBody}>
-                <Text style={styles.statLabel}>NEW CUSTOMERS</Text>
-                <Text style={styles.statValue}>48</Text>
               </View>
             </View>
-          </View>
+          )}
 
           <View style={styles.chartCard}>
             <View style={styles.chartHeader}>
@@ -256,7 +268,7 @@ export default function SellerAnalyticsScreen() {
                 <Ionicons name="chevron-forward" size={14} color={ACCENT} />
               </Pressable>
             </View>
-            {loadingListings ? (
+            {loading ? (
               <View style={styles.loadingProducts}>
                 <ActivityIndicator color={ACCENT} />
               </View>
@@ -266,33 +278,25 @@ export default function SellerAnalyticsScreen() {
               </Text>
             ) : (
               <View style={styles.productCard}>
-                {topListings.map((item, idx) => {
-                  const decor = ROW_DECOR[idx] ?? ROW_DECOR[0];
-                  return (
-                    <View
-                      key={item.id}
-                      style={[styles.productRow, idx > 0 && styles.productRowBorder]}>
-                      <Image
-                        source={{ uri: item.image_url }}
-                        style={styles.productImg}
-                        contentFit="cover"
-                      />
-                      <View style={styles.productMid}>
-                        <Text style={styles.productTitle} numberOfLines={2}>
-                          {item.title}
-                        </Text>
-                        <Text style={styles.productSold}>{decor.sold}</Text>
-                      </View>
-                      <View style={styles.productRight}>
-                        <Text style={styles.productPrice}>{formatSgd(item.price_cents)}</Text>
-                        <View style={styles.productPctRow}>
-                          <Ionicons name="caret-up" size={10} color={ACCENT} />
-                          <Text style={styles.productPct}>{decor.trend}</Text>
-                        </View>
-                      </View>
+                {topListings.map((item, idx) => (
+                  <View
+                    key={item.id}
+                    style={[styles.productRow, idx > 0 && styles.productRowBorder]}>
+                    <Image
+                      source={{ uri: item.image_url }}
+                      style={styles.productImg}
+                      contentFit="cover"
+                    />
+                    <View style={styles.productMid}>
+                      <Text style={styles.productTitle} numberOfLines={2}>
+                        {item.title}
+                      </Text>
                     </View>
-                  );
-                })}
+                    <View style={styles.productRight}>
+                      <Text style={styles.productPrice}>{formatSgd(item.price_cents)}</Text>
+                    </View>
+                  </View>
+                ))}
               </View>
             )}
           </View>
@@ -395,6 +399,11 @@ const styles = StyleSheet.create({
   bento: {
     gap: 24,
   },
+  bentoLoading: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   statCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
@@ -409,25 +418,6 @@ const styles = StyleSheet.create({
   statIconWrap: {
     padding: 12,
     borderRadius: 12,
-  },
-  trendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  trendUp: {
-    fontFamily: Platform.select({ ios: 'Manrope-SemiBold', default: 'System' }),
-    fontWeight: '600',
-    fontSize: 14,
-    lineHeight: 20,
-    color: GREEN,
-  },
-  trendDown: {
-    fontFamily: Platform.select({ ios: 'Manrope-SemiBold', default: 'System' }),
-    fontWeight: '600',
-    fontSize: 14,
-    lineHeight: 20,
-    color: ACCENT,
   },
   thisWeek: {
     fontSize: 14,
@@ -611,30 +601,15 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: INK,
   },
-  productSold: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: MUTED,
-  },
   productRight: {
     alignItems: 'flex-end',
-    gap: 4,
+    justifyContent: 'center',
   },
   productPrice: {
     fontSize: 16,
     lineHeight: 24,
     fontWeight: '700',
     color: INK,
-  },
-  productPctRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  productPct: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: ACCENT,
   },
   sectionTraffic: {
     gap: 24,
