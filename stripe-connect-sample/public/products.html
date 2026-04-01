@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Products — Stripe Connect Sample</title>
+  <style>
+    :root {
+      --accent: #ea580c;
+      --accent-hover: #c2410c;
+      --accent-text: #ffffff;
+      --accent-muted: #fff7ed;
+      --bg: #ffffff;
+      --surface: #f9fafb;
+      --surface2: #f3f4f6;
+      --border: #e5e7eb;
+      --text: #111827;
+      --text-muted: #6b7280;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: var(--surface);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .navbar {
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      height: 56px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .navbar .logo { font-size: 17px; font-weight: 700; color: var(--accent); text-decoration: none; margin-right: 32px; }
+    .navbar nav a { color: var(--text-muted); text-decoration: none; font-size: 14px; font-weight: 500; margin-right: 24px; transition: color 0.15s; }
+    .navbar nav a:hover, .navbar nav a.active { color: var(--accent); }
+    .container { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; }
+    .subtitle { color: var(--text-muted); font-size: 14px; margin-bottom: 28px; }
+    .card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; margin-bottom: 20px; }
+    .card h2 { font-size: 17px; font-weight: 600; margin-bottom: 16px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+      font-size: 14px; color: var(--text); background: var(--bg); transition: border-color 0.15s, box-shadow 0.15s; margin-bottom: 14px;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(234,88,12,0.1); }
+    textarea { resize: vertical; min-height: 60px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; padding: 10px 20px; border: none; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.15s, opacity 0.15s; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: var(--accent-text); }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .row { display: flex; gap: 14px; }
+    .row > * { flex: 1; }
+    .alert { padding: 12px 16px; border-radius: var(--radius-sm); font-size: 14px; margin-bottom: 16px; }
+    .alert-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .alert-info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+    .empty-state { text-align: center; padding: 32px; color: var(--text-muted); font-size: 14px; }
+    .loading { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; margin-right: 8px; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Product list ── */
+    .product-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      margin-bottom: 10px;
+      background: var(--bg);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .product-name { font-weight: 600; font-size: 15px; }
+    .product-desc { font-size: 13px; color: var(--text-muted); }
+    .product-price { font-weight: 700; color: var(--accent); font-size: 15px; white-space: nowrap; }
+    .product-seller { font-size: 12px; color: var(--text-muted); }
+  </style>
+</head>
+<body>
+
+  <header class="navbar">
+    <a class="logo" href="/">Meal Prep Connect</a>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/products.html" class="active">Products</a>
+      <a href="/storefront.html">Storefront</a>
+    </nav>
+  </header>
+
+  <div class="container">
+    <h1>Products</h1>
+    <p class="subtitle">Create products at the platform level and assign them to a connected account.</p>
+
+    <!-- ── Create Product ── -->
+    <div class="card">
+      <h2>Create Product</h2>
+      <div id="noAccountsAlert" class="alert alert-info" style="display:none;">
+        No connected accounts yet. <a href="/" style="color:inherit;font-weight:600;">Create one on the Dashboard</a> first.
+      </div>
+      <form id="createProductForm">
+        <label for="accountSelect">Connected Account (Seller)</label>
+        <select id="accountSelect" required>
+          <option value="">Loading accounts…</option>
+        </select>
+
+        <div class="row">
+          <div>
+            <label for="productName">Product Name</label>
+            <input type="text" id="productName" placeholder="e.g. Nasi Lemak" required />
+          </div>
+          <div>
+            <label for="price">Price (USD)</label>
+            <input type="number" id="price" min="0.50" step="0.01" placeholder="12.00" required />
+          </div>
+        </div>
+
+        <label for="description">Description</label>
+        <textarea id="description" placeholder="Fragrant coconut rice with sambal, fried anchovies, and peanuts…"></textarea>
+
+        <button type="submit" class="btn btn-primary" id="createProductBtn">Create Product</button>
+      </form>
+      <div id="createProductError" style="display:none;"></div>
+    </div>
+
+    <!-- ── Product List ── -->
+    <div class="card">
+      <h2>All Products</h2>
+      <div id="productsList">
+        <div class="empty-state"><span class="loading"></span> Loading products…</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (sel) => document.querySelector(sel);
+    const api = async (url, opts = {}) => {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    };
+
+    // Format cents to a dollar string (e.g. 1200 → "$12.00").
+    const formatPrice = (cents, currency = 'usd') =>
+      new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: currency.toUpperCase(),
+      }).format(cents / 100);
+
+    // ── Load connected accounts into the dropdown ──
+    async function loadAccountsDropdown() {
+      const select = $('#accountSelect');
+      const noAccountsAlert = $('#noAccountsAlert');
+      try {
+        const { accounts } = await api('/api/accounts');
+        if (accounts.length === 0) {
+          select.innerHTML = '<option value="">No accounts available</option>';
+          select.disabled = true;
+          noAccountsAlert.style.display = 'block';
+          return;
+        }
+        noAccountsAlert.style.display = 'none';
+        select.disabled = false;
+        select.innerHTML = accounts
+          .map((a) => `<option value="${a.id}">${a.displayName} (${a.id})</option>`)
+          .join('');
+      } catch (err) {
+        select.innerHTML = `<option value="">Error loading accounts</option>`;
+      }
+    }
+
+    // ── Create product ──
+    $('#createProductForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#createProductBtn');
+      const errorEl = $('#createProductError');
+      btn.disabled = true;
+      btn.textContent = 'Creating…';
+      errorEl.style.display = 'none';
+
+      try {
+        // Convert the dollar amount to cents for the Stripe API.
+        const priceInCents = Math.round(parseFloat($('#price').value) * 100);
+
+        await api('/api/products', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: $('#productName').value.trim(),
+            description: $('#description').value.trim(),
+            priceInCents,
+            currency: 'usd',
+            connectedAccountId: $('#accountSelect').value,
+          }),
+        });
+
+        // Reset form and reload the product list.
+        $('#productName').value = '';
+        $('#price').value = '';
+        $('#description').value = '';
+        loadProducts();
+      } catch (err) {
+        errorEl.style.display = 'block';
+        errorEl.className = 'alert alert-error';
+        errorEl.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Product';
+      }
+    });
+
+    // ── Load & display all products ──
+    async function loadProducts() {
+      const container = $('#productsList');
+      try {
+        const { products } = await api('/api/products');
+
+        if (products.length === 0) {
+          container.innerHTML = '<div class="empty-state">No products yet. Create one above.</div>';
+          return;
+        }
+
+        container.innerHTML = products
+          .map(
+            (p) => `
+            <div class="product-row">
+              <div style="flex:1;min-width:150px;">
+                <div class="product-name">${p.name}</div>
+                <div class="product-desc">${p.description || ''}</div>
+                <div class="product-seller">Seller: ${p.sellerName}</div>
+              </div>
+              <div class="product-price">${formatPrice(p.unitAmount, p.currency)}</div>
+            </div>
+          `
+          )
+          .join('');
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    // ── Initial load ──
+    loadAccountsDropdown();
+    loadProducts();
+  </script>
+</body>
+</html>

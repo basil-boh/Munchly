@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
+import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -32,10 +33,17 @@ import {
   fetchActiveListingCountForSeller,
   fetchMyStore,
   updateStore,
+  updateStoreStripeAccountId,
   uploadListingImage,
 } from '@/lib/api';
-import { googlePlacesApiKey, isSupabaseConfigured } from '@/lib/env';
+import { googlePlacesApiKey, isSupabaseConfigured, isStripeConfigured } from '@/lib/env';
 import { listingFields } from '@/lib/prestoStyle';
+import {
+  createStripeAccount,
+  createStripeAccountLink,
+  getStripeAccountStatus,
+  type StripeAccountStatus,
+} from '@/lib/stripe';
 import type { Store } from '@/lib/types';
 
 /** Sell / onboarding — aligned with Figma (colors & radii). */
@@ -118,6 +126,11 @@ export default function SellScreen() {
   const [categoryModal, setCategoryModal] = useState(false);
   const [activeListingCount, setActiveListingCount] = useState<number | null>(null);
 
+  // Stripe Connect state
+  const [stripeStatus, setStripeStatus] = useState<StripeAccountStatus | null>(null);
+  const [stripeLoading, setStripeLoading] = useState(false);
+  const [stripeOnboarding, setStripeOnboarding] = useState(false);
+
   useEffect(() => {
     if (!storeSaveSuccess) return;
     const t = setTimeout(() => setStoreSaveSuccess(false), 2500);
@@ -170,12 +183,33 @@ export default function SellScreen() {
     }
   }, [user?.id]);
 
+  const loadStripeStatus = useCallback(async (stripeAccountId: string | null | undefined) => {
+    if (!stripeAccountId || !isStripeConfigured) {
+      setStripeStatus(null);
+      return;
+    }
+    setStripeLoading(true);
+    try {
+      const status = await getStripeAccountStatus(stripeAccountId);
+      setStripeStatus(status);
+    } catch {
+      setStripeStatus(null);
+    } finally {
+      setStripeLoading(false);
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       void loadStore();
       void loadActiveListingCount();
     }, [loadStore, loadActiveListingCount])
   );
+
+  // Refresh Stripe status whenever the store loads/changes.
+  useEffect(() => {
+    void loadStripeStatus(myStore?.stripe_account_id);
+  }, [myStore?.stripe_account_id, loadStripeStatus]);
 
   async function pickFromLibrary() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -223,6 +257,21 @@ export default function SellScreen() {
         location_lng: locationMeta?.lng ?? null,
         location_place_id: locationMeta?.placeId?.trim() ? locationMeta.placeId.trim() : null,
       });
+
+      // Create a Stripe connected account for the new seller.
+      if (isStripeConfigured) {
+        try {
+          const { account } = await createStripeAccount(
+            storeName.trim(),
+            user.email ?? 'seller@example.com',
+          );
+          await updateStoreStripeAccountId(created.id, account.id);
+          created.stripe_account_id = account.id;
+        } catch (stripeErr) {
+          console.warn('[Sell] Stripe account creation failed:', stripeErr);
+        }
+      }
+
       setMyStore(created);
       setStoreName('');
       setStoreDescription('');
@@ -261,6 +310,21 @@ export default function SellScreen() {
       Alert.alert('Could not update store', e instanceof Error ? e.message : 'Try again.');
     } finally {
       setSavingEditStore(false);
+    }
+  }
+
+  async function startStripeOnboarding() {
+    if (!myStore?.stripe_account_id) return;
+    setStripeOnboarding(true);
+    try {
+      const { url } = await createStripeAccountLink(myStore.stripe_account_id);
+      await WebBrowser.openBrowserAsync(url);
+      // Refresh status after the user returns from onboarding.
+      void loadStripeStatus(myStore.stripe_account_id);
+    } catch (e) {
+      Alert.alert('Onboarding error', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setStripeOnboarding(false);
     }
   }
 
@@ -524,29 +588,81 @@ export default function SellScreen() {
         ) : null}
 
         {showListingFlow && myStore ? (
-          <View style={styles.storeInfoCard}>
-            <View style={styles.storeInfoTextCol}>
-              <Text style={styles.storeInfoName} numberOfLines={2}>
-                {myStore.name}
-              </Text>
-              {myStore.location ? (
-                <View style={styles.storeInfoLocRow}>
-                  <Ionicons name="location-outline" size={14} color={sell.muted} />
-                  <Text style={styles.storeInfoLocation} numberOfLines={2}>
-                    {myStore.location}
-                  </Text>
-                </View>
-              ) : null}
+          <>
+            <View style={styles.storeInfoCard}>
+              <View style={styles.storeInfoTextCol}>
+                <Text style={styles.storeInfoName} numberOfLines={2}>
+                  {myStore.name}
+                </Text>
+                {myStore.location ? (
+                  <View style={styles.storeInfoLocRow}>
+                    <Ionicons name="location-outline" size={14} color={sell.muted} />
+                    <Text style={styles.storeInfoLocation} numberOfLines={2}>
+                      {myStore.location}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <Pressable
+                onPress={() => setEditStoreModal(true)}
+                style={({ pressed }) => [styles.editStoreChip, pressed && { opacity: 0.88 }]}
+                accessibilityRole="button"
+                accessibilityLabel="Edit store details">
+                <Text style={styles.editStoreChipText}>Edit store</Text>
+                <Ionicons name="chevron-forward" size={16} color={sell.primary} />
+              </Pressable>
             </View>
-            <Pressable
-              onPress={() => setEditStoreModal(true)}
-              style={({ pressed }) => [styles.editStoreChip, pressed && { opacity: 0.88 }]}
-              accessibilityRole="button"
-              accessibilityLabel="Edit store details">
-              <Text style={styles.editStoreChipText}>Edit store</Text>
-              <Ionicons name="chevron-forward" size={16} color={sell.primary} />
-            </Pressable>
-          </View>
+
+            {isStripeConfigured && myStore.stripe_account_id ? (
+              <View style={styles.stripeCard}>
+                <View style={styles.stripeCardHeader}>
+                  <Ionicons name="card-outline" size={20} color={sell.primary} />
+                  <Text style={styles.stripeCardTitle}>Payment Setup</Text>
+                </View>
+
+                {stripeLoading ? (
+                  <ActivityIndicator size="small" color={sell.primary} style={{ paddingVertical: 8 }} />
+                ) : stripeStatus?.readyToReceivePayments ? (
+                  <View style={styles.stripeStatusRow}>
+                    <View style={[styles.stripeStatusDot, styles.stripeStatusDotActive]} />
+                    <Text style={styles.stripeStatusText}>Payments active — ready to sell</Text>
+                  </View>
+                ) : stripeStatus?.onboardingComplete ? (
+                  <View style={styles.stripeStatusRow}>
+                    <View style={[styles.stripeStatusDot, styles.stripeStatusDotPending]} />
+                    <Text style={styles.stripeStatusText}>
+                      Onboarding complete — Stripe is reviewing your account
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <View style={styles.stripeStatusRow}>
+                      <View style={[styles.stripeStatusDot, styles.stripeStatusDotNeeded]} />
+                      <Text style={styles.stripeStatusText}>
+                        Complete Stripe setup to receive payments
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => void startStripeOnboarding()}
+                      disabled={stripeOnboarding}
+                      style={({ pressed }) => [
+                        styles.stripeOnboardBtn,
+                        pressed && !stripeOnboarding && { opacity: 0.9 },
+                      ]}
+                      accessibilityRole="button">
+                      {stripeOnboarding ? (
+                        <ActivityIndicator color="#FFFFFF" size="small" />
+                      ) : (
+                        <Text style={styles.stripeOnboardBtnText}>
+                          Complete payment setup
+                        </Text>
+                      )}
+                    </Pressable>
+                  </>
+                )}
+              </View>
+            ) : null}
+          </>
         ) : null}
 
         {showStoreSetupOnly ? (
@@ -1141,6 +1257,69 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: sell.primary,
+  },
+  stripeCard: {
+    padding: 16,
+    marginBottom: 24,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: sell.border,
+    borderRadius: 16,
+    alignSelf: 'stretch',
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  stripeCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stripeCardTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: sell.headline,
+  },
+  stripeStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stripeStatusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  stripeStatusDotActive: {
+    backgroundColor: '#22C55E',
+  },
+  stripeStatusDotPending: {
+    backgroundColor: '#D97706',
+  },
+  stripeStatusDotNeeded: {
+    backgroundColor: '#DC2626',
+  },
+  stripeStatusText: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: sell.muted,
+    flex: 1,
+  },
+  stripeOnboardBtn: {
+    backgroundColor: sell.primary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  stripeOnboardBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   editStoreModalScroll: {
     paddingVertical: 24,

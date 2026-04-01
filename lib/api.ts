@@ -700,6 +700,29 @@ export async function updateStore(
   return data as Store;
 }
 
+/** Save the Stripe connected account ID onto a store record. */
+export async function updateStoreStripeAccountId(
+  storeId: string,
+  stripeAccountId: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from('stores')
+    .update({ stripe_account_id: stripeAccountId })
+    .eq('id', storeId);
+  if (error) throw error;
+}
+
+/** Look up a store by its owner (seller) profile ID. */
+export async function fetchStoreByOwnerId(ownerId: string): Promise<Store | null> {
+  const { data, error } = await supabase
+    .from('stores')
+    .select('*')
+    .eq('owner_id', ownerId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Store) ?? null;
+}
+
 /**
  * Marketplace listings whose seller has a store with saved map coordinates.
  * Used by the Location tab; listings without store lat/lng are omitted.
@@ -798,6 +821,7 @@ export async function createOrder(input: {
   tax_cents: number;
   total_cents: number;
   notes: string | null;
+  status?: OrderStatus;
   items: { listing_id: string; title: string; quantity: number; unit_price_cents: number; image_url: string | null }[];
 }): Promise<Order> {
   const { data: order, error } = await supabase
@@ -812,6 +836,7 @@ export async function createOrder(input: {
       tax_cents: input.tax_cents,
       total_cents: input.total_cents,
       notes: input.notes,
+      ...(input.status ? { status: input.status } : {}),
     })
     .select('*')
     .single();

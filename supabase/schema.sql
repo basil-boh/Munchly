@@ -137,6 +137,10 @@ CREATE TABLE public.stores (
   location_lat double precision,
   location_lng double precision,
   location_place_id text,
+  stripe_account_id text,
   CONSTRAINT stores_pkey PRIMARY KEY (id),
   CONSTRAINT stores_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.profiles(id)
 );
+
+-- Migration to add stripe_account_id to an existing stores table:
+-- ALTER TABLE public.stores ADD COLUMN stripe_account_id text;

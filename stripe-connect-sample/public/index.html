@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — Stripe Connect Sample</title>
+  <style>
+    /* ── Design tokens matching the Meal Prep app theme ── */
+    :root {
+      --accent: #ea580c;
+      --accent-hover: #c2410c;
+      --accent-text: #ffffff;
+      --accent-muted: #fff7ed;
+      --bg: #ffffff;
+      --surface: #f9fafb;
+      --surface2: #f3f4f6;
+      --border: #e5e7eb;
+      --text: #111827;
+      --text-muted: #6b7280;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --warning: #d97706;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: var(--surface);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    /* ── Navigation bar ── */
+    .navbar {
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      height: 56px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .navbar .logo {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--accent);
+      text-decoration: none;
+      margin-right: 32px;
+    }
+    .navbar nav a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      margin-right: 24px;
+      transition: color 0.15s;
+    }
+    .navbar nav a:hover, .navbar nav a.active { color: var(--accent); }
+
+    /* ── Layout ── */
+    .container { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; }
+    .subtitle { color: var(--text-muted); font-size: 14px; margin-bottom: 28px; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .card h2 { font-size: 17px; font-weight: 600; margin-bottom: 16px; }
+
+    /* ── Form elements ── */
+    label { display: block; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      color: var(--text);
+      background: var(--bg);
+      transition: border-color 0.15s, box-shadow 0.15s;
+      margin-bottom: 14px;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.1);
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 20px;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: var(--accent-text); }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-outline {
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+    }
+    .btn-outline:hover:not(:disabled) { background: var(--accent-muted); }
+    .btn-sm { padding: 6px 14px; font-size: 13px; }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-success { background: #dcfce7; color: var(--success); }
+    .badge-warning { background: #fef3c7; color: var(--warning); }
+    .badge-danger  { background: #fee2e2; color: var(--danger); }
+    .badge-neutral { background: var(--surface2); color: var(--text-muted); }
+
+    /* ── Account list ── */
+    .account-card {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      margin-bottom: 12px;
+      background: var(--bg);
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .account-info { flex: 1; min-width: 200px; }
+    .account-info .name { font-weight: 600; font-size: 15px; }
+    .account-info .email { font-size: 13px; color: var(--text-muted); }
+    .account-info .id { font-size: 12px; color: var(--text-muted); font-family: monospace; margin-top: 4px; }
+    .account-status { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .account-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+    /* ── Alerts ── */
+    .alert {
+      padding: 12px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+    .alert-info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+    .alert-success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .alert-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+
+    .row { display: flex; gap: 14px; }
+    .row > * { flex: 1; }
+
+    .empty-state { text-align: center; padding: 32px; color: var(--text-muted); font-size: 14px; }
+
+    .loading { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; margin-right: 8px; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <!-- ── Navigation ── -->
+  <header class="navbar">
+    <a class="logo" href="/">Meal Prep Connect</a>
+    <nav>
+      <a href="/" class="active">Dashboard</a>
+      <a href="/products.html">Products</a>
+      <a href="/storefront.html">Storefront</a>
+    </nav>
+  </header>
+
+  <div class="container">
+    <h1>Seller Dashboard</h1>
+    <p class="subtitle">Create and onboard connected accounts, then start selling.</p>
+
+    <!-- ── Returning from onboarding ── -->
+    <div id="returnAlert" style="display:none;"></div>
+
+    <!-- ── Create Account ── -->
+    <div class="card">
+      <h2>Create Connected Account</h2>
+      <form id="createAccountForm">
+        <div class="row">
+          <div>
+            <label for="displayName">Display Name</label>
+            <input type="text" id="displayName" placeholder="e.g. Chef Mei's Kitchen" required />
+          </div>
+          <div>
+            <label for="email">Contact Email</label>
+            <input type="email" id="email" placeholder="chef@example.com" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" id="createBtn">Create Account</button>
+      </form>
+      <div id="createError" style="display:none;"></div>
+    </div>
+
+    <!-- ── Connected Accounts ── -->
+    <div class="card">
+      <h2>Connected Accounts</h2>
+      <div id="accountsList">
+        <div class="empty-state"><span class="loading"></span> Loading accounts…</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ── Helpers ──
+    const $ = (sel) => document.querySelector(sel);
+    const api = async (url, opts = {}) => {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    };
+
+    // ── Check if we're returning from Stripe onboarding ──
+    // After onboarding, Stripe redirects to:
+    //   /?accountId=acct_xxx
+    // We fetch the account status and show a status message.
+    const params = new URLSearchParams(window.location.search);
+    const returningAccountId = params.get('accountId');
+    const isRefresh = params.get('refresh') === 'true';
+
+    if (returningAccountId) {
+      const alertEl = $('#returnAlert');
+      alertEl.style.display = 'block';
+
+      if (isRefresh) {
+        // The account link expired — tell the user to try again.
+        alertEl.className = 'alert alert-info';
+        alertEl.textContent = 'Your onboarding link expired. Click "Onboard" below to get a new one.';
+      } else {
+        // Fetch the latest account status from the API.
+        api(`/api/accounts/${returningAccountId}`)
+          .then((acct) => {
+            if (acct.onboardingComplete) {
+              alertEl.className = 'alert alert-success';
+              alertEl.textContent = `Onboarding complete for "${acct.displayName}"! ` +
+                (acct.readyToReceivePayments
+                  ? 'This account is ready to receive payments.'
+                  : 'Stripe is still reviewing — transfers will activate shortly.');
+            } else {
+              alertEl.className = 'alert alert-info';
+              alertEl.textContent = `"${acct.displayName}" still has outstanding requirements. Click "Onboard" below to continue.`;
+            }
+          })
+          .catch((err) => {
+            alertEl.className = 'alert alert-error';
+            alertEl.textContent = `Could not fetch account status: ${err.message}`;
+          });
+      }
+
+      // Clean up the URL so a page refresh doesn't re-trigger.
+      window.history.replaceState({}, '', '/');
+    }
+
+    // ── Create Account ──
+    $('#createAccountForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#createBtn');
+      const errorEl = $('#createError');
+      btn.disabled = true;
+      btn.textContent = 'Creating…';
+      errorEl.style.display = 'none';
+
+      try {
+        await api('/api/accounts', {
+          method: 'POST',
+          body: JSON.stringify({
+            displayName: $('#displayName').value.trim(),
+            email: $('#email').value.trim(),
+          }),
+        });
+        $('#displayName').value = '';
+        $('#email').value = '';
+        loadAccounts();
+      } catch (err) {
+        errorEl.style.display = 'block';
+        errorEl.className = 'alert alert-error';
+        errorEl.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Account';
+      }
+    });
+
+    // ── Load & render accounts ──
+    async function loadAccounts() {
+      const container = $('#accountsList');
+      try {
+        const { accounts } = await api('/api/accounts');
+
+        if (accounts.length === 0) {
+          container.innerHTML = '<div class="empty-state">No accounts yet. Create one above to get started.</div>';
+          return;
+        }
+
+        container.innerHTML = accounts.map((acct) => {
+          // Build status badges based on live Stripe data.
+          const onboardBadge = acct.error
+            ? '<span class="badge badge-danger">Error</span>'
+            : acct.onboardingComplete
+              ? '<span class="badge badge-success">Onboarded</span>'
+              : '<span class="badge badge-warning">Onboarding Needed</span>';
+
+          const paymentBadge = acct.readyToReceivePayments
+            ? '<span class="badge badge-success">Payments Active</span>'
+            : '<span class="badge badge-neutral">Payments Inactive</span>';
+
+          // Only show the "Onboard" button if onboarding is incomplete.
+          const onboardBtn = acct.onboardingComplete
+            ? ''
+            : `<button class="btn btn-outline btn-sm" onclick="onboard('${acct.id}', this)">
+                 Onboard to collect payments
+               </button>`;
+
+          return `
+            <div class="account-card">
+              <div class="account-info">
+                <div class="name">${acct.displayName}</div>
+                <div class="email">${acct.email}</div>
+                <div class="id">${acct.id}</div>
+              </div>
+              <div class="account-status">${onboardBadge}${paymentBadge}</div>
+              <div class="account-actions">${onboardBtn}</div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    // ── Start onboarding ──
+    // Creates an Account Link and redirects the user to Stripe's
+    // hosted onboarding flow.
+    async function onboard(accountId, btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Redirecting…';
+      try {
+        const { url } = await api(`/api/accounts/${accountId}/account-link`, {
+          method: 'POST',
+        });
+        window.location.href = url;
+      } catch (err) {
+        alert('Failed to start onboarding: ' + err.message);
+        btnEl.disabled = false;
+        btnEl.textContent = 'Onboard to collect payments';
+      }
+    }
+
+    // ── Initial load ──
+    loadAccounts();
+  </script>
+</body>
+</html>

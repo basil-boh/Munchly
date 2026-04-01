@@ -88,6 +88,8 @@ export type Store = {
   location_lat: number | null;
   location_lng: number | null;
   location_place_id: string | null;
+  /** Stripe Connect account ID for this seller (set during onboarding). */
+  stripe_account_id: string | null;
   created_at: string;
   updated_at: string;
 };

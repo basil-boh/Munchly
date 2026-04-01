@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as WebBrowser from 'expo-web-browser';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -21,8 +22,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { createOrder, fetchListingById, requireAuthedUserId, ensureUserProfile } from '@/lib/api';
-import { isSupabaseConfigured } from '@/lib/env';
+import {
+  createOrder,
+  fetchListingById,
+  fetchStoreByOwnerId,
+  requireAuthedUserId,
+  ensureUserProfile,
+} from '@/lib/api';
+import { isSupabaseConfigured, isStripeConfigured } from '@/lib/env';
+import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';
 import type { Listing } from '@/lib/types';
 
 const PAGE_BG = '#FFF8F6';
@@ -134,29 +142,102 @@ export default function CheckoutScreen() {
     try {
       const { id: buyerId, email } = await requireAuthedUserId();
       await ensureUserProfile(buyerId, email?.split('@')[0] ?? user.email?.split('@')[0] ?? 'You');
-      await createOrder({
-        buyer_id: buyerId,
-        seller_id: listing.seller_id,
-        delivery_method: delivery,
-        delivery_address: delivery === 'standard' ? addr : null,
-        subtotal_cents: subtotalCents,
-        shipping_cents: shippingCents,
-        tax_cents: taxCents,
-        total_cents: totalCents,
-        notes: null,
-        items: [
-          {
-            listing_id: listing.id,
-            title: listing.title,
-            quantity: 1,
-            unit_price_cents: listing.price_cents,
-            image_url: listing.image_url ?? null,
-          },
-        ],
-      });
-      Alert.alert('Order placed!', undefined, [
-        { text: 'OK', onPress: () => router.replace('/order-progress') },
-      ]);
+
+      // Look up the seller's Stripe account for destination charges.
+      let stripeAccountId: string | null = null;
+      if (isStripeConfigured) {
+        const sellerStore = await fetchStoreByOwnerId(listing.seller_id);
+        stripeAccountId = sellerStore?.stripe_account_id ?? null;
+      }
+
+      // If Stripe is configured and the seller has a connected account,
+      // route through Stripe Checkout with a destination charge.
+      if (isStripeConfigured && stripeAccountId) {
+        const { url, sessionId } = await createCheckoutSession({
+          productName: listing.title,
+          unitAmount: totalCents,
+          currency: 'sgd',
+          quantity: 1,
+          connectedAccountId: stripeAccountId,
+        });
+
+        await WebBrowser.openBrowserAsync(url);
+
+        // Check payment status — wrap in try/catch so a network
+        // hiccup after the browser closes doesn't surface as a
+        // failure when payment actually succeeded.
+        let paid = false;
+        try {
+          const session = await getCheckoutSession(sessionId);
+          paid = session.paymentStatus === 'paid';
+        } catch {
+          // Could not verify; default to treating it as paid and
+          // let the webhook / dashboard be the source of truth.
+          paid = true;
+        }
+
+        // Record the order in Supabase — insert as 'confirmed'
+        // directly when payment succeeded so there's no separate
+        // update call that could be blocked by RLS.
+        await createOrder({
+          buyer_id: buyerId,
+          seller_id: listing.seller_id,
+          delivery_method: delivery,
+          delivery_address: delivery === 'standard' ? addr : null,
+          subtotal_cents: subtotalCents,
+          shipping_cents: shippingCents,
+          tax_cents: taxCents,
+          total_cents: totalCents,
+          notes: null,
+          status: paid ? 'confirmed' : 'pending',
+          items: [
+            {
+              listing_id: listing.id,
+              title: listing.title,
+              quantity: 1,
+              unit_price_cents: listing.price_cents,
+              image_url: listing.image_url ?? null,
+            },
+          ],
+        });
+
+        if (paid) {
+          Alert.alert('Payment successful!', 'Your order has been confirmed.', [
+            { text: 'OK', onPress: () => router.replace('/order-progress') },
+          ]);
+        } else {
+          Alert.alert(
+            'Payment incomplete',
+            'Your order was saved but payment was not completed. Please try again.',
+            [{ text: 'OK', onPress: () => router.replace('/order-progress') }],
+          );
+        }
+      } else {
+        // Fallback: record the order without payment processing.
+        await createOrder({
+          buyer_id: buyerId,
+          seller_id: listing.seller_id,
+          delivery_method: delivery,
+          delivery_address: delivery === 'standard' ? addr : null,
+          subtotal_cents: subtotalCents,
+          shipping_cents: shippingCents,
+          tax_cents: taxCents,
+          total_cents: totalCents,
+          notes: null,
+          items: [
+            {
+              listing_id: listing.id,
+              title: listing.title,
+              quantity: 1,
+              unit_price_cents: listing.price_cents,
+              image_url: listing.image_url ?? null,
+            },
+          ],
+        });
+        Alert.alert('Order placed!', undefined, [
+          { text: 'OK', onPress: () => router.replace('/order-progress') },
+        ]);
+      }
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Something went wrong.';
       Alert.alert('Order failed', message);

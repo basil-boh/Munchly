@@ -1,0 +1,106 @@
+/**
+ * Client-side helpers that call the Stripe Connect Express backend.
+ *
+ * Every function talks to the server at EXPO_PUBLIC_STRIPE_API_URL
+ * (see lib/env.ts). The server handles all Stripe SDK usage — the
+ * mobile app never touches secret keys directly.
+ */
+
+import { stripeApiUrl, isStripeConfigured } from '@/lib/env';
+
+async function stripeApi<T = any>(
+  path: string,
+  opts: RequestInit = {},
+): Promise<T> {
+  if (!isStripeConfigured) {
+    throw new Error(
+      'EXPO_PUBLIC_STRIPE_API_URL is not set. ' +
+        'Add it to your .env and restart the dev server.',
+    );
+  }
+
+  const url = `${stripeApiUrl}${path}`;
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `Stripe API error (${res.status})`);
+  return data as T;
+}
+
+// ── Connected Accounts ──────────────────────────────────────
+
+export type StripeAccountStatus = {
+  id: string;
+  displayName: string;
+  email: string;
+  readyToReceivePayments: boolean;
+  onboardingComplete: boolean;
+  requirementsStatus: string;
+  transferStatus: string;
+};
+
+/** Create a V2 connected account and return its details. */
+export async function createStripeAccount(
+  displayName: string,
+  email: string,
+): Promise<{ account: { id: string } }> {
+  return stripeApi('/api/accounts', {
+    method: 'POST',
+    body: JSON.stringify({ displayName, email }),
+  });
+}
+
+/** Fetch the live onboarding + capability status of a connected account. */
+export async function getStripeAccountStatus(
+  accountId: string,
+): Promise<StripeAccountStatus> {
+  return stripeApi(`/api/accounts/${accountId}`);
+}
+
+/** Generate an Account Link URL for Express onboarding. */
+export async function createStripeAccountLink(
+  accountId: string,
+): Promise<{ url: string }> {
+  return stripeApi(`/api/accounts/${accountId}/account-link`, {
+    method: 'POST',
+  });
+}
+
+// ── Checkout ────────────────────────────────────────────────
+
+export type CheckoutSessionResult = {
+  url: string;
+  sessionId: string;
+};
+
+/**
+ * Create a Stripe Checkout Session for a mobile purchase.
+ * Returns the hosted checkout URL the buyer should be sent to.
+ */
+export async function createCheckoutSession(params: {
+  productName: string;
+  unitAmount: number;
+  currency: string;
+  quantity: number;
+  connectedAccountId: string;
+}): Promise<CheckoutSessionResult> {
+  return stripeApi('/api/checkout', {
+    method: 'POST',
+    body: JSON.stringify({ ...params, mobile: true }),
+  });
+}
+
+/** Retrieve a completed checkout session to verify payment. */
+export async function getCheckoutSession(sessionId: string): Promise<{
+  id: string;
+  status: string;
+  paymentStatus: string;
+  amountTotal: number;
+  currency: string;
+  customerEmail: string | null;
+}> {
+  return stripeApi(`/api/checkout/session/${sessionId}`);
+}

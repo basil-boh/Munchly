@@ -1,0 +1,14 @@
+{
+  "name": "stripe-connect-sample",
+  "version": "1.0.0",
+  "description": "Stripe Connect integration sample for the Meal Prep marketplace",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "stripe": "^21.0.1"
+  }
+}

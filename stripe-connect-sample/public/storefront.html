@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Storefront — Stripe Connect Sample</title>
+  <style>
+    :root {
+      --accent: #ea580c;
+      --accent-hover: #c2410c;
+      --accent-text: #ffffff;
+      --accent-muted: #fff7ed;
+      --bg: #ffffff;
+      --surface: #f9fafb;
+      --surface2: #f3f4f6;
+      --border: #e5e7eb;
+      --text: #111827;
+      --text-muted: #6b7280;
+      --price-color: #954A2E;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: var(--surface);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .navbar {
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      height: 56px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .navbar .logo { font-size: 17px; font-weight: 700; color: var(--accent); text-decoration: none; margin-right: 32px; }
+    .navbar nav a { color: var(--text-muted); text-decoration: none; font-size: 14px; font-weight: 500; margin-right: 24px; transition: color 0.15s; }
+    .navbar nav a:hover, .navbar nav a.active { color: var(--accent); }
+    .container { max-width: 1020px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; }
+    .subtitle { color: var(--text-muted); font-size: 14px; margin-bottom: 28px; }
+
+    /* ── Hero banner ── */
+    .hero {
+      background: linear-gradient(135deg, var(--accent-muted) 0%, var(--bg) 100%);
+      border-radius: var(--radius);
+      padding: 36px 28px;
+      margin-bottom: 32px;
+      border: 1px solid var(--border);
+    }
+    .hero h1 { font-size: 28px; margin-bottom: 6px; }
+    .hero p { color: var(--text-muted); font-size: 15px; }
+
+    /* ── Seller group ── */
+    .seller-group { margin-bottom: 36px; }
+    .seller-heading {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ── Product grid ── */
+    .product-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 18px;
+    }
+    .product-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      transition: box-shadow 0.15s;
+    }
+    .product-card:hover {
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    }
+    .product-card .name { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .product-card .desc { font-size: 13px; color: var(--text-muted); margin-bottom: 12px; flex: 1; }
+    .product-card .price { font-size: 18px; font-weight: 700; color: var(--price-color); margin-bottom: 14px; }
+    .product-card .fee-note { font-size: 11px; color: var(--text-muted); margin-bottom: 14px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; padding: 10px 20px; border: none; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.15s, opacity 0.15s; width: 100%; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: var(--accent-text); }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .alert { padding: 12px 16px; border-radius: var(--radius-sm); font-size: 14px; margin-bottom: 16px; }
+    .alert-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .empty-state { text-align: center; padding: 48px 20px; color: var(--text-muted); font-size: 15px; }
+    .empty-state a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .loading { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; margin-right: 8px; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <header class="navbar">
+    <a class="logo" href="/">Meal Prep Connect</a>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/products.html">Products</a>
+      <a href="/storefront.html" class="active">Storefront</a>
+    </nav>
+  </header>
+
+  <div class="container">
+    <!-- ── Hero ── -->
+    <div class="hero">
+      <h1>Homemade meals, delivered with love</h1>
+      <p>Browse dishes from local home chefs and checkout securely with Stripe.</p>
+    </div>
+
+    <div id="storefront">
+      <div class="empty-state"><span class="loading"></span> Loading products…</div>
+    </div>
+  </div>
+
+  <script>
+    const api = async (url, opts = {}) => {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    };
+
+    const formatPrice = (cents, currency = 'usd') =>
+      new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: currency.toUpperCase(),
+      }).format(cents / 100);
+
+    // ── Buy a product ──
+    // Creates a Stripe Checkout Session with a destination charge
+    // and redirects the customer to Stripe's hosted checkout page.
+    async function buyProduct(product, btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Redirecting…';
+      try {
+        const { url } = await api('/api/checkout', {
+          method: 'POST',
+          body: JSON.stringify({
+            productName: product.name,
+            unitAmount: product.unitAmount,
+            currency: product.currency,
+            quantity: 1,
+            connectedAccountId: product.connectedAccountId,
+          }),
+        });
+        // Redirect to Stripe Checkout.
+        window.location.href = url;
+      } catch (err) {
+        alert('Checkout failed: ' + err.message);
+        btnEl.disabled = false;
+        btnEl.textContent = 'Buy Now';
+      }
+    }
+
+    // ── Load & display the storefront ──
+    async function loadStorefront() {
+      const container = document.getElementById('storefront');
+      try {
+        const { products } = await api('/api/products');
+
+        if (products.length === 0) {
+          container.innerHTML =
+            '<div class="empty-state">' +
+            'No products available yet.<br>' +
+            '<a href="/products.html">Create some products</a> to see them here.' +
+            '</div>';
+          return;
+        }
+
+        // Group products by connected account (seller).
+        const grouped = {};
+        products.forEach((p) => {
+          const key = p.connectedAccountId || 'unknown';
+          if (!grouped[key]) {
+            grouped[key] = { sellerName: p.sellerName, products: [] };
+          }
+          grouped[key].products.push(p);
+        });
+
+        // Render each seller group with a product grid.
+        let html = '';
+        for (const [accountId, group] of Object.entries(grouped)) {
+          const feeExample = formatPrice(
+            Math.round(group.products[0].unitAmount * 0.1),
+            group.products[0].currency
+          );
+
+          html += `
+            <div class="seller-group">
+              <div class="seller-heading">${group.sellerName}</div>
+              <div class="product-grid">
+                ${group.products.map((p, i) => {
+                  const fee = formatPrice(Math.round(p.unitAmount * 0.1), p.currency);
+                  return `
+                    <div class="product-card">
+                      <div class="name">${p.name}</div>
+                      <div class="desc">${p.description || 'No description'}</div>
+                      <div class="price">${formatPrice(p.unitAmount, p.currency)}</div>
+                      <div class="fee-note">Includes ${fee} platform fee</div>
+                      <button
+                        class="btn btn-primary"
+                        id="buy-${accountId}-${i}"
+                        onclick="buyProduct(
+                          ${JSON.stringify(p).replace(/"/g, '&quot;')},
+                          document.getElementById('buy-${accountId}-${i}')
+                        )"
+                      >Buy Now</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        container.innerHTML = html;
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    loadStorefront();
+  </script>
+</body>
+</html>
