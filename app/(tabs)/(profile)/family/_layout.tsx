@@ -19,7 +19,6 @@ export default function FamilyStackLayout() {
       />
       <Stack.Screen name="members" options={{ title: 'Members' }} />
       <Stack.Screen name="dishes" options={{ title: 'Dishes' }} />
-      <Stack.Screen name="preferences" options={{ title: 'Tastes' }} />
     </Stack>
   );
 }

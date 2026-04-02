@@ -419,7 +419,7 @@ export default function FamilyHomeScreen() {
               <Text style={styles.emptyHint}>Select who is home to see safe homemade ideas.</Text>
             ) : recommendedDishes.length === 0 ? (
               <Text style={styles.emptyHint}>
-                No dishes fit everyone tonight. Add dishes or adjust tastes in Tastes.
+                No dishes fit everyone tonight. Add dishes or adjust likes on the Dishes screen.
               </Text>
             ) : filteredRecommendedDishes.length === 0 ? (
               <Text style={styles.emptyHint}>No dishes match your search. Try a different name.</Text>
@@ -448,14 +448,6 @@ export default function FamilyHomeScreen() {
             </View>
           )}
         </View>
-
-        <Pressable
-          style={styles.tastesLink}
-          onPress={() => router.push('/family/preferences')}
-          accessibilityRole="button">
-          <Text style={styles.tastesLinkText}>Tastes (likes / dislikes)</Text>
-          <Ionicons name="chevron-forward" size={16} color={c.rust} />
-        </Pressable>
 
         {family ? (
           <Text style={styles.householdMeta}>Household: {family.name}</Text>
@@ -494,7 +486,7 @@ function HomemadeDishCard({ dish, onManageDishes }: { dish: FamilyDish; onManage
             {dish.notes}
           </Text>
         ) : (
-          <Text style={styles.cardDescriptionMuted}>No notes yet — add them in Manage dishes.</Text>
+          <Text style={styles.cardDescriptionMuted}>No notes yet — add them on the Dishes screen.</Text>
         )}
         <Pressable
           style={({ pressed }) => [styles.viewRecipeBtn, pressed && { opacity: 0.92 }]}
@@ -503,9 +495,9 @@ function HomemadeDishCard({ dish, onManageDishes }: { dish: FamilyDish; onManage
             onManageDishes();
           }}
           accessibilityRole="button"
-          accessibilityLabel="Manage dishes">
+          accessibilityLabel="View dish on Dishes screen">
           <Ionicons name="book-outline" size={15} color={c.rust} />
-          <Text style={styles.viewRecipeText}>View in Homemade Recipes</Text>
+          <Text style={styles.viewRecipeText}>View in Dishes</Text>
         </Pressable>
       </View>
     </View>
@@ -995,18 +987,6 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '700',
     color: '#FFFFFF',
-  },
-  tastesLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 8,
-  },
-  tastesLinkText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: c.rust,
   },
   householdMeta: {
     fontSize: 12,

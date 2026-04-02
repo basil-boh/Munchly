@@ -13,7 +13,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native';
@@ -35,24 +34,19 @@ Notifications.setNotificationHandler({
   }),
 });
 
-/** Profile / meal planner UI tokens (Figma). */
+/** Profile UI tokens (Figma). */
 const p = {
   ink: '#201A18',
   body: '#53433F',
   sand: '#EDE4D8',
   sandDark: '#F9F6F1',
   editBadge: '#3B6664',
-  mealCardBg: '#F5F0E8',
-  mealBorder: 'rgba(216, 194, 187, 0.3)',
   orange: '#F26B38',
-  pillBg: '#FFEDE6',
-  pillBorder: 'rgba(242, 107, 56, 0.1)',
   activityBg: '#F1EAE0',
   activityBorder: 'rgba(216, 194, 187, 0.2)',
   divider: 'rgba(216, 194, 187, 0.1)',
   chevron: '#85736E',
   danger: '#BA1A1A',
-  rowMuted: '#85736E',
 } as const;
 
 function avatarInitials(email: string | undefined, displayName: string | null): string {
@@ -243,61 +237,18 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
 
-        {/* Meal planner — navigates to family hub */}
-        <Pressable
-          onPress={goFamilyHub}
-          style={({ pressed }) => [styles.mealCard, pressed && { opacity: 0.96 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Meal planner, open family hub">
-          <View style={styles.mealCardTop}>
-            <View style={styles.mealTitleRow}>
-              <View style={styles.mealIconWrap}>
-                <Ionicons name="calendar-outline" size={18} color={p.orange} />
-              </View>
-              <Text style={styles.mealTitle}>Meal Planner</Text>
-            </View>
-            <View style={styles.activePill}>
-              <Text style={styles.activePillText}>Active</Text>
-            </View>
-          </View>
-
-          <View style={styles.familyList}>
-            <FamilyRow
-              iconBg="#E2E7CC"
-              iconColor="#1A1E0F"
-              icon="people"
-              name="Sarah"
-              tag="Mom"
-              tagBg="#5D624E"
-              tagText="#E2E7CC"
-              initialOn
-            />
-            <FamilyRow
-              iconBg="#BEECE9"
-              iconColor="#00201F"
-              icon="alert-circle-outline"
-              name="Tom"
-              tag="Nuts"
-              tagBg="#BA1A1A"
-              tagText="#FFFFFF"
-              initialOn
-            />
-            <FamilyRowInactive />
-          </View>
-
-          <View style={styles.mealFooter}>
-            <Text style={styles.mealSummary}>3 family members planning</Text>
-            <View style={styles.mealCta}>
-              <Text style={styles.mealCtaText}>Open planner</Text>
-              <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
-            </View>
-          </View>
-        </Pressable>
-
         {/* Activity & settings */}
         <View style={styles.activitySection}>
           <Text style={styles.activityHeading}>Activity & Settings</Text>
           <View style={styles.activityCard}>
+            <ActivityRow
+              iconBg="rgba(242, 107, 56, 0.1)"
+              iconColor={p.orange}
+              icon="calendar-outline"
+              title="Meal Planner"
+              subtitle="Family hub, menus, and who's at the table"
+              onPress={goFamilyHub}
+            />
             <ActivityRow
               iconBg="rgba(242, 107, 56, 0.1)"
               iconColor={p.orange}
@@ -326,17 +277,6 @@ export default function ProfileScreen() {
                 router.push('/saved-listings');
               }}
             />
-            <ActivityRow
-              iconBg="rgba(59, 102, 100, 0.1)"
-              iconColor="#3B6664"
-              icon="card-outline"
-              title="Payment Methods"
-              subtitle="PayLah! • VISA • GrabPay"
-              onPress={() => {
-                void Haptics.selectionAsync();
-                router.push('/payment-methods');
-              }}
-            />
             <View style={styles.activityDivider} />
             <Pressable
               style={styles.signOutRow}
@@ -356,85 +296,6 @@ export default function ProfileScreen() {
         </View>
       </ScrollView>
     </Screen>
-  );
-}
-
-/** Profile meal card — orange when on (app primary CTA orange). */
-const TOGGLE_TRACK_OFF = 'rgba(216, 194, 187, 0.6)';
-const TOGGLE_TRACK_ON = p.orange;
-const TOGGLE_IOS_BG = 'rgba(216, 194, 187, 0.5)';
-
-function FamilyRow({
-  iconBg,
-  iconColor,
-  icon,
-  name,
-  tag,
-  tagBg,
-  tagText,
-  initialOn,
-}: {
-  iconBg: string;
-  iconColor: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  name: string;
-  tag: string;
-  tagBg: string;
-  tagText: string;
-  initialOn?: boolean;
-}) {
-  const [on, setOn] = useState(initialOn ?? false);
-
-  return (
-    <View style={styles.familyRow}>
-      <View style={styles.familyRowLeft}>
-        <View style={[styles.familyAvatar, { backgroundColor: iconBg }]}>
-          <Ionicons name={icon} size={16} color={iconColor} />
-        </View>
-        <View>
-          <Text style={styles.familyName}>{name}</Text>
-          <View style={[styles.familyTag, { backgroundColor: tagBg }]}>
-            <Text style={[styles.familyTagText, { color: tagText }]}>{tag}</Text>
-          </View>
-        </View>
-      </View>
-      <Switch
-        value={on}
-        onValueChange={(v) => {
-          void Haptics.selectionAsync();
-          setOn(v);
-        }}
-        trackColor={{ false: TOGGLE_TRACK_OFF, true: TOGGLE_TRACK_ON }}
-        thumbColor="#FFFFFF"
-        ios_backgroundColor={TOGGLE_IOS_BG}
-        accessibilityLabel={`${name}, ${on ? 'on' : 'off'}`}
-      />
-    </View>
-  );
-}
-
-function FamilyRowInactive() {
-  return (
-    <View style={styles.familyRowInactive}>
-      <View style={styles.familyRowLeft}>
-        <View style={[styles.familyAvatar, { backgroundColor: '#E9DFD0' }]}>
-          <Ionicons name="person-outline" size={16} color="#53433F" />
-        </View>
-        <View>
-          <Text style={styles.familyName}>Guest</Text>
-          <View style={[styles.familyTag, { backgroundColor: '#F1EAE0' }]}>
-            <Text style={[styles.familyTagText, { color: p.rowMuted }]}>Pending</Text>
-          </View>
-        </View>
-      </View>
-      <Switch
-        value={false}
-        disabled
-        trackColor={{ false: 'rgba(216, 194, 187, 0.45)', true: TOGGLE_TRACK_ON }}
-        thumbColor="#FFFFFF"
-        ios_backgroundColor="rgba(216, 194, 187, 0.45)"
-      />
-    </View>
   );
 }
 
@@ -574,156 +435,6 @@ const styles = StyleSheet.create({
     backgroundColor: p.sand,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  mealCard: {
-    width: '100%',
-    backgroundColor: p.mealCardBg,
-    borderWidth: 1,
-    borderColor: p.mealBorder,
-    borderRadius: 40,
-    padding: 28,
-    gap: 28,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  mealCardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  mealTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  mealIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(242, 107, 56, 0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mealTitle: {
-    fontSize: 20,
-    lineHeight: 28,
-    fontWeight: '700',
-    color: p.ink,
-  },
-  activePill: {
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    backgroundColor: p.pillBg,
-    borderWidth: 1,
-    borderColor: p.pillBorder,
-    borderRadius: 9999,
-  },
-  activePillText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: p.orange,
-  },
-  familyList: {
-    gap: 14,
-  },
-  familyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 16,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: 'rgba(216, 194, 187, 0.2)',
-    borderRadius: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  familyRowInactive: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.6)',
-    opacity: 0.85,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(216, 194, 187, 0.4)',
-    borderRadius: 24,
-  },
-  familyRowLeft: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 16,
-  },
-  familyAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  familyName: {
-    fontSize: 18,
-    lineHeight: 28,
-    fontWeight: '700',
-    color: p.ink,
-    marginBottom: 2,
-  },
-  familyTag: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 3.5,
-    borderRadius: 8,
-  },
-  familyTagText: {
-    fontSize: 10,
-    lineHeight: 15,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  mealFooter: {
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(242, 107, 56, 0.1)',
-    paddingTop: 20,
-    gap: 16,
-    alignItems: 'center',
-  },
-  mealSummary: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '800',
-    color: p.orange,
-  },
-  mealCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: p.orange,
-    borderRadius: 16,
-    paddingVertical: 16,
-    width: '100%',
-    shadowColor: p.orange,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.2,
-    shadowRadius: 15,
-    elevation: 6,
-  },
-  mealCtaText: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    color: '#FFFFFF',
   },
   activitySection: {
     gap: 16,
