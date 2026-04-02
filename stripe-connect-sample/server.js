@@ -518,8 +518,16 @@ app.post('/api/checkout', async (req, res) => {
 
     const qty = quantity || 1;
 
-    // Platform fee: 10% of the line-item total.
-    const applicationFeeAmount = Math.round(unitAmount * qty * 0.1);
+    // Stripe processing fee for Singapore: 3.4% + S$0.50.
+    // See https://stripe.com/sg/pricing for current rates.
+    const lineTotal = unitAmount * qty;
+    const stripeFee = Math.round(lineTotal * 0.034 + 50);
+
+    // Platform fee: 10% of the line-item total + Stripe processing fee.
+    // This effectively passes Stripe's fees to the vendor since the
+    // platform pays Stripe (fees_collector: 'application') but recoups
+    // the cost through a larger application_fee_amount.
+    const applicationFeeAmount = Math.round(lineTotal * 0.1) + stripeFee;
 
     // Choose URLs based on whether the caller is the mobile app or web storefront.
     const successUrl = mobile
