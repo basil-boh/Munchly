@@ -1,7 +1,7 @@
 {
   "name": "stripe-connect-sample",
   "version": "1.0.0",
-  "description": "Stripe Connect integration sample for the Meal Prep marketplace",
+  "description": "Stripe Connect integration sample for the Ember marketplace",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

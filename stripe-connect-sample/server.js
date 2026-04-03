@@ -510,7 +510,7 @@ app.get('/api/products', async (req, res) => {
 //
 // When `mobile: true` is passed, the success/cancel URLs point
 // to endpoints that redirect back to the React Native app via
-// the `mealprep://` deep-link scheme.
+// the `ember://` deep-link scheme.
 app.post('/api/checkout', async (req, res) => {
   try {
     const {
@@ -657,15 +657,15 @@ app.post('/api/checkout/transfers', async (req, res) => {
 
 // ── 8b. Mobile checkout return ──
 // After successful payment, Stripe redirects to this endpoint.
-// We redirect into the React Native app via the mealprep:// scheme
+// We redirect into the React Native app via the ember:// scheme
 // so the app can verify the session and record the order.
 app.get('/api/checkout/mobile-return', (req, res) => {
   const sessionId = req.query.session_id || '';
-  res.redirect(`mealprep://checkout-complete?session_id=${sessionId}`);
+  res.redirect(`ember://checkout-complete?session_id=${sessionId}`);
 });
 
 app.get('/api/checkout/mobile-cancel', (_req, res) => {
-  res.redirect('mealprep://checkout-cancel');
+  res.redirect('ember://checkout-cancel');
 });
 
 // ── 8c. Retrieve a Checkout Session (for the success page) ──

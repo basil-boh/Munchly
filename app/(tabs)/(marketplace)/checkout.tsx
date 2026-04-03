@@ -49,7 +49,7 @@ const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
 const SHIPPING_CENTS = 450;
 
-const PENDING_CHECKOUT_PREFIX = '@mealprep/pending_checkout_';
+const PENDING_CHECKOUT_PREFIX = '@ember/pending_checkout_';
 
 function formatSgd(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);

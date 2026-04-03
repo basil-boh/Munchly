@@ -11,7 +11,7 @@ import {
 
 import type { Listing } from '@/lib/types';
 
-const CART_STORAGE_KEY = '@mealprep/cart';
+const CART_STORAGE_KEY = '@ember/cart';
 
 export type CartItem = {
   listingId: string;

@@ -1,12 +1,12 @@
 import type { ExpoConfig } from 'expo/config';
 
 const config: ExpoConfig = {
-  name: 'mealprep',
-  slug: 'mealprep',
+  name: 'Ember',
+  slug: 'ember',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
-  scheme: 'mealprep',
+  scheme: 'ember',
   userInterfaceStyle: 'light',
   splash: {
     image: './assets/images/splash-icon.png',
@@ -14,15 +14,15 @@ const config: ExpoConfig = {
     backgroundColor: '#ffffff',
   },
   ios: {
-    bundleIdentifier: 'com.basil.mealprep.app',
+    bundleIdentifier: 'com.basil.ember.app',
     supportsTablet: true,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        'Meal Prep can use your location to show nearby home cooks (optional).',
+        'Ember can use your location to show nearby home cooks (optional).',
     },
   },
   android: {
-    package: 'com.basil.mealprep.app',
+    package: 'com.basil.ember.app',
     config: {
       googleMaps: {
         apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY ?? '',
@@ -57,13 +57,13 @@ const config: ExpoConfig = {
     [
       'expo-camera',
       {
-        cameraPermission: 'Allow Meal Prep to photograph food for listings.',
+        cameraPermission: 'Allow Ember to photograph food for listings.',
       },
     ],
     [
       'expo-image-picker',
       {
-        photosPermission: 'Allow Meal Prep to choose food photos.',
+        photosPermission: 'Allow Ember to choose food photos.',
       },
     ],
     [
@@ -76,7 +76,7 @@ const config: ExpoConfig = {
       'expo-maps',
       {
         requestLocationPermission: true,
-        locationPermission: 'Meal Prep uses your location to show where you are on the map.',
+        locationPermission: 'Ember uses your location to show where you are on the map.',
       },
     ],
     'expo-font',

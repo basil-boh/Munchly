@@ -21,6 +21,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
+import { GoogleColorLogo } from '@/components/icons/GoogleColorLogo';
 import { Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
@@ -183,6 +184,14 @@ export default function ProfileScreen() {
           </GSText>
           <Pressable style={styles.signInBtn} onPress={() => router.push('/login')}>
             <Text style={styles.signInBtnText}>Sign in</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.googleBtn, pressed && styles.googleBtnPressed]}
+            onPress={() => {}}
+            accessibilityRole="button"
+            accessibilityLabel="Continue with Google">
+            <GoogleColorLogo size={22} />
+            <Text style={styles.googleBtnText}>Continue with Google</Text>
           </Pressable>
         </VStack>
       </Screen>
@@ -579,5 +588,35 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
+  },
+  googleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 9999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: p.sand,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.06,
+        shadowRadius: 2,
+      },
+      android: { elevation: 1 },
+      default: {},
+    }),
+  },
+  googleBtnPressed: {
+    opacity: 0.92,
+  },
+  googleBtnText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: p.ink,
   },
 });

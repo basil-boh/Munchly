@@ -13,8 +13,8 @@ import { createOrder, ensureUserProfile, requireAuthedUserId } from '@/lib/api';
 import { isStripeConfigured } from '@/lib/env';
 import { createPostPaymentTransfers, getCheckoutSession } from '@/lib/stripe';
 
-const CHECKOUT_DONE_PREFIX = '@mealprep/checkout_done_';
-const PENDING_CHECKOUT_PREFIX = '@mealprep/pending_checkout_';
+const CHECKOUT_DONE_PREFIX = '@ember/checkout_done_';
+const PENDING_CHECKOUT_PREFIX = '@ember/pending_checkout_';
 
 const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 const INK = '#201A18';
