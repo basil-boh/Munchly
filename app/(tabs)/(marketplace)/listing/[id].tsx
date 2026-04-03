@@ -35,6 +35,8 @@ const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
 function moreFromHeading(listing: Listing): string {
+  const store = listing.seller?.store?.name?.trim();
+  if (store) return `More from ${store}`;
   const name = listing.seller?.display_name?.trim();
   if (name) return `More from ${name}`;
   const u = listing.seller?.username?.trim();

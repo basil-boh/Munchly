@@ -7,6 +7,7 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { ui } from '@/components/ui/theme';
+import { marketplaceSellerInitial, marketplaceSellerLabel } from '@/lib/marketplaceSeller';
 import type { Listing } from '@/lib/types';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -20,20 +21,6 @@ const AVATAR_RING = 1.5;
 
 function formatPrice(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
-}
-
-function sellerInitial(listing: Listing): string {
-  const u = listing.seller?.username?.trim();
-  if (u) return u.slice(0, 1).toUpperCase();
-  const name = listing.seller?.display_name?.trim();
-  if (name) return name.slice(0, 1).toUpperCase();
-  return '?';
-}
-
-function sellerLabel(listing: Listing): string {
-  if (listing.seller?.username?.trim()) return `@${listing.seller.username}`;
-  if (listing.seller?.display_name?.trim()) return listing.seller.display_name;
-  return 'Local cook';
 }
 
 function ListingFavBadge({ saved, onPress }: { saved: boolean; onPress: () => void }) {
@@ -100,7 +87,7 @@ function SellerDisplayThumb({ listing }: { listing: Listing }) {
       alignItems="center"
       justifyContent="center">
       <Text color={ui.marketCardMuted} fontWeight="$bold" fontSize="$sm">
-        {sellerInitial(listing)}
+        {marketplaceSellerInitial(listing)}
       </Text>
     </Box>
   );
@@ -212,7 +199,7 @@ export function ListingCard({
               fontWeight="$medium"
               flexShrink={1}
               numberOfLines={1}>
-              {sellerLabel(listing)}
+              {marketplaceSellerLabel(listing)}
             </Text>
           </HStack>
         </VStack>

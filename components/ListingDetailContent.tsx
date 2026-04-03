@@ -21,6 +21,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
 import { ensureUserProfile, isListingSaved, saveListing, unsaveListing } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import { marketplaceSellerInitial, marketplaceSellerLabel } from '@/lib/marketplaceSeller';
 import type { Listing } from '@/lib/types';
 
 /** Design: hero height / screen width (matches listing detail screen). */
@@ -37,22 +38,12 @@ export function formatListingPrice(cents: number): string {
 }
 
 function sellerDisplayName(listing: Listing): string {
-  if (listing.seller?.display_name?.trim()) return listing.seller.display_name;
-  if (listing.seller?.username?.trim()) return `@${listing.seller.username}`;
-  return 'Home cook';
+  return marketplaceSellerLabel(listing, 'Home cook');
 }
 
 function sellerSubtitle(listing: Listing): string {
-  if (listing.seller?.username?.trim()) return `@${listing.seller.username}`;
+  if (listing.seller?.display_name?.trim()) return listing.seller.display_name;
   return 'Local seller';
-}
-
-function sellerInitial(listing: Listing): string {
-  const u = listing.seller?.username?.trim();
-  if (u) return u.slice(0, 1).toUpperCase();
-  const n = listing.seller?.display_name?.trim();
-  if (n) return n.slice(0, 1).toUpperCase();
-  return '?';
 }
 
 function ChromeGlass({ children, style }: { children: ReactNode; style?: ViewStyle | ViewStyle[] }) {
@@ -337,7 +328,7 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
             <Image source={{ uri: listing.seller.avatar_url }} style={styles.sellerAvatar} contentFit="cover" />
           ) : (
             <View style={[styles.sellerAvatar, styles.sellerAvatarPlaceholder]}>
-              <Text style={styles.sellerAvatarInitial}>{sellerInitial(listing)}</Text>
+              <Text style={styles.sellerAvatarInitial}>{marketplaceSellerInitial(listing)}</Text>
             </View>
           )}
           <View style={styles.sellerTextCol}>
