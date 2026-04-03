@@ -49,8 +49,6 @@ const c = {
   toggleBorder: 'rgba(224, 192, 181, 0.3)',
   ringOn: '#22C55E',
   dashed: 'rgba(242, 107, 56, 0.22)',
-  pillMuted: '#DDE1D5',
-  pillMutedText: '#5F645A',
 } as const;
 
 function localDateString(d: Date) {
@@ -77,6 +75,10 @@ function loadErrorMessage(e: unknown): string {
 
 function formatSgd(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
+}
+
+function hasMealImageUrl(url: string | null | undefined): boolean {
+  return typeof url === 'string' && url.trim().length > 0;
 }
 
 function memberInitial(name: string) {
@@ -182,33 +184,36 @@ export default function FamilyHomeScreen() {
 
   const filteredRecommendedDishes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return recommendedDishes;
-    return recommendedDishes.filter(
-      (d) =>
-        d.name.toLowerCase().includes(q) || (d.notes ? d.notes.toLowerCase().includes(q) : false)
-    );
+    const rows = !q
+      ? recommendedDishes
+      : recommendedDishes.filter(
+          (d) =>
+            d.name.toLowerCase().includes(q) || (d.notes ? d.notes.toLowerCase().includes(q) : false)
+        );
+    return [...rows].sort((a, b) => {
+      const aImg = hasMealImageUrl(a.image_url);
+      const bImg = hasMealImageUrl(b.image_url);
+      if (aImg === bImg) return 0;
+      return aImg ? -1 : 1;
+    });
   }, [recommendedDishes, searchQuery]);
 
   const filteredListings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return listings;
-    return listings.filter(
-      (l) =>
-        l.title.toLowerCase().includes(q) ||
-        (l.description ? l.description.toLowerCase().includes(q) : false)
-    );
+    const rows = !q
+      ? listings
+      : listings.filter(
+          (l) =>
+            l.title.toLowerCase().includes(q) ||
+            (l.description ? l.description.toLowerCase().includes(q) : false)
+        );
+    return [...rows].sort((a, b) => {
+      const aImg = hasMealImageUrl(a.image_url);
+      const bImg = hasMealImageUrl(b.image_url);
+      if (aImg === bImg) return 0;
+      return aImg ? -1 : 1;
+    });
   }, [listings, searchQuery]);
-
-  const dislikeDishNames = useMemo(() => {
-    const names = new Set<string>();
-    for (const r of reactions) {
-      if (r.reaction !== 'dislike') continue;
-      if (!attendeeIds.includes(r.member_id)) continue;
-      const d = dishes.find((x) => x.id === r.dish_id);
-      if (d) names.add(d.name);
-    }
-    return [...names].sort();
-  }, [reactions, attendeeIds, dishes]);
 
   async function persistAttendees(next: string[]) {
     if (!nightId) return;
@@ -394,25 +399,6 @@ export default function FamilyHomeScreen() {
               ) : null}
             </View>
           </View>
-
-          {dislikeDishNames.length > 0 ? (
-            <View style={styles.dietaryCard}>
-              <View style={styles.dietaryCardHeader}>
-                <Ionicons name="nutrition" size={15} color={c.rust} />
-                <Text style={styles.dietaryCardHeading}>Dietary snapshot</Text>
-              </View>
-              <View style={styles.dietaryPills}>
-                {dislikeDishNames.map((name) => (
-                  <View key={name} style={styles.dietaryPill}>
-                    <View style={styles.dietaryDot} />
-                    <Text style={styles.dietaryPillText} numberOfLines={1}>
-                      Avoid {name}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
 
           {showHomemade ? (
             attendeeIds.length === 0 ? (
@@ -745,62 +731,6 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     fontWeight: '700',
     color: c.ink,
-    flex: 1,
-  },
-  dietaryCard: {
-    padding: 20,
-    gap: 12,
-    backgroundColor: c.toggleBg,
-    borderWidth: 1,
-    borderColor: 'rgba(169, 55, 2, 0.1)',
-    borderRadius: 16,
-  },
-  dietaryCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  dietaryCardHeading: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: c.body,
-  },
-  dietaryPills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  dietaryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: c.pillMuted,
-    borderRadius: 9999,
-    maxWidth: '100%',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  dietaryDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: c.rust,
-  },
-  dietaryPillText: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '700',
-    letterSpacing: 0.55,
-    textTransform: 'uppercase',
-    color: c.pillMutedText,
     flex: 1,
   },
   emptyHint: {
