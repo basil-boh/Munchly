@@ -74,6 +74,8 @@ function RootLayoutNav() {
       <Stack screenOptions={{ detachInactiveScreens: false, freezeOnBlur: false } as any}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="checkout-complete" options={{ headerShown: false }} />
+        <Stack.Screen name="checkout-cancel" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>
   );

@@ -29,6 +29,7 @@ import {
   fetchListings,
   fetchMyProfile,
   fetchSavedListingIds,
+  fetchTrendingListingIds,
   formatSupabaseError,
   saveListing,
   unsaveListing,
@@ -211,6 +212,9 @@ export default function MarketplaceScreen() {
   const [selectedNeighbourhood, setSelectedNeighbourhood] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [savedListingIds, setSavedListingIds] = useState<Set<string>>(() => new Set());
+  const [trendingRanking, setTrendingRanking] = useState<
+    { listing_id: string; total_purchased: number }[]
+  >([]);
 
   const heroColors = useMemo(() => [ui.marketHeroFrom, ui.marketHeroTo] as const, []);
 
@@ -223,8 +227,16 @@ export default function MarketplaceScreen() {
     if (activeFilter === 'location' && selectedNeighbourhood) {
       rows = rows.filter((l) => listingStoreMatchesArea(l, selectedNeighbourhood));
     }
+    if (activeFilter === 'trending' && trendingRanking.length > 0) {
+      const rankMap = new Map(trendingRanking.map((t, i) => [t.listing_id, i]));
+      rows = [...rows].sort((a, b) => {
+        const aRank = rankMap.get(a.id) ?? Infinity;
+        const bRank = rankMap.get(b.id) ?? Infinity;
+        return aRank - bRank;
+      });
+    }
     return rows;
-  }, [listings, searchQuery, activeFilter, selectedNeighbourhood]);
+  }, [listings, searchQuery, activeFilter, selectedNeighbourhood, trendingRanking]);
 
   useEffect(() => {
     if (!authConfigured || !isSupabaseConfigured || !user?.id) {
@@ -292,9 +304,23 @@ export default function MarketplaceScreen() {
     }
   }, []);
 
+  const loadTrendingRanking = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setTrendingRanking([]);
+      return;
+    }
+    try {
+      const ranking = await fetchTrendingListingIds(14);
+      setTrendingRanking(ranking);
+    } catch {
+      setTrendingRanking([]);
+    }
+  }, []);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadTrendingRanking();
+  }, [load, loadTrendingRanking]);
 
   const loadSavedListingIds = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
@@ -319,7 +345,8 @@ export default function MarketplaceScreen() {
     setRefreshing(true);
     void load();
     void loadSavedListingIds();
-  }, [load, loadSavedListingIds]);
+    void loadTrendingRanking();
+  }, [load, loadSavedListingIds, loadTrendingRanking]);
 
   const handleToggleListingSave = useCallback(
     async (listing: Listing) => {

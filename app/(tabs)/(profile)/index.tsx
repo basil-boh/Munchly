@@ -4,12 +4,14 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Box, Text as GSText, VStack } from '@gluestack-ui/themed';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,8 +21,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
-import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { Screen } from '@/components/ui';
+import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchBuyerPastOrdersCount, fetchMyProfile, uploadProfileAvatar } from '@/lib/api';
 
@@ -34,20 +36,25 @@ Notifications.setNotificationHandler({
   }),
 });
 
-/** Profile UI tokens (Figma). */
+/** Profile UI tokens */
 const p = {
-  ink: '#201A18',
-  body: '#53433F',
-  sand: '#EDE4D8',
-  sandDark: '#F9F6F1',
-  editBadge: '#3B6664',
+  ink: '#0F172A',
+  body: '#475569',
+  sand: '#E2E8F0',
+  sandDark: '#F8FAFC',
+  editBadge: '#0D9488',
   orange: '#F26B38',
-  activityBg: '#F1EAE0',
-  activityBorder: 'rgba(216, 194, 187, 0.2)',
-  divider: 'rgba(216, 194, 187, 0.1)',
-  chevron: '#85736E',
-  danger: '#BA1A1A',
+  /** Activity & settings card — white / neutral border (matches marketplace surfaces) */
+  activityBg: ui.marketLightBg,
+  activityBorder: ui.border,
+  divider: ui.border,
+  chevron: '#94A3B8',
+  danger: '#DC2626',
+  iconSavedBg: 'rgba(59, 130, 246, 0.1)',
+  iconSaved: '#2563EB',
 } as const;
+
+const PROFILE_HERO_GRADIENT = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 
 function avatarInitials(email: string | undefined, displayName: string | null): string {
   const n = displayName?.trim();
@@ -152,16 +159,12 @@ export default function ProfileScreen() {
     router.push('/family');
   }
 
-  const contentPad = {
-    paddingTop: Math.max(insets.top, 24) + 40,
-    paddingBottom: Math.max(insets.bottom, 24) + 80,
-    paddingHorizontal: 24,
-  };
+  const scrollBottomPad = Math.max(insets.bottom, 24) + 80;
 
   if (!configured) {
     return (
-      <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
-        <Box flex={1} justifyContent="center" px="$5">
+      <Screen variant="market" safeAreaEdges={['bottom']} bg={ui.marketLightBg}>
+        <Box flex={1} justifyContent="center" px="$5" paddingTop={Math.max(insets.top, 12)}>
           <ConfigBanner />
         </Box>
       </Screen>
@@ -170,8 +173,8 @@ export default function ProfileScreen() {
 
   if (!user) {
     return (
-      <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
-        <VStack flex={1} justifyContent="center" px="$6" space="md">
+      <Screen variant="market" safeAreaEdges={['bottom']} bg={ui.marketLightBg}>
+        <VStack flex={1} justifyContent="center" px="$6" space="md" paddingTop={Math.max(insets.top, 16)}>
           <GSText fontSize="$xl" fontWeight="$bold" color={p.ink}>
             Profile
           </GSText>
@@ -187,54 +190,70 @@ export default function ProfileScreen() {
   }
 
   return (
-    <Screen variant="market" safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
+    <Screen variant="market" safeAreaEdges={['bottom']} bg={ui.marketLightBg}>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, contentPad]}
+        contentContainerStyle={[styles.scrollContent, { paddingHorizontal: 24, paddingBottom: scrollBottomPad }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        {/* Profile header */}
-        <View style={styles.profileHeader}>
-          <View style={styles.profileHeaderLeft}>
-            <View style={styles.avatarWrap}>
-              <Pressable onPress={() => void handleAvatarPress()} accessibilityRole="button" accessibilityLabel="Profile photo">
-                <View style={styles.avatarRing}>
-                  {avatarUrl ? (
-                    <Image source={{ uri: avatarUrl }} style={styles.avatarImg} contentFit="cover" />
-                  ) : (
-                    <View style={styles.avatarPlaceholder}>
-                      <Text style={styles.avatarInitials}>{initials}</Text>
-                    </View>
-                  )}
-                  {avatarUploading ? (
-                    <View style={styles.avatarLoading}>
-                      <ActivityIndicator color="#fff" />
-                    </View>
-                  ) : null}
-                </View>
-              </Pressable>
-              <View style={styles.editBadge} pointerEvents="none">
-                <Ionicons name="pencil" size={12} color="#FFFFFF" />
+        <LinearGradient
+          colors={PROFILE_HERO_GRADIENT}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[styles.heroGradient, { paddingTop: insets.top + 6 }]}>
+          <View style={styles.headerRow}>
+            <Text style={styles.hearthMark}>Hearth</Text>
+            <Pressable
+              style={({ pressed }) => [styles.headerIconBtn, pressed && { opacity: 0.85 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              onPress={() => {
+                void Haptics.selectionAsync();
+                /* UI only — wire later */
+              }}>
+              <Ionicons name="settings-outline" size={26} color={p.orange} />
+            </Pressable>
+          </View>
+          <View style={styles.heroBlock}>
+            <Text style={styles.heroTitle}>Profile</Text>
+            <Text style={styles.heroSubtitle}>
+              Your home cooking profile — menus, family, and orders in one place.
+            </Text>
+          </View>
+        </LinearGradient>
+
+        <View style={styles.profileIdentityRow}>
+          <View style={styles.avatarWrap}>
+            <Pressable onPress={() => void handleAvatarPress()} accessibilityRole="button" accessibilityLabel="Profile photo">
+              <View style={styles.avatarRing}>
+                {avatarUrl ? (
+                  <Image source={{ uri: avatarUrl }} style={styles.avatarImg} contentFit="cover" />
+                ) : (
+                  <View style={styles.avatarPlaceholder}>
+                    <Text style={styles.avatarInitials}>{initials}</Text>
+                  </View>
+                )}
+                {avatarUploading ? (
+                  <View style={styles.avatarLoading}>
+                    <ActivityIndicator color="#fff" />
+                  </View>
+                ) : null}
               </View>
-            </View>
-            <View style={styles.profileTitleBlock}>
-              <Text style={styles.profileName} numberOfLines={1}>
-                {displayName}
-              </Text>
-              <Text style={styles.profileSubtitle} numberOfLines={2}>
-                Your home cooking profile — menus, family, and orders in one place.
-              </Text>
+            </Pressable>
+            <View style={styles.editBadge} pointerEvents="none">
+              <Ionicons name="pencil" size={12} color="#FFFFFF" />
             </View>
           </View>
-          <Pressable
-            style={styles.settingsBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Settings"
-            onPress={() => {
-              /* UI only — wire later */
-            }}>
-            <Ionicons name="settings-outline" size={20} color={p.body} />
-          </Pressable>
+          <View style={styles.profileTitleBlock}>
+            <Text style={styles.profileName} numberOfLines={2}>
+              {displayName}
+            </Text>
+            {user?.email ? (
+              <Text style={styles.profileEmail} numberOfLines={1}>
+                {user.email}
+              </Text>
+            ) : null}
+          </View>
         </View>
 
         {/* Activity & settings */}
@@ -267,8 +286,8 @@ export default function ProfileScreen() {
               }}
             />
             <ActivityRow
-              iconBg="rgba(93, 98, 78, 0.1)"
-              iconColor="#5D624E"
+              iconBg={p.iconSavedBg}
+              iconColor={p.iconSaved}
               icon="heart-outline"
               title="Saved listings"
               subtitle="Dishes you saved from the marketplace"
@@ -286,7 +305,7 @@ export default function ProfileScreen() {
               }}
               accessibilityRole="button"
               accessibilityLabel="Sign out">
-              <View style={[styles.activityIconWrap, { backgroundColor: 'rgba(186, 26, 26, 0.1)' }]}>
+              <View style={[styles.activityIconWrap, { backgroundColor: 'rgba(220, 38, 38, 0.1)' }]}>
                 <Ionicons name="log-out-outline" size={18} color={p.danger} />
               </View>
               <Text style={styles.signOutText}>Sign Out</Text>
@@ -331,6 +350,7 @@ function ActivityRow({
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
+    backgroundColor: ui.marketLightBg,
   },
   scrollContent: {
     gap: 32,
@@ -338,18 +358,53 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  profileHeader: {
+  heroGradient: {
+    marginHorizontal: -24,
+    paddingHorizontal: 24,
+    paddingBottom: 20,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+  },
+  headerRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     width: '100%',
   },
-  profileHeaderLeft: {
+  hearthMark: {
+    fontSize: 24,
+    lineHeight: 32,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    color: p.orange,
+  },
+  headerIconBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 22,
+  },
+  heroBlock: { gap: 8, width: '100%' },
+  heroTitle: {
+    fontSize: 36,
+    lineHeight: 40,
+    fontWeight: '800',
+    letterSpacing: -0.9,
+    color: p.ink,
+  },
+  heroSubtitle: {
+    fontSize: 16,
+    lineHeight: 26,
+    fontWeight: '400',
+    color: p.body,
+    maxWidth: 512,
+  },
+  profileIdentityRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 20,
-    flex: 1,
-    minWidth: 0,
+    width: '100%',
   },
   avatarWrap: {
     width: 96,
@@ -414,27 +469,21 @@ const styles = StyleSheet.create({
   profileTitleBlock: {
     flex: 1,
     minWidth: 0,
-    gap: 4,
+    gap: 6,
+    justifyContent: 'center',
   },
   profileName: {
-    fontSize: 30,
-    lineHeight: 36,
+    fontSize: 22,
+    lineHeight: 28,
     fontWeight: '700',
     color: p.ink,
   },
-  profileSubtitle: {
-    fontSize: 14,
-    lineHeight: 20,
+  profileEmail: {
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '500',
     color: p.body,
-  },
-  settingsBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: p.sand,
-    alignItems: 'center',
-    justifyContent: 'center',
+    opacity: 0.85,
   },
   activitySection: {
     gap: 16,
@@ -451,9 +500,19 @@ const styles = StyleSheet.create({
     backgroundColor: p.activityBg,
     borderWidth: 1,
     borderColor: p.activityBorder,
-    borderRadius: 32,
+    borderRadius: 20,
     padding: 8,
     gap: 0,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 10,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
   },
   activityRow: {
     flexDirection: 'row',

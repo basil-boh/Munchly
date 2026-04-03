@@ -1,8 +1,10 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -14,12 +16,12 @@ import {
   Text,
   TextInput,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { PrimaryButton, Screen } from '@/components/ui';
-import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -39,17 +41,41 @@ import { isSupabaseConfigured } from '@/lib/env';
 import { recommendedDishesForAttendees } from '@/lib/recommendations';
 import type { DishReaction, Family, FamilyDish, FamilyMember, Listing } from '@/lib/types';
 
+/** Meal planner: slate / cool mist surfaces; accent stays brand rust #F26B38 */
 const c = {
-  pageBg: '#FFF8F6',
-  ink: '#201A18',
-  body: '#58423A',
-  /** Primary CTA orange — matches Add to cart, profile toggles, marketplace */
+  ink: '#0F172A',
+  body: '#475569',
   rust: '#F26B38',
-  toggleBg: '#FEF1ED',
-  toggleBorder: 'rgba(224, 192, 181, 0.3)',
-  ringOn: '#22C55E',
+  toggleBg: '#F1F5F9',
+  toggleBorder: 'rgba(100, 116, 139, 0.28)',
+  ringOn: '#0D9488',
   dashed: 'rgba(242, 107, 56, 0.22)',
+  surfaceMuted: '#E8EEF4',
+  borderSoft: 'rgba(148, 163, 184, 0.45)',
+  switchTrackOff: 'rgba(148, 163, 184, 0.45)',
 } as const;
+
+/** Solid cream — matches `MEAL_PLANNER_PAGE_BG` so the hero (title + nav) is one surface, not cream→white. */
+const MEAL_PLANNER_HERO_GRADIENT = [ui.marketHeroFrom, ui.marketHeroFrom] as const;
+/**
+ * Screen + main scroll — matches hero top (`marketHeroFrom`) so iOS overscroll above the hero is not
+ * a flat white band. Listing area still uses white/card surfaces like the marketplace list.
+ */
+const MEAL_PLANNER_PAGE_BG = ui.marketHeroFrom;
+const GLASS_BACK_SIZE = 44;
+const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
+
+function MealPlannerBackChrome({ children, style }: { children: ReactNode; style?: ViewStyle | ViewStyle[] }) {
+  const native = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
+  if (native) {
+    return (
+      <GlassView glassEffectStyle="regular" isInteractive style={style}>
+        {children}
+      </GlassView>
+    );
+  }
+  return <View style={[style, styles.backGlassFallback]}>{children}</View>;
+}
 
 function localDateString(d: Date) {
   const y = d.getFullYear();
@@ -172,6 +198,12 @@ export default function FamilyHomeScreen() {
     }, [configured, user, load])
   );
 
+  const goBack = useCallback(() => {
+    void Haptics.selectionAsync();
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/(profile)' as const);
+  }, [router]);
+
   const recommendedIds = useMemo(() => {
     const dishIds = dishes.map((d) => d.id);
     return recommendedDishesForAttendees(dishIds, reactions, attendeeIds);
@@ -232,16 +264,12 @@ export default function FamilyHomeScreen() {
     void persistAttendees(next);
   }
 
-  const contentPad = {
-    paddingTop: Math.max(insets.top, 12) + 8,
-    paddingBottom: Math.max(insets.bottom, 24) + 24,
-    paddingHorizontal: 24,
-  };
+  const scrollBottomPad = Math.max(insets.bottom, 24) + 24;
 
   if (!configured) {
     return (
-      <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
-        <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
+      <Screen variant="market" safeAreaEdges={['bottom']} bg={MEAL_PLANNER_PAGE_BG}>
+        <View style={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top, 12) }}>
           <ConfigBanner />
         </View>
       </Screen>
@@ -250,8 +278,8 @@ export default function FamilyHomeScreen() {
 
   if (!user) {
     return (
-      <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
-        <View style={[styles.centered, { padding: 20 }]}>
+      <Screen variant="market" safeAreaEdges={['bottom']} bg={MEAL_PLANNER_PAGE_BG}>
+        <View style={[styles.centered, { padding: 20, paddingTop: Math.max(insets.top, 16) }]}>
           <Text style={styles.bodyText}>Sign in to plan meals and sync tastes for your household.</Text>
           <PrimaryButton onPress={() => router.push('/login')}>Sign in</PrimaryButton>
         </View>
@@ -261,7 +289,7 @@ export default function FamilyHomeScreen() {
 
   if (loading) {
     return (
-      <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()} bg={c.pageBg}>
+      <Screen variant="market" safeAreaEdges={['bottom']} bg={MEAL_PLANNER_PAGE_BG}>
         <View style={styles.loaderWrap}>
           <ActivityIndicator size="large" color={c.rust} />
         </View>
@@ -270,32 +298,57 @@ export default function FamilyHomeScreen() {
   }
 
   return (
-    <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()} bg={c.pageBg}>
+    <Screen variant="market" safeAreaEdges={['bottom']} bg={MEAL_PLANNER_PAGE_BG}>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, contentPad]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: 24, paddingBottom: scrollBottomPad },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View style={styles.headerRow}>
-          <Text style={styles.hearthMark}>Hearth</Text>
-          <Pressable
-            style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.85 }]}
-            onPress={() => {
-              void Haptics.selectionAsync();
-              router.push('/family/dishes');
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Add dish">
-            <Ionicons name="add-circle-outline" size={28} color={c.rust} />
-          </Pressable>
-        </View>
+        <LinearGradient
+          colors={MEAL_PLANNER_HERO_GRADIENT}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[styles.heroGradient, { paddingTop: insets.top + 6 }]}>
+          <View style={styles.headerRow}>
+            <View style={styles.headerNavSide}>
+              <MealPlannerBackChrome style={styles.glassBackButton}>
+                <Pressable
+                  onPress={goBack}
+                  accessibilityRole="button"
+                  accessibilityLabel="Go back"
+                  hitSlop={12}
+                  style={styles.backHit}>
+                  <Ionicons name="chevron-back" size={26} color={c.rust} />
+                </Pressable>
+              </MealPlannerBackChrome>
+            </View>
+            <Text style={[styles.hearthMark, styles.hearthMarkCenter]} numberOfLines={1}>
+              Hearth
+            </Text>
+            <View style={styles.headerNavSide}>
+              <Pressable
+                style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.85 }]}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  router.push('/family/dishes');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Add dish">
+                <Ionicons name="add-circle-outline" size={28} color={c.rust} />
+              </Pressable>
+            </View>
+          </View>
 
-        <View style={styles.heroBlock}>
-          <Text style={styles.heroTitle}>Meal Planner</Text>
-          <Text style={styles.heroSubtitle}>
-            Curating the perfect dinner for your hearth. Based on who&apos;s at the table tonight.
-          </Text>
-        </View>
+          <View style={styles.heroBlock}>
+            <Text style={styles.heroTitle}>Meal Planner</Text>
+            <Text style={styles.heroSubtitle}>
+              Curating the perfect dinner for your hearth. Based on who&apos;s at the table tonight.
+            </Text>
+          </View>
+        </LinearGradient>
 
         <View style={styles.homemadeToggle}>
           <View style={styles.homemadeToggleTextCol}>
@@ -308,9 +361,9 @@ export default function FamilyHomeScreen() {
               void Haptics.selectionAsync();
               setShowHomemade(v);
             }}
-            trackColor={{ false: 'rgba(216, 194, 187, 0.6)', true: c.rust }}
+            trackColor={{ false: c.switchTrackOff, true: c.rust }}
             thumbColor="#FFFFFF"
-            ios_backgroundColor="rgba(216, 194, 187, 0.5)"
+            ios_backgroundColor="rgba(148, 163, 184, 0.35)"
             accessibilityLabel="Homemade meals"
           />
         </View>
@@ -364,7 +417,7 @@ export default function FamilyHomeScreen() {
               }}
               accessibilityRole="button"
               accessibilityLabel="Add family member">
-              <Ionicons name="add" size={22} color="rgba(224, 192, 181, 0.9)" />
+              <Ionicons name="add" size={22} color="rgba(100, 116, 139, 0.85)" />
             </Pressable>
           </ScrollView>
         </View>
@@ -534,12 +587,19 @@ function MarketplaceDishCard({ listing, onPress }: { listing: Listing; onPress: 
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1 },
+  scroll: { flex: 1, backgroundColor: MEAL_PLANNER_PAGE_BG },
   scrollContent: {
     gap: 40,
     maxWidth: 1280,
     width: '100%',
     alignSelf: 'center',
+  },
+  heroGradient: {
+    marginHorizontal: -24,
+    paddingHorizontal: 24,
+    paddingBottom: 20,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
   },
   loaderWrap: {
     flex: 1,
@@ -552,8 +612,31 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     width: '100%',
+  },
+  headerNavSide: {
+    width: GLASS_BACK_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  glassBackButton: {
+    width: GLASS_BACK_SIZE,
+    height: GLASS_BACK_SIZE,
+    borderRadius: GLASS_BACK_RADIUS,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backGlassFallback: {
+    backgroundColor: 'rgba(255, 255, 255, 0.82)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+  },
+  backHit: {
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   hearthMark: {
     fontSize: 24,
@@ -561,6 +644,11 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.6,
     color: c.rust,
+  },
+  hearthMarkCenter: {
+    flex: 1,
+    minWidth: 0,
+    textAlign: 'center',
   },
   iconBtn: {
     width: 44,
@@ -590,7 +678,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 12,
     gap: 12,
-    backgroundColor: c.toggleBg,
+    backgroundColor: ui.marketLightBg,
     borderWidth: 1,
     borderColor: c.toggleBorder,
     borderRadius: 16,
@@ -648,7 +736,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#F8EBE7',
+    backgroundColor: c.surfaceMuted,
     borderWidth: 3,
     borderColor: 'transparent',
     alignItems: 'center',
@@ -668,7 +756,7 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     borderWidth: 2,
     borderStyle: 'dashed',
-    borderColor: '#E0C0B5',
+    borderColor: c.borderSoft,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'transparent',
@@ -759,7 +847,7 @@ const styles = StyleSheet.create({
   homemadeImage: {
     width: '100%',
     aspectRatio: 306 / 229.5,
-    backgroundColor: '#FFF8F6',
+    backgroundColor: ui.surface2,
   },
   homemadeImagePlaceholder: {
     alignItems: 'center',
@@ -844,7 +932,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(224, 192, 181, 0.25)',
+    borderColor: 'rgba(148, 163, 184, 0.35)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,

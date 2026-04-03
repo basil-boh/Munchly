@@ -3,7 +3,7 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchMyActiveListings, fetchSellerStats } from '@/lib/api';
+import { fetchMyActiveListings, fetchSellerDailyRevenue, fetchSellerListingPurchaseCounts, fetchSellerStats } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
@@ -41,8 +41,44 @@ const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as cons
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
-const CHART_BAR_HEIGHTS = [0.4, 0.45, 0.2, 0.55, 0.1, 0.25, 0.35];
 const CHART_H = 200;
+
+type ChartBar = { label: string; revenueCents: number };
+
+function bucketDailyRevenue(
+  daily: { date: string; revenueCents: number }[],
+  numBuckets = 7,
+): ChartBar[] {
+  const emptyLabels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  if (daily.length === 0) {
+    return emptyLabels.map((label) => ({ label, revenueCents: 0 }));
+  }
+  if (daily.length <= numBuckets) {
+    return daily.map((d) => ({
+      label: new Date(d.date + 'T00:00:00')
+        .toLocaleDateString('en', { weekday: 'short' })
+        .toUpperCase(),
+      revenueCents: d.revenueCents,
+    }));
+  }
+  const bucketSize = Math.ceil(daily.length / numBuckets);
+  const buckets: ChartBar[] = [];
+  for (let i = 0; i < numBuckets; i++) {
+    const start = i * bucketSize;
+    const end = Math.min(start + bucketSize, daily.length);
+    const slice = daily.slice(start, end);
+    const total = slice.reduce((sum, d) => sum + d.revenueCents, 0);
+    if (slice.length > 0) {
+      const dt = new Date(slice[0].date + 'T00:00:00');
+      const label =
+        slice.length === 1
+          ? dt.toLocaleDateString('en', { weekday: 'short' }).toUpperCase()
+          : dt.toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }).toUpperCase();
+      buckets.push({ label, revenueCents: total });
+    }
+  }
+  return buckets;
+}
 
 const EMPTY_STATS = {
   totalOrders: 0,
@@ -85,19 +121,24 @@ export default function SellerAnalyticsScreen() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [stats, setStats] = useState(EMPTY_STATS);
   const [loading, setLoading] = useState(true);
+  const [chartPeriod, setChartPeriod] = useState<7 | 30 | 90>(30);
+  const [chartBars, setChartBars] = useState<ChartBar[]>([]);
+  const [listingSoldCounts, setListingSoldCounts] = useState<Map<string, number>>(new Map());
 
   const load = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
       setListings([]);
       setStats(EMPTY_STATS);
+      setListingSoldCounts(new Map());
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      const [statsRow, rows] = await Promise.all([
+      const [statsRow, rows, soldCounts] = await Promise.all([
         fetchSellerStats(user.id),
         fetchMyActiveListings(user.id),
+        fetchSellerListingPurchaseCounts(user.id),
       ]);
       setStats({
         totalOrders: statsRow.totalOrders,
@@ -105,9 +146,11 @@ export default function SellerAnalyticsScreen() {
         activeListings: statsRow.activeListings,
       });
       setListings(rows);
+      setListingSoldCounts(soldCounts);
     } catch {
       setStats(EMPTY_STATS);
       setListings([]);
+      setListingSoldCounts(new Map());
     } finally {
       setLoading(false);
     }
@@ -119,12 +162,37 @@ export default function SellerAnalyticsScreen() {
     }, [load])
   );
 
+  useEffect(() => {
+    if (!user?.id || !isSupabaseConfigured) {
+      setChartBars([]);
+      return;
+    }
+    let cancelled = false;
+    fetchSellerDailyRevenue(user.id, chartPeriod)
+      .then((daily) => {
+        if (!cancelled) setChartBars(bucketDailyRevenue(daily));
+      })
+      .catch(() => {
+        if (!cancelled) setChartBars([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, chartPeriod]);
+
   const onBackFallback = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/sell/seller-dashboard');
   }, [router]);
 
-  const topListings = listings.slice(0, 3);
+  const listingsByUnitsSold = useMemo(() => {
+    return [...listings].sort((a, b) => {
+      const soldA = listingSoldCounts.get(a.id) ?? 0;
+      const soldB = listingSoldCounts.get(b.id) ?? 0;
+      if (soldB !== soldA) return soldB - soldA;
+      return a.title.localeCompare(b.title);
+    });
+  }, [listings, listingSoldCounts]);
 
   return (
     <Screen variant="market" safeAreaEdges={['bottom']}>
@@ -229,32 +297,46 @@ export default function SellerAnalyticsScreen() {
             <View style={styles.chartHeader}>
               <View>
                 <Text style={styles.chartTitle}>Sales Over Time</Text>
-                <Text style={styles.chartSub}>Revenue trends for the last 30 days</Text>
+                <Text style={styles.chartSub}>
+                  Revenue trends for the last {chartPeriod} days
+                </Text>
               </View>
               <View style={styles.pillRow}>
-                <Pressable style={styles.pillMuted}>
-                  <Text style={styles.pillMutedText}>7d</Text>
-                </Pressable>
-                <Pressable style={styles.pillActive}>
-                  <Text style={styles.pillActiveText}>30d</Text>
-                </Pressable>
-                <Pressable style={styles.pillMuted}>
-                  <Text style={styles.pillMutedText}>90d</Text>
-                </Pressable>
+                {([7, 30, 90] as const).map((p) => (
+                  <Pressable
+                    key={p}
+                    style={chartPeriod === p ? styles.pillActive : styles.pillMuted}
+                    onPress={() => setChartPeriod(p)}>
+                    <Text
+                      style={
+                        chartPeriod === p ? styles.pillActiveText : styles.pillMutedText
+                      }>
+                      {p}d
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
             </View>
 
             <View style={styles.chartBars}>
-              {CHART_BAR_HEIGHTS.map((h, i) => (
-                <View key={i} style={styles.barCol}>
-                  <View style={[styles.bar, { height: CHART_H * h }]} />
-                </View>
-              ))}
+              {(() => {
+                const maxRev = Math.max(...chartBars.map((b) => b.revenueCents), 1);
+                return chartBars.map((bar, i) => (
+                  <View key={i} style={styles.barCol}>
+                    <View
+                      style={[
+                        styles.bar,
+                        { height: Math.max(CHART_H * (bar.revenueCents / maxRev), 4) },
+                      ]}
+                    />
+                  </View>
+                ));
+              })()}
             </View>
             <View style={styles.axisRow}>
-              {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((d) => (
-                <Text key={d} style={styles.axisLabel}>
-                  {d}
+              {chartBars.map((bar, i) => (
+                <Text key={i} style={styles.axisLabel}>
+                  {bar.label}
                 </Text>
               ))}
             </View>
@@ -272,31 +354,37 @@ export default function SellerAnalyticsScreen() {
               <View style={styles.loadingProducts}>
                 <ActivityIndicator color={ACCENT} />
               </View>
-            ) : topListings.length === 0 ? (
+            ) : listingsByUnitsSold.length === 0 ? (
               <Text style={styles.emptyProducts}>
                 No active listings yet. Publish a product from the Sell tab.
               </Text>
             ) : (
               <View style={styles.productCard}>
-                {topListings.map((item, idx) => (
-                  <View
-                    key={item.id}
-                    style={[styles.productRow, idx > 0 && styles.productRowBorder]}>
-                    <Image
-                      source={{ uri: item.image_url }}
-                      style={styles.productImg}
-                      contentFit="cover"
-                    />
-                    <View style={styles.productMid}>
-                      <Text style={styles.productTitle} numberOfLines={2}>
-                        {item.title}
-                      </Text>
+                {listingsByUnitsSold.map((item, idx) => {
+                  const sold = listingSoldCounts.get(item.id) ?? 0;
+                  return (
+                    <View
+                      key={item.id}
+                      style={[styles.productRow, idx > 0 && styles.productRowBorder]}>
+                      <Image
+                        source={{ uri: item.image_url }}
+                        style={styles.productImg}
+                        contentFit="cover"
+                      />
+                      <View style={styles.productMid}>
+                        <Text style={styles.productTitle} numberOfLines={2}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.productSold}>
+                          {sold > 0 ? `${sold} sold` : 'No sales yet'}
+                        </Text>
+                      </View>
+                      <View style={styles.productRight}>
+                        <Text style={styles.productPrice}>{formatSgd(item.price_cents)}</Text>
+                      </View>
                     </View>
-                    <View style={styles.productRight}>
-                      <Text style={styles.productPrice}>{formatSgd(item.price_cents)}</Text>
-                    </View>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             )}
           </View>
@@ -600,6 +688,13 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '600',
     color: INK,
+  },
+  productSold: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: MUTED,
+    marginTop: 2,
   },
   productRight: {
     alignItems: 'flex-end',

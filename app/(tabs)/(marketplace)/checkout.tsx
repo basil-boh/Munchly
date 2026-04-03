@@ -153,64 +153,40 @@ export default function CheckoutScreen() {
       // If Stripe is configured and the seller has a connected account,
       // route through Stripe Checkout with a destination charge.
       if (isStripeConfigured && stripeAccountId) {
+        const imageUrl = listing.image_url?.trim() ?? '';
         const { url, sessionId } = await createCheckoutSession({
           productName: listing.title,
           unitAmount: totalCents,
           currency: 'sgd',
           quantity: 1,
           connectedAccountId: stripeAccountId,
+          metadata: {
+            listing_id: listing.id,
+            buyer_id: buyerId,
+            seller_id: listing.seller_id,
+            delivery_method: delivery,
+            delivery_address: delivery === 'standard' ? addr : '',
+            subtotal_cents: String(subtotalCents),
+            shipping_cents: String(shippingCents),
+            tax_cents: String(taxCents),
+            total_cents: String(totalCents),
+            listing_title: listing.title,
+            unit_price_cents: String(listing.price_cents),
+            image_url: imageUrl.length > 500 ? imageUrl.slice(0, 500) : imageUrl,
+          },
         });
 
         await WebBrowser.openBrowserAsync(url);
 
-        // Check payment status — wrap in try/catch so a network
-        // hiccup after the browser closes doesn't surface as a
-        // failure when payment actually succeeded.
-        let paid = false;
+        // Deep links (`mealprep://checkout-complete` / `checkout-cancel`) open the result screens.
+        // If the OS returns to the app without a deep link, verify the session and open success only when paid.
         try {
           const session = await getCheckoutSession(sessionId);
-          paid = session.paymentStatus === 'paid';
+          if (session.paymentStatus === 'paid') {
+            router.replace(`/checkout-complete?session_id=${encodeURIComponent(sessionId)}` as const);
+          }
         } catch {
-          // Could not verify; default to treating it as paid and
-          // let the webhook / dashboard be the source of truth.
-          paid = true;
-        }
-
-        // Record the order in Supabase — insert as 'confirmed'
-        // directly when payment succeeded so there's no separate
-        // update call that could be blocked by RLS.
-        await createOrder({
-          buyer_id: buyerId,
-          seller_id: listing.seller_id,
-          delivery_method: delivery,
-          delivery_address: delivery === 'standard' ? addr : null,
-          subtotal_cents: subtotalCents,
-          shipping_cents: shippingCents,
-          tax_cents: taxCents,
-          total_cents: totalCents,
-          notes: null,
-          status: paid ? 'confirmed' : 'pending',
-          items: [
-            {
-              listing_id: listing.id,
-              title: listing.title,
-              quantity: 1,
-              unit_price_cents: listing.price_cents,
-              image_url: listing.image_url ?? null,
-            },
-          ],
-        });
-
-        if (paid) {
-          Alert.alert('Payment successful!', 'Your order has been confirmed.', [
-            { text: 'OK', onPress: () => router.replace('/order-progress') },
-          ]);
-        } else {
-          Alert.alert(
-            'Payment incomplete',
-            'Your order was saved but payment was not completed. Please try again.',
-            [{ text: 'OK', onPress: () => router.replace('/order-progress') }],
-          );
+          /* deep link or retry from Order progress if needed */
         }
       } else {
         // Fallback: record the order without payment processing.

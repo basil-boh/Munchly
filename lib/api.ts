@@ -977,6 +977,88 @@ export async function fetchSellerStats(sellerId: string): Promise<{
   };
 }
 
+function estimateSellerPayoutCentsFromOrderTotalCents(totalCents: number): number {
+  // Matches the Stripe Connect sample server's destination charge logic:
+  // - Stripe processing fee: round(total * 0.034 + 50 cents)
+  // - Platform commission: round(total * 0.1)
+  // The connected account receives the remainder.
+  const stripeFeeCents = Math.round(totalCents * 0.034 + 50);
+  const platformCommissionCents = Math.round(totalCents * 0.1);
+  const applicationFeeCents = stripeFeeCents + platformCommissionCents;
+  return Math.max(0, totalCents - applicationFeeCents);
+}
+
+/**
+ * Seller dashboard payout projection.
+ *
+ * - Completed: `completed`, `picked_up`
+ * - Upcoming (future payout projection): `confirmed`, `preparing`, `ready`
+ *
+ * Payout is computed as gross order total minus:
+ *  - platform commission (10%) and
+ *  - estimated Stripe processing fee (same formula as the Stripe sample server).
+ */
+export async function fetchSellerDashboardPayoutStats(sellerId: string): Promise<{
+  totalOrders: number;
+  completedOrders: number;
+  totalRevenueCents: number;
+  totalPayoutCents: number;
+  upcomingOrders: number;
+  upcomingPayoutCents: number;
+  activeListings: number;
+}> {
+  const completedStatuses: OrderStatus[] = ['completed', 'picked_up'];
+  const upcomingStatuses: OrderStatus[] = ['confirmed', 'preparing', 'ready'];
+
+  const [ordersRes, completedRes, upcomingRes, listingsRes] = await Promise.all([
+    supabase.from('orders').select('*', { count: 'exact', head: true }).eq('seller_id', sellerId),
+    supabase
+      .from('orders')
+      .select('total_cents')
+      .eq('seller_id', sellerId)
+      .in('status', completedStatuses),
+    supabase
+      .from('orders')
+      .select('total_cents')
+      .eq('seller_id', sellerId)
+      .in('status', upcomingStatuses),
+    supabase
+      .from('listings')
+      .select('*', { count: 'exact', head: true })
+      .eq('seller_id', sellerId)
+      .eq('is_available', true),
+  ]);
+
+  if (ordersRes.error) throw ordersRes.error;
+  if (completedRes.error) throw completedRes.error;
+  if (upcomingRes.error) throw upcomingRes.error;
+  if (listingsRes.error) throw listingsRes.error;
+
+  const completedRows = completedRes.data ?? [];
+  const upcomingRows = upcomingRes.data ?? [];
+
+  const totalRevenueCents = completedRows.reduce((sum, r) => sum + (r.total_cents ?? 0), 0);
+  const totalPayoutCents = completedRows.reduce((sum, r) => {
+    const gross = (r.total_cents as number | null) ?? 0;
+    return sum + estimateSellerPayoutCentsFromOrderTotalCents(gross);
+  }, 0);
+
+  const upcomingPayoutCents = upcomingRows.reduce((sum, r) => {
+    const gross = (r.total_cents as number | null) ?? 0;
+    return sum + estimateSellerPayoutCentsFromOrderTotalCents(gross);
+  }, 0);
+
+  return {
+    totalOrders: ordersRes.count ?? 0,
+    completedOrders: completedRows.length,
+    totalRevenueCents,
+    totalPayoutCents,
+    upcomingOrders: upcomingRows.length,
+    upcomingPayoutCents,
+    activeListings: listingsRes.count ?? 0,
+  };
+}
+
 // ─── Saved listings (bookmarks) ────────────────────
 
 function normalizeSavedListingRow(row: Record<string, unknown>): SavedListing {
@@ -1054,4 +1136,114 @@ export async function fetchStoreForSeller(sellerId: string): Promise<Store | nul
     .maybeSingle();
   if (error) throw error;
   return (data as Store) ?? null;
+}
+
+// ─── Trending & Analytics ──────────────────────────
+
+/**
+ * Returns listing IDs ranked by total quantity purchased in the past `days` days.
+ * Excludes cancelled orders. Used by the marketplace "Trending" filter.
+ */
+export async function fetchTrendingListingIds(
+  days = 14,
+): Promise<{ listing_id: string; total_purchased: number }[]> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+  const { data: orders, error: ordersErr } = await supabase
+    .from('orders')
+    .select('id')
+    .gte('created_at', since)
+    .neq('status', 'cancelled');
+  if (ordersErr) throw ordersErr;
+
+  const orderIds = (orders ?? []).map((o) => o.id as string);
+  if (orderIds.length === 0) return [];
+
+  const { data: items, error: itemsErr } = await supabase
+    .from('order_items')
+    .select('listing_id, quantity')
+    .in('order_id', orderIds);
+  if (itemsErr) throw itemsErr;
+
+  const counts = new Map<string, number>();
+  for (const item of items ?? []) {
+    const lid = item.listing_id as string;
+    const qty = (item.quantity as number) ?? 1;
+    counts.set(lid, (counts.get(lid) ?? 0) + qty);
+  }
+
+  return Array.from(counts.entries())
+    .map(([listing_id, total_purchased]) => ({ listing_id, total_purchased }))
+    .sort((a, b) => b.total_purchased - a.total_purchased);
+}
+
+/**
+ * Daily revenue for a seller over the past `days` days (completed / picked-up orders).
+ * Returns one entry per calendar day, filling gaps with 0.
+ */
+export async function fetchSellerDailyRevenue(
+  sellerId: string,
+  days: number,
+): Promise<{ date: string; revenueCents: number }[]> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+  const { data, error } = await supabase
+    .from('orders')
+    .select('created_at, total_cents')
+    .eq('seller_id', sellerId)
+    .in('status', ['completed', 'picked_up'])
+    .gte('created_at', since)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+
+  const dailyMap = new Map<string, number>();
+  for (const row of data ?? []) {
+    const date = new Date(row.created_at as string).toISOString().slice(0, 10);
+    const cents = (row.total_cents as number) ?? 0;
+    dailyMap.set(date, (dailyMap.get(date) ?? 0) + cents);
+  }
+
+  const result: { date: string; revenueCents: number }[] = [];
+  const now = new Date();
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - i);
+    const dateStr = d.toISOString().slice(0, 10);
+    result.push({ date: dateStr, revenueCents: dailyMap.get(dateStr) ?? 0 });
+  }
+
+  return result;
+}
+
+/**
+ * Per-listing purchase counts for a seller (completed / picked-up orders only).
+ * Used to display "X sold" next to each listing in the seller dashboard.
+ */
+export async function fetchSellerListingPurchaseCounts(
+  sellerId: string,
+): Promise<Map<string, number>> {
+  const { data: orders, error: ordersErr } = await supabase
+    .from('orders')
+    .select('id')
+    .eq('seller_id', sellerId)
+    .in('status', ['completed', 'picked_up']);
+  if (ordersErr) throw ordersErr;
+
+  const orderIds = (orders ?? []).map((o) => o.id as string);
+  if (orderIds.length === 0) return new Map();
+
+  const { data: items, error: itemsErr } = await supabase
+    .from('order_items')
+    .select('listing_id, quantity')
+    .in('order_id', orderIds);
+  if (itemsErr) throw itemsErr;
+
+  const counts = new Map<string, number>();
+  for (const item of items ?? []) {
+    const lid = item.listing_id as string;
+    const qty = (item.quantity as number) ?? 1;
+    counts.set(lid, (counts.get(lid) ?? 0) + qty);
+  }
+
+  return counts;
 }

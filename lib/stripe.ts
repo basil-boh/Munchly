@@ -86,6 +86,8 @@ export async function createCheckoutSession(params: {
   currency: string;
   quantity: number;
   connectedAccountId: string;
+  /** String values only; persisted on the Stripe session for post-checkout order creation. */
+  metadata?: Record<string, string>;
 }): Promise<CheckoutSessionResult> {
   return stripeApi('/api/checkout', {
     method: 'POST',
@@ -101,6 +103,7 @@ export async function getCheckoutSession(sessionId: string): Promise<{
   amountTotal: number;
   currency: string;
   customerEmail: string | null;
+  metadata: Record<string, string>;
 }> {
   return stripeApi(`/api/checkout/session/${sessionId}`);
 }

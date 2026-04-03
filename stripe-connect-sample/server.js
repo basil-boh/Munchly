@@ -508,7 +508,7 @@ app.get('/api/products', async (req, res) => {
 // the `mealprep://` deep-link scheme.
 app.post('/api/checkout', async (req, res) => {
   try {
-    const { productName, unitAmount, currency, quantity, connectedAccountId, mobile } = req.body;
+    const { productName, unitAmount, currency, quantity, connectedAccountId, mobile, metadata } = req.body;
 
     if (!productName || !unitAmount || !connectedAccountId) {
       return res.status(400).json({
@@ -537,6 +537,14 @@ app.post('/api/checkout', async (req, res) => {
       ? `${ROOT_URL}/api/checkout/mobile-cancel`
       : `${ROOT_URL}/storefront.html`;
 
+    // Optional metadata (strings only) — mobile app passes order fields to recover after deep-link return.
+    const meta =
+      metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+        ? Object.fromEntries(
+            Object.entries(metadata).map(([k, v]) => [String(k), v == null ? '' : String(v)]),
+          )
+        : {};
+
     const session = await stripeClient.checkout.sessions.create({
       line_items: [
         {
@@ -559,6 +567,7 @@ app.post('/api/checkout', async (req, res) => {
       mode: 'payment',
       success_url: successUrl,
       cancel_url: cancelUrl,
+      metadata: Object.keys(meta).length ? meta : undefined,
     });
 
     console.log(
@@ -596,6 +605,7 @@ app.get('/api/checkout/session/:id', async (req, res) => {
       amountTotal: session.amount_total,
       currency: session.currency,
       customerEmail: session.customer_details?.email,
+      metadata: session.metadata || {},
     });
   } catch (err) {
     console.error('[checkout] Error retrieving session:', err.message);

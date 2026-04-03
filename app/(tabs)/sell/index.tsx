@@ -32,6 +32,7 @@ import {
   createStore,
   fetchActiveListingCountForSeller,
   fetchMyStore,
+  fetchSellerStats,
   updateStore,
   updateStoreStripeAccountId,
   uploadListingImage,
@@ -65,6 +66,10 @@ const HERO_ASPECT = 342 / 149.63;
 const CATEGORIES = ['Meals', 'Bakes', 'Snacks', 'Drinks', 'Other'] as const;
 
 const SELL_HERO_IMAGE = require('../../../assets/images/sell_hero.png');
+
+function formatSgd(cents: number) {
+  return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
+}
 
 type StoreLocationMeta = { lat: number; lng: number; placeId: string | null };
 
@@ -125,6 +130,7 @@ export default function SellScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [categoryModal, setCategoryModal] = useState(false);
   const [activeListingCount, setActiveListingCount] = useState<number | null>(null);
+  const [totalRevenueCents, setTotalRevenueCents] = useState<number | null>(null);
 
   // Stripe Connect state
   const [stripeStatus, setStripeStatus] = useState<StripeAccountStatus | null>(null);
@@ -166,6 +172,19 @@ export default function SellScreen() {
     }
   }, [user?.id]);
 
+  const loadTotalSales = useCallback(async () => {
+    if (!user?.id || !isSupabaseConfigured) {
+      setTotalRevenueCents(null);
+      return;
+    }
+    try {
+      const stats = await fetchSellerStats(user.id);
+      setTotalRevenueCents(stats.totalRevenueCents);
+    } catch {
+      setTotalRevenueCents(null);
+    }
+  }, [user?.id]);
+
   const loadStore = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
       setMyStore(null);
@@ -203,13 +222,18 @@ export default function SellScreen() {
     useCallback(() => {
       void loadStore();
       void loadActiveListingCount();
-    }, [loadStore, loadActiveListingCount])
+      void loadTotalSales();
+    }, [loadStore, loadActiveListingCount, loadTotalSales])
   );
 
   // Refresh Stripe status whenever the store loads/changes.
   useEffect(() => {
     void loadStripeStatus(myStore?.stripe_account_id);
   }, [myStore?.stripe_account_id, loadStripeStatus]);
+
+  const salesIsPositive = totalRevenueCents != null && totalRevenueCents > 0;
+  const paymentSetupComplete = stripeStatus?.readyToReceivePayments === true && stripeStatus?.onboardingComplete === true;
+  const needsPaymentSetup = !paymentSetupComplete;
 
   async function pickFromLibrary() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -534,17 +558,26 @@ export default function SellScreen() {
             accessibilityLabel="Seller dashboard"
             style={({ pressed }) => [styles.metricCard, pressed && { opacity: 0.92 }]}>
             <Text style={styles.metricLabel}>Total Sales</Text>
-            <Text style={styles.metricValue}>$0.00</Text>
+            <Text style={styles.metricValue}>
+              {totalRevenueCents != null ? formatSgd(totalRevenueCents) : '$0.00'}
+            </Text>
             <View style={styles.metricFoot}>
-              <View style={styles.metricDot} />
-              <Text style={styles.metricHint}>All time</Text>
+              <View style={[styles.metricDot, salesIsPositive ? styles.metricDotLiveOn : null]} />
+              <Text style={[styles.metricHint, salesIsPositive ? styles.metricHintLiveOn : null]}>All time</Text>
             </View>
           </Pressable>
           <Pressable
             onPress={() => router.push('/sell/active-listings')}
             accessibilityRole="button"
             accessibilityLabel="View active listings"
-            style={({ pressed }) => [styles.metricCard, pressed && { opacity: 0.92 }]}>
+            style={({ pressed }) => [
+              styles.metricCard,
+              needsPaymentSetup && {
+                borderColor: '#DC2626',
+                backgroundColor: 'rgba(220, 38, 38, 0.04)',
+              },
+              pressed && { opacity: 0.92 },
+            ]}>
             <Text style={styles.metricLabel}>Active Listings</Text>
             <Text style={styles.metricValue}>
               {activeListingCount === null ? '—' : String(activeListingCount)}
@@ -553,17 +586,19 @@ export default function SellScreen() {
               <View
                 style={[
                   styles.metricDot,
-                  activeListingCount !== null &&
-                    (activeListingCount > 0 ? styles.metricDotLiveOn : styles.metricDotLiveOff),
+                  needsPaymentSetup
+                    ? styles.metricDotLiveOff
+                    : activeListingCount !== null && (activeListingCount > 0 ? styles.metricDotLiveOn : styles.metricDotLiveOff),
                 ]}
               />
               <Text
                 style={[
                   styles.metricHint,
-                  activeListingCount !== null &&
-                    (activeListingCount > 0 ? styles.metricHintLiveOn : styles.metricHintLiveOff),
+                  needsPaymentSetup
+                    ? styles.metricHintLiveOff
+                    : activeListingCount !== null && (activeListingCount > 0 ? styles.metricHintLiveOn : styles.metricHintLiveOff),
                 ]}>
-                Live now
+                {needsPaymentSetup ? 'Complete Payment Setup' : 'Live now'}
               </Text>
             </View>
           </Pressable>

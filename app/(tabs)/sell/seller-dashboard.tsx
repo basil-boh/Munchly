@@ -3,7 +3,7 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { type ComponentProps, type ReactNode, useCallback, useState } from 'react';
+import { type ComponentProps, type ReactNode, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -19,7 +19,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchMyActiveListings, fetchMyProfile, fetchSellerOrders, fetchSellerStats } from '@/lib/api';
+import {
+  fetchMyActiveListings,
+  fetchMyProfile,
+  fetchSellerDashboardPayoutStats,
+  fetchSellerListingPurchaseCounts,
+  fetchSellerOrders,
+} from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing, Order } from '@/lib/types';
 
@@ -94,9 +100,13 @@ export default function SellerDashboardScreen() {
     totalOrders: number;
     completedOrders: number;
     totalRevenueCents: number;
+    totalPayoutCents: number;
+    upcomingOrders: number;
+    upcomingPayoutCents: number;
     activeListings: number;
   } | null>(null);
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
+  const [listingSoldCounts, setListingSoldCounts] = useState<Map<string, number>>(new Map());
 
   const load = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
@@ -105,26 +115,30 @@ export default function SellerDashboardScreen() {
       setAvatarUrl(null);
       setStats(null);
       setRecentOrders([]);
+      setListingSoldCounts(new Map());
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      const [rows, profile, sellerStats, orders] = await Promise.all([
+      const [rows, profile, sellerStats, orders, soldCounts] = await Promise.all([
         fetchMyActiveListings(user.id),
         fetchMyProfile(user.id),
-        fetchSellerStats(user.id),
+        fetchSellerDashboardPayoutStats(user.id),
         fetchSellerOrders(user.id, { limit: 3 }),
+        fetchSellerListingPurchaseCounts(user.id),
       ]);
       setListings(rows);
       setDisplayName(profile.display_name?.trim() || null);
       setAvatarUrl(profile.avatar_url);
       setStats(sellerStats);
       setRecentOrders(orders);
+      setListingSoldCounts(soldCounts);
     } catch {
       setListings([]);
       setStats(null);
       setRecentOrders([]);
+      setListingSoldCounts(new Map());
     } finally {
       setLoading(false);
     }
@@ -142,11 +156,24 @@ export default function SellerDashboardScreen() {
   }, [router]);
 
   const shopLabel = displayName ?? 'Your shop';
-  const topListings = listings.slice(0, 3);
+  const topListings = useMemo(() => listings.slice(0, 3), [listings]);
+
+  const topSellerListingId = useMemo(() => {
+    let bestId: string | null = null;
+    let bestSold = -1;
+    for (const item of topListings) {
+      const sold = listingSoldCounts.get(item.id) ?? 0;
+      if (sold > bestSold) {
+        bestSold = sold;
+        bestId = item.id;
+      }
+    }
+    return bestSold > 0 ? bestId : null;
+  }, [topListings, listingSoldCounts]);
 
   const subHeroText =
     stats != null
-      ? `${stats.completedOrders} completed orders · ${formatSgd(stats.totalRevenueCents)} from completed sales`
+      ? `Est. payout ${formatSgd(stats.totalPayoutCents)} from completed sales`
       : 'Your seller overview and latest orders.';
 
   return (
@@ -250,6 +277,21 @@ export default function SellerDashboardScreen() {
                 )}
               </View>
               <View style={styles.metricTile}>
+                <Text style={styles.metricTileLabel}>Future Payouts</Text>
+                {loading ? (
+                  <ActivityIndicator color={ACCENT} style={styles.metricSpinner} />
+                ) : (
+                  <>
+                    <Text style={styles.metricTileValue}>
+                      {stats != null ? formatSgd(stats.totalPayoutCents) : '—'}
+                    </Text>
+                    <Text style={styles.metricTileStable}>
+                      {stats != null ? 'Net after fees' : ''}
+                    </Text>
+                  </>
+                )}
+              </View>
+              <View style={styles.metricTile}>
                 <Text style={styles.metricTileLabel}>Total Orders</Text>
                 {loading ? (
                   <ActivityIndicator color={ACCENT} style={styles.metricSpinner} />
@@ -266,9 +308,7 @@ export default function SellerDashboardScreen() {
                   <ActivityIndicator color={ACCENT} style={styles.metricSpinner} />
                 ) : (
                   <>
-                    <Text style={styles.metricTileValue}>
-                      {stats != null ? String(stats.activeListings) : '—'}
-                    </Text>
+                    <Text style={styles.metricTileValue}>{stats != null ? String(stats.activeListings) : '—'}</Text>
                     <Text style={styles.metricTileStable}>{stats != null ? 'Live' : ''}</Text>
                   </>
                 )}
@@ -290,25 +330,30 @@ export default function SellerDashboardScreen() {
               <Text style={styles.emptyProducts}>No active listings yet. Publish a product from the Sell tab.</Text>
             ) : (
               <View style={styles.productList}>
-                {topListings.map((item, index) => (
-                  <View key={item.id} style={styles.productCard}>
-                    <Image source={{ uri: item.image_url }} style={styles.productThumb} contentFit="cover" />
-                    <View style={styles.productBody}>
-                      <View style={styles.productTop}>
-                        {index === 0 ? (
-                          <View style={styles.sigBadge}>
-                            <Text style={styles.sigBadgeText}>Signature</Text>
-                          </View>
-                        ) : null}
-                        <Text style={styles.productTitle} numberOfLines={2}>
-                          {item.title}
+                {topListings.map((item) => {
+                  const sold = listingSoldCounts.get(item.id) ?? 0;
+                  return (
+                    <View key={item.id} style={styles.productCard}>
+                      <Image source={{ uri: item.image_url }} style={styles.productThumb} contentFit="cover" />
+                      <View style={styles.productBody}>
+                        <View style={styles.productTop}>
+                          {item.id === topSellerListingId ? (
+                            <View style={styles.sigBadge}>
+                              <Text style={styles.sigBadgeText}>Top seller</Text>
+                            </View>
+                          ) : null}
+                          <Text style={styles.productTitle} numberOfLines={2}>
+                            {item.title}
+                          </Text>
+                          <Text style={styles.productPrice}>{formatSgd(item.price_cents)}</Text>
+                        </View>
+                        <Text style={styles.soldLine}>
+                          {sold > 0 ? `${sold} sold` : 'No sales yet'}
                         </Text>
-                        <Text style={styles.productPrice}>{formatSgd(item.price_cents)}</Text>
                       </View>
-                      <Text style={styles.activeLabel}>Active</Text>
                     </View>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             )}
 
@@ -487,14 +532,17 @@ const styles = StyleSheet.create({
   },
   metricsGrid: {
     flexDirection: 'row',
-    gap: 10,
+    flexWrap: 'wrap',
+    gap: 12,
     marginBottom: 28,
   },
   metricTile: {
-    flex: 1,
+    flexBasis: '48%',
+    minWidth: '48%',
     backgroundColor: CARD,
     borderRadius: 14,
-    padding: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
     borderWidth: 1,
     borderColor: 'rgba(32, 26, 24, 0.06)',
   },
