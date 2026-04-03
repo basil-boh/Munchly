@@ -217,7 +217,7 @@ export default function ManageOrdersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const [orderTab, setOrderTab] = useState<OrderTab>('ready');
+  const [orderTab, setOrderTab] = useState<OrderTab>('active');
   const [orders, setOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<{
     totalOrders: number;

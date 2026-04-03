@@ -435,7 +435,7 @@ export default function FamilyHomeScreen() {
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder="Search for local treasures..."
+                placeholder="Search for hidden gems!"
                 placeholderTextColor={ui.marketSearchPlaceholder}
                 accessibilityLabel="Search meal recommendations"
                 style={[styles.searchInput, searchQuery.length > 0 ? styles.searchInputWithClear : null]}

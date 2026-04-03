@@ -3,18 +3,29 @@ import Svg, { Path } from 'react-native-svg';
 import { ui } from '@/components/ui/theme';
 
 type Props = {
-  /** Approximate height; width scales with 34:20 aspect. */
+  /** Icon size in dp (square). */
   height?: number;
+  /** Defaults to marketplace header icon color (same as cart). */
+  color?: string;
 };
 
-/** Order / delivery progress (package) mark — from design SVG. */
-export function OrderProgressIcon({ height = 20 }: Props) {
-  const w = (34 / 20) * height;
+/** Chef hat — order progress entry in marketplace header (Lucide chef-hat paths, ISC). */
+export function OrderProgressIcon({ height = 20, color = ui.marketCardPrice }: Props) {
   return (
-    <Svg width={w} height={height} viewBox="0 0 34 20" fill="none">
+    <Svg width={height} height={height} viewBox="0 0 24 24" fill="none">
       <Path
-        d="M8 17.425V10.575L2 7.1V13.95L8 17.425ZM10 17.425L16 13.95V7.1L10 10.575V17.425ZM8 19.725L1 15.7C0.683333 15.5167 0.4375 15.275 0.2625 14.975C0.0875 14.675 0 14.3417 0 13.975V6.025C0 5.65833 0.0875 5.325 0.2625 5.025C0.4375 4.725 0.683333 4.48333 1 4.3L8 0.275C8.31667 0.0916667 8.65 0 9 0C9.35 0 9.68333 0.0916667 10 0.275L17 4.3C17.3167 4.48333 17.5625 4.725 17.7375 5.025C17.9125 5.325 18 5.65833 18 6.025V13.975C18 14.3417 17.9125 14.675 17.7375 14.975C17.5625 15.275 17.3167 15.5167 17 15.7L10 19.725C9.68333 19.9083 9.35 20 9 20C8.65 20 8.31667 19.9083 8 19.725ZM13 6.525L14.925 5.425L9 2L7.05 3.125L13 6.525ZM9 8.85L10.95 7.725L5.025 4.3L3.075 5.425L9 8.85Z"
-        fill={ui.marketCardPrice}
+        d="M17 21a1 1 0 0 0 1-1v-5.35c0-.457.316-.844.727-1.041a4 4 0 0 0-2.134-7.589 5 5 0 0 0-9.186 0 4 4 0 0 0-2.134 7.588c.411.198.727.585.727 1.041V20a1 1 0 0 0 1 1Z"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M6 17h12"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </Svg>
   );

@@ -473,7 +473,7 @@ export default function MarketplaceScreen() {
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search for local treasures..."
+            placeholder="Search for hidden gems!"
             placeholderTextColor={ui.marketSearchPlaceholder}
             accessibilityLabel="Search listings by title"
             style={[styles.searchInput, searchQuery.length > 0 ? styles.searchInputWithClear : null]}
