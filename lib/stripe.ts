@@ -78,13 +78,13 @@ export type CheckoutSessionResult = {
 
 /**
  * Create a Stripe Checkout Session for a mobile purchase.
+ * Accepts multiple line items so a single session can cover an entire
+ * seller group (products + shipping + tax as separate line items).
  * Returns the hosted checkout URL the buyer should be sent to.
  */
 export async function createCheckoutSession(params: {
-  productName: string;
-  unitAmount: number;
+  lineItems: { name: string; unitAmount: number; quantity: number }[];
   currency: string;
-  quantity: number;
   connectedAccountId: string;
   /** String values only; persisted on the Stripe session for post-checkout order creation. */
   metadata?: Record<string, string>;

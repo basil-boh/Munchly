@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as WebBrowser from 'expo-web-browser';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'expo-router';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,16 +23,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCart, type CartItem } from '@/contexts/CartContext';
 import {
   createOrder,
-  fetchListingById,
   fetchStoreByOwnerId,
   requireAuthedUserId,
   ensureUserProfile,
 } from '@/lib/api';
-import { isSupabaseConfigured, isStripeConfigured } from '@/lib/env';
+import { isStripeConfigured } from '@/lib/env';
 import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';
-import type { Listing } from '@/lib/types';
 
 const PAGE_BG = '#FFF8F6';
 const INK = '#201A18';
@@ -51,8 +51,41 @@ const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as cons
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
+const SHIPPING_CENTS = 450;
+
+const CHECKOUT_QUEUE_KEY = '@mealprep/checkout_queue';
+const PENDING_ORDER_PREFIX = '@mealprep/pending_order_';
+
 function formatSgd(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
+}
+
+type SellerGroup = {
+  sellerId: string;
+  sellerName: string | null;
+  storeName: string | null;
+  items: CartItem[];
+  subtotalCents: number;
+};
+
+function groupBySeller(items: CartItem[]): SellerGroup[] {
+  const map = new Map<string, SellerGroup>();
+  for (const item of items) {
+    let group = map.get(item.sellerId);
+    if (!group) {
+      group = {
+        sellerId: item.sellerId,
+        sellerName: item.sellerName,
+        storeName: item.storeName,
+        items: [],
+        subtotalCents: 0,
+      };
+      map.set(item.sellerId, group);
+    }
+    group.items.push(item);
+    group.subtotalCents += item.priceCents * item.quantity;
+  }
+  return Array.from(map.values());
 }
 
 function BackButtonChrome({
@@ -76,37 +109,22 @@ function BackButtonChrome({
 export default function CheckoutScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { listingId } = useLocalSearchParams<{ listingId?: string }>();
   const { user, loading: authLoading } = useAuth();
-  const [listing, setListing] = useState<Listing | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { items: cartItems, clearCart } = useCart();
+
   const [delivery, setDelivery] = useState<'standard' | 'pickup'>('standard');
   const [payment, setPayment] = useState<'card' | 'paynow' | 'apple'>('apple');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [placingOrder, setPlacingOrder] = useState(false);
 
-  useEffect(() => {
-    if (!listingId || !isSupabaseConfigured) {
-      setListing(null);
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    void fetchListingById(listingId)
-      .then((row) => {
-        if (!cancelled) setListing(row);
-      })
-      .catch(() => {
-        if (!cancelled) setListing(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [listingId]);
+  const sellerGroups = useMemo(() => groupBySeller(cartItems), [cartItems]);
+  const numSellers = sellerGroups.length;
+  const hasMultipleSellers = numSellers > 1;
+
+  const totalShippingCents = delivery === 'standard' ? SHIPPING_CENTS * numSellers : 0;
+  const subtotalCents = cartItems.reduce((s, i) => s + i.priceCents * i.quantity, 0);
+  const taxCents = Math.round((subtotalCents + totalShippingCents) * 0.09);
+  const grandTotalCents = subtotalCents + totalShippingCents + taxCents;
 
   const onBackFallback = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -115,8 +133,8 @@ export default function CheckoutScreen() {
 
   const placeOrder = useCallback(async () => {
     if (placingOrder) return;
-    if (!listing || !listingId) {
-      Alert.alert('Cannot place order', 'Listing information is missing.');
+    if (cartItems.length === 0) {
+      Alert.alert('Empty cart', 'Add items to your cart before checking out.');
       return;
     }
     if (authLoading) return;
@@ -133,86 +151,116 @@ export default function CheckoutScreen() {
       return;
     }
 
-    const shippingCents = delivery === 'standard' ? 450 : 0;
-    const subtotalCents = listing.price_cents;
-    const taxCents = Math.round((subtotalCents + shippingCents) * 0.09);
-    const totalCents = subtotalCents + shippingCents + taxCents;
-
     setPlacingOrder(true);
     try {
       const { id: buyerId, email } = await requireAuthedUserId();
       await ensureUserProfile(buyerId, email?.split('@')[0] ?? user.email?.split('@')[0] ?? 'You');
 
-      // Look up the seller's Stripe account for destination charges.
-      let stripeAccountId: string | null = null;
-      if (isStripeConfigured) {
-        const sellerStore = await fetchStoreByOwnerId(listing.seller_id);
-        stripeAccountId = sellerStore?.stripe_account_id ?? null;
+      const groups = groupBySeller(cartItems);
+      const deliveryAddr = delivery === 'standard' ? addr : null;
+
+      const stripeQueue: { sessionId: string; url: string }[] = [];
+
+      for (const group of groups) {
+        const groupSubtotal = group.subtotalCents;
+        const groupShipping = delivery === 'standard' ? SHIPPING_CENTS : 0;
+        const groupTax = Math.round((groupSubtotal + groupShipping) * 0.09);
+        const groupTotal = groupSubtotal + groupShipping + groupTax;
+
+        const orderItems = group.items.map((i) => ({
+          listing_id: i.listingId,
+          title: i.title,
+          quantity: i.quantity,
+          unit_price_cents: i.priceCents,
+          image_url: i.imageUrl,
+        }));
+
+        let stripeAccountId: string | null = null;
+        if (isStripeConfigured) {
+          const sellerStore = await fetchStoreByOwnerId(group.sellerId);
+          stripeAccountId = sellerStore?.stripe_account_id ?? null;
+        }
+
+        if (isStripeConfigured && stripeAccountId) {
+          const lineItems = [
+            ...group.items.map((i) => ({
+              name: i.title,
+              unitAmount: i.priceCents,
+              quantity: i.quantity,
+            })),
+            ...(groupShipping > 0
+              ? [{ name: 'Delivery', unitAmount: groupShipping, quantity: 1 }]
+              : []),
+            ...(groupTax > 0
+              ? [{ name: 'GST (9%)', unitAmount: groupTax, quantity: 1 }]
+              : []),
+          ];
+
+          const { url, sessionId } = await createCheckoutSession({
+            lineItems,
+            currency: 'sgd',
+            connectedAccountId: stripeAccountId,
+            metadata: {
+              buyer_id: buyerId,
+              seller_id: group.sellerId,
+            },
+          });
+
+          const pendingOrder = {
+            buyerId,
+            sellerId: group.sellerId,
+            deliveryMethod: delivery,
+            deliveryAddress: deliveryAddr,
+            subtotalCents: groupSubtotal,
+            shippingCents: groupShipping,
+            taxCents: groupTax,
+            totalCents: groupTotal,
+            items: orderItems,
+          };
+
+          await AsyncStorage.setItem(
+            `${PENDING_ORDER_PREFIX}${sessionId}`,
+            JSON.stringify(pendingOrder),
+          );
+
+          stripeQueue.push({ sessionId, url });
+        } else {
+          await createOrder({
+            buyer_id: buyerId,
+            seller_id: group.sellerId,
+            delivery_method: delivery,
+            delivery_address: deliveryAddr,
+            subtotal_cents: groupSubtotal,
+            shipping_cents: groupShipping,
+            tax_cents: groupTax,
+            total_cents: groupTotal,
+            notes: null,
+            items: orderItems,
+          });
+        }
       }
 
-      // If Stripe is configured and the seller has a connected account,
-      // route through Stripe Checkout with a destination charge.
-      if (isStripeConfigured && stripeAccountId) {
-        const imageUrl = listing.image_url?.trim() ?? '';
-        const { url, sessionId } = await createCheckoutSession({
-          productName: listing.title,
-          unitAmount: totalCents,
-          currency: 'sgd',
-          quantity: 1,
-          connectedAccountId: stripeAccountId,
-          metadata: {
-            listing_id: listing.id,
-            buyer_id: buyerId,
-            seller_id: listing.seller_id,
-            delivery_method: delivery,
-            delivery_address: delivery === 'standard' ? addr : '',
-            subtotal_cents: String(subtotalCents),
-            shipping_cents: String(shippingCents),
-            tax_cents: String(taxCents),
-            total_cents: String(totalCents),
-            listing_title: listing.title,
-            unit_price_cents: String(listing.price_cents),
-            image_url: imageUrl.length > 500 ? imageUrl.slice(0, 500) : imageUrl,
-          },
-        });
-
-        await WebBrowser.openBrowserAsync(url);
-
-        // Deep links (`mealprep://checkout-complete` / `checkout-cancel`) open the result screens.
-        // If the OS returns to the app without a deep link, verify the session and open success only when paid.
-        try {
-          const session = await getCheckoutSession(sessionId);
-          if (session.paymentStatus === 'paid') {
-            router.replace(`/checkout-complete?session_id=${encodeURIComponent(sessionId)}` as const);
-          }
-        } catch {
-          /* deep link or retry from Order progress if needed */
-        }
-      } else {
-        // Fallback: record the order without payment processing.
-        await createOrder({
-          buyer_id: buyerId,
-          seller_id: listing.seller_id,
-          delivery_method: delivery,
-          delivery_address: delivery === 'standard' ? addr : null,
-          subtotal_cents: subtotalCents,
-          shipping_cents: shippingCents,
-          tax_cents: taxCents,
-          total_cents: totalCents,
-          notes: null,
-          items: [
-            {
-              listing_id: listing.id,
-              title: listing.title,
-              quantity: 1,
-              unit_price_cents: listing.price_cents,
-              image_url: listing.image_url ?? null,
-            },
-          ],
-        });
+      if (stripeQueue.length === 0) {
+        clearCart();
         Alert.alert('Order placed!', undefined, [
           { text: 'OK', onPress: () => router.replace('/order-progress') },
         ]);
+      } else {
+        await AsyncStorage.setItem(CHECKOUT_QUEUE_KEY, JSON.stringify(stripeQueue));
+
+        const first = stripeQueue[0];
+        await WebBrowser.openBrowserAsync(first.url);
+
+        try {
+          const session = await getCheckoutSession(first.sessionId);
+          if (session.paymentStatus === 'paid') {
+            router.replace(
+              `/checkout-complete?session_id=${encodeURIComponent(first.sessionId)}` as const,
+            );
+          }
+        } catch {
+          /* deep link or manual retry */
+        }
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Something went wrong.';
@@ -222,30 +270,38 @@ export default function CheckoutScreen() {
     }
   }, [
     placingOrder,
-    listing,
-    listingId,
+    cartItems,
     authLoading,
     user,
     deliveryAddress,
     delivery,
     router,
+    clearCart,
   ]);
 
-  const itemTitle = listing?.title ?? 'Heritage Kuih Platter';
-  const desc = listing?.description?.trim() ?? '';
-  const itemSub =
-    desc.length > 0
-      ? desc.slice(0, 80) + (desc.length > 80 ? '…' : '')
-      : 'Box of 12 Assorted Pieces';
-  const itemPrice = listing ? formatSgd(listing.price_cents) : 'S$ 32.00';
-  const imageUri = listing?.image_url;
-
-  const subtotalNum = listing?.price_cents ?? 3200;
-  const shippingCents = delivery === 'standard' ? 450 : 0;
-  const subtotalLabel = formatSgd(subtotalNum);
-  const shippingLabel = delivery === 'standard' ? formatSgd(shippingCents) : formatSgd(0);
-  const taxCents = Math.round((subtotalNum + shippingCents) * 0.09);
-  const totalCents = subtotalNum + shippingCents + taxCents;
+  if (cartItems.length === 0) {
+    return (
+      <Screen variant="market" safeAreaEdges={['bottom']}>
+        <LinearGradient
+          colors={MARKET_HERO_GRADIENT_COLORS}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[styles.gradientFill, { paddingTop: insets.top }]}>
+          <View style={styles.emptyCenter}>
+            <Ionicons name="cart-outline" size={48} color={ACCENT} />
+            <Text style={styles.emptyTitle}>Nothing to check out</Text>
+            <Text style={styles.emptySub}>Add items to your cart first.</Text>
+            <Pressable
+              style={styles.emptyBtn}
+              onPress={() => router.replace('/(tabs)/(marketplace)' as const)}
+              accessibilityRole="button">
+              <Text style={styles.emptyBtnText}>Browse marketplace</Text>
+            </Pressable>
+          </View>
+        </LinearGradient>
+      </Screen>
+    );
+  }
 
   return (
     <Screen variant="market" safeAreaEdges={['bottom']}>
@@ -277,26 +333,12 @@ export default function CheckoutScreen() {
           <Text
             style={[
               styles.topNavTitle,
-              {
-                zIndex: 1,
-                fontSize: 20,
-                letterSpacing: 0.5,
-                fontWeight: '800',
-              },
+              { zIndex: 1, fontSize: 20, letterSpacing: 0.5, fontWeight: '800' },
             ]}
             numberOfLines={1}>
             Checkout
           </Text>
-          <View style={[styles.topNavSide, { zIndex: 1 }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Save to favourites"
-              style={styles.heartBtn}
-              hitSlop={8}
-              onPress={() => {}}>
-              <Ionicons name="heart-outline" size={22} color={ui.listingAccent} />
-            </Pressable>
-          </View>
+          <View style={[styles.topNavSide, { zIndex: 1 }]} />
         </View>
 
         <View style={styles.pageWrap}>
@@ -308,11 +350,6 @@ export default function CheckoutScreen() {
             pointerEvents="none"
           />
 
-          {loading && listingId ? (
-            <View style={styles.loadingFull}>
-              <ActivityIndicator size="large" color={ui.listingAccent} />
-            </View>
-          ) : (
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={[
@@ -326,6 +363,7 @@ export default function CheckoutScreen() {
               </Text>
             </View>
 
+            {/* ── Step 1: Delivery ── */}
             <View style={styles.sectionGap}>
               <View style={styles.stepRow}>
                 <View style={styles.stepBadge}>
@@ -352,7 +390,10 @@ export default function CheckoutScreen() {
                   />
                 </View>
                 <Text style={styles.deliveryCardTitle}>Standard Delivery</Text>
-                <Text style={styles.deliveryCardSub}>Singapore-wide (2–3 days)</Text>
+                <Text style={styles.deliveryCardSub}>
+                  Singapore-wide (2–3 days)
+                  {hasMultipleSellers ? ` · ${formatSgd(SHIPPING_CENTS)} per seller` : ''}
+                </Text>
               </Pressable>
 
               <Pressable
@@ -389,6 +430,7 @@ export default function CheckoutScreen() {
               </View>
             </View>
 
+            {/* ── Step 2: Payment ── */}
             <View style={styles.sectionGap}>
               <View style={styles.stepRow}>
                 <View style={styles.stepBadge}>
@@ -436,7 +478,8 @@ export default function CheckoutScreen() {
                 onPress={() => setPayment('apple')}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: payment === 'apple' }}>
-                <View style={[styles.radioOuterFill, payment === 'apple' && styles.radioOuterFillOn]}>
+                <View
+                  style={[styles.radioOuterFill, payment === 'apple' && styles.radioOuterFillOn]}>
                   {payment === 'apple' ? (
                     <Ionicons name="checkmark" size={14} color="#FFFFFF" />
                   ) : null}
@@ -451,34 +494,60 @@ export default function CheckoutScreen() {
               </Pressable>
             </View>
 
+            {/* ── Order Summary ── */}
             <View style={styles.summaryCard}>
               <Text style={styles.summaryH3}>Order Summary</Text>
 
-              <View style={styles.summaryItemRow}>
-                {imageUri ? (
-                  <Image source={{ uri: imageUri }} style={styles.summaryThumb} contentFit="cover" />
-                ) : (
-                  <View style={[styles.summaryThumb, styles.summaryThumbPlaceholder]} />
-                )}
-                <View style={styles.summaryItemText}>
-                  <Text style={styles.summaryItemTitle} numberOfLines={2}>
-                    {itemTitle}
-                  </Text>
-                  <Text style={styles.summaryItemSub} numberOfLines={2}>
-                    {itemSub}
-                  </Text>
-                  <Text style={styles.summaryItemPrice}>{itemPrice}</Text>
+              {sellerGroups.map((group, gi) => (
+                <View key={group.sellerId}>
+                  {hasMultipleSellers && (
+                    <View style={styles.sellerSummaryHeader}>
+                      <Ionicons name="storefront-outline" size={14} color={ACCENT} />
+                      <Text style={styles.sellerSummaryName}>
+                        {group.storeName ?? group.sellerName ?? 'Seller'}
+                      </Text>
+                    </View>
+                  )}
+
+                  {group.items.map((item) => (
+                    <View key={item.listingId} style={styles.summaryItemRow}>
+                      {item.imageUrl ? (
+                        <Image
+                          source={{ uri: item.imageUrl }}
+                          style={styles.summaryThumb}
+                          contentFit="cover"
+                        />
+                      ) : (
+                        <View style={[styles.summaryThumb, styles.summaryThumbPlaceholder]} />
+                      )}
+                      <View style={styles.summaryItemText}>
+                        <Text style={styles.summaryItemTitle} numberOfLines={2}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.summaryItemSub}>
+                          Qty {item.quantity} × {formatSgd(item.priceCents)}
+                        </Text>
+                      </View>
+                      <Text style={styles.summaryItemPrice}>
+                        {formatSgd(item.priceCents * item.quantity)}
+                      </Text>
+                    </View>
+                  ))}
+
+                  {gi < sellerGroups.length - 1 && <View style={styles.sellerDivider} />}
                 </View>
-              </View>
+              ))}
 
               <View style={styles.priceBlock}>
                 <View style={styles.priceRow}>
                   <Text style={styles.priceLabel}>Subtotal</Text>
-                  <Text style={styles.priceValue}>{subtotalLabel}</Text>
+                  <Text style={styles.priceValue}>{formatSgd(subtotalCents)}</Text>
                 </View>
                 <View style={styles.priceRow}>
-                  <Text style={styles.priceLabel}>Shipping</Text>
-                  <Text style={styles.priceValue}>{shippingLabel}</Text>
+                  <Text style={styles.priceLabel}>
+                    Shipping{hasMultipleSellers ? ` (×${numSellers} sellers)` : ''}
+                  </Text>
+                  <Text style={styles.priceValue}>{formatSgd(totalShippingCents)}</Text>
                 </View>
                 <View style={styles.priceRow}>
                   <Text style={styles.priceLabel}>GST (9%)</Text>
@@ -488,8 +557,18 @@ export default function CheckoutScreen() {
 
               <View style={styles.totalBlock}>
                 <Text style={styles.totalLabel}>TOTAL DUE</Text>
-                <Text style={styles.totalValue}>{formatSgd(totalCents)}</Text>
+                <Text style={styles.totalValue}>{formatSgd(grandTotalCents)}</Text>
               </View>
+
+              {hasMultipleSellers && (
+                <View style={styles.noteBox}>
+                  <Ionicons name="information-circle-outline" size={18} color={ACCENT} />
+                  <Text style={styles.noteText}>
+                    Items from {numSellers} sellers will be processed as separate orders
+                    {isStripeConfigured ? ' and payments' : ''}.
+                  </Text>
+                </View>
+              )}
 
               <View style={styles.noteBox}>
                 <Ionicons name="information-circle-outline" size={18} color={ACCENT} />
@@ -513,11 +592,11 @@ export default function CheckoutScreen() {
 
               <Text style={styles.legalText}>
                 By placing you agree to our{' '}
-                <Text style={styles.link}>Terms</Text> and <Text style={styles.link}>Privacy</Text>.
+                <Text style={styles.link}>Terms</Text> and{' '}
+                <Text style={styles.link}>Privacy</Text>.
               </Text>
             </View>
           </ScrollView>
-          )}
         </View>
       </LinearGradient>
     </Screen>
@@ -525,9 +604,7 @@ export default function CheckoutScreen() {
 }
 
 const styles = StyleSheet.create({
-  gradientFill: {
-    flex: 1,
-  },
+  gradientFill: { flex: 1 },
   topNav: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -568,17 +645,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  heartBtn: {
-    width: GLASS_BACK_SIZE,
-    height: GLASS_BACK_SIZE,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  pageWrap: {
-    flex: 1,
-    backgroundColor: PAGE_BG,
-    overflow: 'hidden',
-  },
+  pageWrap: { flex: 1, backgroundColor: PAGE_BG, overflow: 'hidden' },
   rightDecoration: {
     position: 'absolute',
     right: 0,
@@ -587,39 +654,12 @@ const styles = StyleSheet.create({
     width: 130,
     zIndex: 0,
   },
-  scroll: {
-    flex: 1,
-    zIndex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    gap: 48,
-  },
-  loadingFull: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 48,
-    zIndex: 1,
-  },
-  introBlock: {
-    gap: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '400',
-    color: BODY,
-  },
-  sectionGap: {
-    gap: 24,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
+  scroll: { flex: 1, zIndex: 1 },
+  scrollContent: { paddingHorizontal: 24, paddingTop: 24, gap: 48 },
+  introBlock: { gap: 8 },
+  subtitle: { fontSize: 16, lineHeight: 24, fontWeight: '400', color: BODY },
+  sectionGap: { gap: 24 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   stepBadge: {
     width: 32,
     height: 32,
@@ -628,11 +668,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepBadgeText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
+  stepBadgeText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   stepTitle: {
     fontSize: 20,
     lineHeight: 28,
@@ -654,41 +690,19 @@ const styles = StyleSheet.create({
       android: { elevation: 1 },
     }),
   },
-  deliveryCardStandard: {
-    backgroundColor: '#FFFFFF',
-  },
-  deliveryCardPickupBg: {
-    backgroundColor: CARD_SOFT,
-  },
-  deliveryCardSelected: {
-    borderColor: ACCENT,
-  },
-  deliveryCardIdle: {
-    borderColor: 'rgba(224, 192, 181, 0.35)',
-  },
+  deliveryCardStandard: { backgroundColor: '#FFFFFF' },
+  deliveryCardPickupBg: { backgroundColor: CARD_SOFT },
+  deliveryCardSelected: { borderColor: ACCENT },
+  deliveryCardIdle: { borderColor: 'rgba(224, 192, 181, 0.35)' },
   deliveryCardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
   },
-  deliveryCardTitle: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    color: INK,
-  },
-  deliveryCardSub: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: BODY,
-    marginTop: 4,
-  },
-  addressBlock: {
-    alignItems: 'flex-end',
-    gap: 4,
-    paddingTop: 8,
-  },
+  deliveryCardTitle: { fontSize: 16, lineHeight: 24, fontWeight: '700', color: INK },
+  deliveryCardSub: { fontSize: 14, lineHeight: 20, color: BODY, marginTop: 4 },
+  addressBlock: { alignItems: 'flex-end', gap: 4, paddingTop: 8 },
   inputLabel: {
     alignSelf: 'flex-start',
     fontSize: 12,
@@ -728,9 +742,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
   },
-  radioOuterOn: {
-    borderColor: ACCENT,
-  },
+  radioOuterOn: { borderColor: ACCENT },
   radioInner: {
     width: 10,
     height: 10,
@@ -747,10 +759,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
   },
-  radioOuterFillOn: {
-    backgroundColor: ACCENT,
-    borderColor: ACCENT,
-  },
+  radioOuterFillOn: { backgroundColor: ACCENT, borderColor: ACCENT },
   payIconBox: {
     width: 40,
     height: 40,
@@ -759,25 +768,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  paynowLogo: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  payTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  payTitle: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    color: INK,
-  },
-  paySub: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: BODY,
-  },
+  paynowLogo: { fontSize: 11, fontWeight: '800' },
+  payTextCol: { flex: 1, gap: 2 },
+  payTitle: { fontSize: 16, lineHeight: 24, fontWeight: '700', color: INK },
+  paySub: { fontSize: 12, lineHeight: 16, color: BODY },
+
+  // ── Order summary ──
   summaryCard: {
     backgroundColor: SUMMARY_BG,
     borderRadius: 16,
@@ -792,14 +788,32 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     color: INK,
   },
+  sellerSummaryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  sellerSummaryName: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: ACCENT,
+  },
+  sellerDivider: {
+    height: 1,
+    backgroundColor: BORDER_SOFT,
+    marginVertical: 12,
+  },
   summaryItemRow: {
     flexDirection: 'row',
-    gap: 16,
+    gap: 12,
     alignItems: 'flex-start',
+    marginBottom: 8,
   },
   summaryThumb: {
-    width: 80,
-    height: 80,
+    width: 56,
+    height: 56,
     borderRadius: 8,
     backgroundColor: '#F8EBE7',
   },
@@ -807,28 +821,15 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: BORDER_SOFT,
   },
-  summaryItemText: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
-  },
-  summaryItemTitle: {
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '700',
-    color: INK,
-  },
-  summaryItemSub: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: BODY,
-  },
+  summaryItemText: { flex: 1, minWidth: 0, gap: 2 },
+  summaryItemTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: INK },
+  summaryItemSub: { fontSize: 13, lineHeight: 18, color: BODY },
   summaryItemPrice: {
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '700',
     color: ACCENT,
-    marginTop: 4,
+    marginTop: 2,
   },
   priceBlock: {
     paddingTop: 24,
@@ -841,16 +842,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  priceLabel: {
-    fontSize: 16,
-    lineHeight: 24,
-    color: BODY,
-  },
-  priceValue: {
-    fontSize: 16,
-    lineHeight: 24,
-    color: BODY,
-  },
+  priceLabel: { fontSize: 16, lineHeight: 24, color: BODY },
+  priceValue: { fontSize: 16, lineHeight: 24, color: BODY },
   totalBlock: {
     paddingTop: 24,
     borderTopWidth: 1,
@@ -879,12 +872,7 @@ const styles = StyleSheet.create({
     backgroundColor: CARD_SOFT,
     borderRadius: 12,
   },
-  noteText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 20,
-    color: BODY,
-  },
+  noteText: { flex: 1, fontSize: 12, lineHeight: 20, color: BODY },
   ctaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -899,19 +887,26 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     elevation: 6,
   },
-  ctaText: {
-    fontSize: 18,
-    lineHeight: 28,
-    fontWeight: '700',
-    color: '#FFFFFF',
+  ctaText: { fontSize: 18, lineHeight: 28, fontWeight: '700', color: '#FFFFFF' },
+  legalText: { fontSize: 11, lineHeight: 16, color: BODY, textAlign: 'center' },
+  link: { textDecorationLine: 'underline' },
+
+  // ── Empty state ──
+  emptyCenter: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 32,
+    gap: 12,
   },
-  legalText: {
-    fontSize: 11,
-    lineHeight: 16,
-    color: BODY,
-    textAlign: 'center',
+  emptyTitle: { fontSize: 20, fontWeight: '800', color: INK, textAlign: 'center' },
+  emptySub: { fontSize: 15, lineHeight: 22, color: BODY, textAlign: 'center' },
+  emptyBtn: {
+    marginTop: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 28,
+    borderRadius: 12,
+    backgroundColor: ACCENT,
   },
-  link: {
-    textDecorationLine: 'underline',
-  },
+  emptyBtnText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
 });

@@ -259,7 +259,7 @@ export default function OrderProgressScreen() {
           <View style={styles.headerSide}>
             <BackButtonChrome style={styles.glassBackButton}>
               <Pressable
-                onPress={() => router.back()}
+                onPress={() => router.replace('/(tabs)/(marketplace)' as const)}
                 accessibilityRole="button"
                 accessibilityLabel="Back"
                 hitSlop={12}
@@ -308,7 +308,7 @@ export default function OrderProgressScreen() {
 
             <View style={styles.ctaBlock}>
               <Pressable
-                onPress={() => router.back()}
+                onPress={() => router.replace('/(tabs)/(marketplace)' as const)}
                 accessibilityRole="button"
                 accessibilityLabel="Browse marketplace"
                 style={({ pressed }) => [styles.primaryBtnWrap, pressed && { opacity: 0.92 }]}>

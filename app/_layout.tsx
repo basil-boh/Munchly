@@ -13,6 +13,7 @@ enableFreeze(false);
 import { ui } from '@/components/ui/theme';
 import { GluestackAppProvider } from '@/components/ui/GluestackAppProvider';
 import { AuthProvider } from '@/contexts/AuthContext';
+import { CartProvider } from '@/contexts/CartContext';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -48,7 +49,9 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <GluestackAppProvider>
           <AuthProvider>
-            <RootLayoutNav />
+            <CartProvider>
+              <RootLayoutNav />
+            </CartProvider>
           </AuthProvider>
         </GluestackAppProvider>
       </SafeAreaProvider>

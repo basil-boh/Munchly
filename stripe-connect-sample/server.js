@@ -508,25 +508,35 @@ app.get('/api/products', async (req, res) => {
 // the `mealprep://` deep-link scheme.
 app.post('/api/checkout', async (req, res) => {
   try {
-    const { productName, unitAmount, currency, quantity, connectedAccountId, mobile, metadata } = req.body;
+    const {
+      lineItems,
+      productName, unitAmount, quantity,
+      currency, connectedAccountId, mobile, metadata,
+    } = req.body;
 
-    if (!productName || !unitAmount || !connectedAccountId) {
+    // Support both the new multi-item format (lineItems array) and
+    // the legacy single-item format (productName + unitAmount + quantity).
+    const items = Array.isArray(lineItems) && lineItems.length
+      ? lineItems
+      : productName && unitAmount
+        ? [{ name: productName, unitAmount, quantity: quantity || 1 }]
+        : null;
+
+    if (!items || !connectedAccountId) {
       return res.status(400).json({
-        error: 'productName, unitAmount, and connectedAccountId are required.',
+        error: 'lineItems (or productName + unitAmount) and connectedAccountId are required.',
       });
     }
 
-    const qty = quantity || 1;
-
     // Stripe processing fee for Singapore: 3.4% + S$0.50.
     // See https://stripe.com/sg/pricing for current rates.
-    const lineTotal = unitAmount * qty;
+    const lineTotal = items.reduce(
+      (sum, item) => sum + item.unitAmount * (item.quantity || 1),
+      0,
+    );
     const stripeFee = Math.round(lineTotal * 0.034 + 50);
 
     // Platform fee: 10% of the line-item total + Stripe processing fee.
-    // This effectively passes Stripe's fees to the vendor since the
-    // platform pays Stripe (fees_collector: 'application') but recoups
-    // the cost through a larger application_fee_amount.
     const applicationFeeAmount = Math.round(lineTotal * 0.1) + stripeFee;
 
     // Choose URLs based on whether the caller is the mobile app or web storefront.
@@ -537,7 +547,7 @@ app.post('/api/checkout', async (req, res) => {
       ? `${ROOT_URL}/api/checkout/mobile-cancel`
       : `${ROOT_URL}/storefront.html`;
 
-    // Optional metadata (strings only) — mobile app passes order fields to recover after deep-link return.
+    // Optional metadata (strings only).
     const meta =
       metadata && typeof metadata === 'object' && !Array.isArray(metadata)
         ? Object.fromEntries(
@@ -546,16 +556,14 @@ app.post('/api/checkout', async (req, res) => {
         : {};
 
     const session = await stripeClient.checkout.sessions.create({
-      line_items: [
-        {
-          price_data: {
-            currency: currency || 'sgd',
-            product_data: { name: productName },
-            unit_amount: unitAmount,
-          },
-          quantity: qty,
+      line_items: items.map((item) => ({
+        price_data: {
+          currency: currency || 'sgd',
+          product_data: { name: item.name },
+          unit_amount: item.unitAmount,
         },
-      ],
+        quantity: item.quantity || 1,
+      })),
 
       payment_intent_data: {
         application_fee_amount: applicationFeeAmount,
@@ -572,7 +580,8 @@ app.post('/api/checkout', async (req, res) => {
 
     console.log(
       `[checkout] Created session ${session.id} — ` +
-        `$${(unitAmount * qty) / 100} with $${applicationFeeAmount / 100} fee → ${connectedAccountId}`
+        `$${lineTotal / 100} (${items.length} line item(s)) ` +
+        `with $${applicationFeeAmount / 100} fee → ${connectedAccountId}`
     );
     res.json({ url: session.url, sessionId: session.id });
   } catch (err) {

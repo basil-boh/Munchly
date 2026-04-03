@@ -17,6 +17,7 @@ import {
 
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCart } from '@/contexts/CartContext';
 import { ensureUserProfile, isListingSaved, saveListing, unsaveListing } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
@@ -106,6 +107,7 @@ type Props = {
 export function ListingDetailContent({ listing, variant, heroHeight, onCloseSheet }: Props) {
   const router = useRouter();
   const { user } = useAuth();
+  const { addItem, items: cartItems } = useCart();
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
@@ -150,8 +152,17 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
   }, [user, listing, saved, router]);
 
   const addToCart = useCallback(() => {
-    router.push({ pathname: '/cart', params: { listingId: listing.id } });
-  }, [router, listing.id]);
+    addItem(listing);
+    const newQty = (cartItems.find((i) => i.listingId === listing.id)?.quantity ?? 0) + 1;
+    Alert.alert(
+      'Added to cart',
+      `${listing.title}${newQty > 1 ? ` × ${newQty}` : ''}`,
+      [
+        { text: 'Continue', style: 'cancel' },
+        { text: 'View cart', onPress: () => router.push('/cart') },
+      ],
+    );
+  }, [addItem, listing, cartItems, router]);
 
   return (
     <View>
