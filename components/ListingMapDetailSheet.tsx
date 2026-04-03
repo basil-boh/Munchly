@@ -23,6 +23,7 @@ import {
   ListingDetailContent,
   ListingDetailLoading,
   ListingSheetDismiss,
+  useCartAddedToast,
 } from '@/components/ListingDetailContent';
 import { ui } from '@/components/ui/theme';
 import { fetchListingById } from '@/lib/api';
@@ -42,6 +43,8 @@ export function ListingMapDetailSheet({ pin, onClose }: Props) {
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
   const heroHeight = winW * LISTING_DETAIL_HERO_HEIGHT_RATIO;
+
+  const { showCartToast, toastElement } = useCartAddedToast({ variant: 'sheet', onCloseSheet: onClose });
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -107,6 +110,7 @@ export function ListingMapDetailSheet({ pin, onClose }: Props) {
           variant="sheet"
           heroHeight={heroHeight}
           onCloseSheet={onClose}
+          onAddedToCart={showCartToast}
         />
       ) : (
         <View>
@@ -151,11 +155,15 @@ export function ListingMapDetailSheet({ pin, onClose }: Props) {
       presentationStyle={Platform.OS === 'ios' ? 'formSheet' : 'fullScreen'}
       onRequestClose={onClose}>
       {Platform.OS === 'ios' ? (
-        <View style={styles.iosRoot}>{iosBody}</View>
+        <View style={styles.iosRoot}>
+          {iosBody}
+          {toastElement}
+        </View>
       ) : (
         <View style={styles.androidRoot}>
           <RNPressable style={styles.androidBackdrop} onPress={onClose} accessibilityLabel="Dismiss sheet" />
           <View style={styles.androidCard}>{androidBody}</View>
+          {toastElement}
         </View>
       )}
     </Modal>

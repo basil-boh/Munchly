@@ -21,6 +21,7 @@ import {
   formatListingPrice,
   LISTING_DETAIL_HERO_HEIGHT_RATIO,
   ListingDetailContent,
+  useCartAddedToast,
 } from '@/components/ListingDetailContent';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
@@ -65,6 +66,8 @@ export default function ListingDetailScreen() {
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
   const heroHeight = winW * LISTING_DETAIL_HERO_HEIGHT_RATIO;
+
+  const { showCartToast, toastElement } = useCartAddedToast({ variant: 'screen' });
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [relatedListings, setRelatedListings] = useState<Listing[]>([]);
@@ -205,7 +208,7 @@ export default function ListingDetailScreen() {
             <View style={[styles.topNavSide, { zIndex: 1 }]} />
           </View>
 
-          <ListingDetailContent listing={listing} variant="screen" heroHeight={heroHeight} />
+          <ListingDetailContent listing={listing} variant="screen" heroHeight={heroHeight} onAddedToCart={showCartToast} />
 
           {relatedListings.length > 0 ? (
             <View style={styles.relatedSection}>
@@ -237,6 +240,7 @@ export default function ListingDetailScreen() {
             </View>
           ) : null}
         </ScrollView>
+        {toastElement}
       </LinearGradient>
     </Screen>
   );

@@ -27,6 +27,7 @@ import type { Listing } from '@/lib/types';
 export const LISTING_DETAIL_HERO_HEIGHT_RATIO = 487.5 / 390;
 
 const ADD_TO_CART = '#F26B38';
+const TOAST_SUCCESS = '#22C55E';
 
 const GLASS_CHROME_SIZE = 44;
 const GLASS_CHROME_RADIUS = GLASS_CHROME_SIZE / 2;
@@ -94,93 +95,127 @@ export function ListingSheetDismiss({ onPress }: { onPress: () => void }) {
   );
 }
 
+export type CartToastData = {
+  title: string;
+  quantity: number;
+  cartCount: number;
+  imageUrl: string | null;
+};
+
+export function useCartAddedToast(options: {
+  variant: ListingDetailContentVariant;
+  onCloseSheet?: () => void;
+}) {
+  const router = useRouter();
+  const [data, setData] = useState<CartToastData | null>(null);
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(12)).current;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const dismiss = useCallback(() => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    Animated.parallel([
+      Animated.timing(opacity, { toValue: 0, duration: 180, useNativeDriver: true }),
+      Animated.timing(translateY, { toValue: 12, duration: 180, useNativeDriver: true }),
+    ]).start(({ finished }) => { if (finished) setData(null); });
+  }, [opacity, translateY]);
+
+  const show = useCallback((next: CartToastData) => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    setData(next);
+    opacity.setValue(0);
+    translateY.setValue(12);
+    Animated.parallel([
+      Animated.timing(opacity, { toValue: 1, duration: 220, useNativeDriver: true }),
+      Animated.timing(translateY, { toValue: 0, duration: 220, useNativeDriver: true }),
+    ]).start();
+    timer.current = setTimeout(dismiss, 3000);
+  }, [dismiss, opacity, translateY]);
+
+  const viewCart = useCallback(() => {
+    dismiss();
+    if (options.variant === 'sheet' && options.onCloseSheet) options.onCloseSheet();
+    router.push('/cart');
+  }, [dismiss, options.variant, options.onCloseSheet, router]);
+
+  const toastElement = data ? (
+    <View style={toastStyles.overlay} pointerEvents="box-none">
+      <Animated.View style={[toastStyles.card, { opacity, transform: [{ translateY }] }]}>
+        <View style={toastStyles.topRow}>
+          {data.imageUrl ? (
+            <View style={toastStyles.thumbWrap}>
+              <Image source={{ uri: data.imageUrl }} style={toastStyles.thumb} contentFit="cover" />
+              <View style={toastStyles.thumbBadge} accessibilityElementsHidden>
+                <Ionicons name="checkmark" size={11} color="#FFFFFF" />
+              </View>
+            </View>
+          ) : (
+            <View style={toastStyles.icon}>
+              <Ionicons name="bag-check-outline" size={24} color="#FFFFFF" />
+            </View>
+          )}
+          <View style={toastStyles.textCol}>
+            <Text style={toastStyles.eyebrow}>Added to cart</Text>
+            <Text style={toastStyles.itemTitle} numberOfLines={2}>{data.title}</Text>
+            <Text style={toastStyles.meta}>
+              {data.quantity > 1 ? `Qty ${data.quantity} · ` : ''}
+              {data.cartCount} {data.cartCount === 1 ? 'item' : 'items'} in your cart
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss"
+            hitSlop={10}
+            onPress={dismiss}
+            style={({ pressed }) => [toastStyles.dismissBtn, pressed && toastStyles.dismissBtnPressed]}>
+            <Ionicons name="close" size={18} color="#9CA3AF" />
+          </Pressable>
+        </View>
+        <View style={toastStyles.actions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View cart"
+            onPress={viewCart}
+            style={({ pressed }) => [toastStyles.primaryBtn, pressed && toastStyles.primaryBtnPressed]}>
+            <Text style={toastStyles.primaryBtnText}>View cart</Text>
+            <Ionicons name="chevron-forward" size={18} color="#FFFFFF" style={toastStyles.primaryChevron} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Continue shopping"
+            onPress={dismiss}
+            style={({ pressed }) => [toastStyles.secondaryBtn, pressed && toastStyles.secondaryBtnPressed]}>
+            <Text style={toastStyles.secondaryBtnText}>Continue</Text>
+          </Pressable>
+        </View>
+      </Animated.View>
+    </View>
+  ) : null;
+
+  return { showCartToast: show, toastElement };
+}
+
 type Props = {
   listing: Listing;
   variant: ListingDetailContentVariant;
   heroHeight: number;
   /** Sheet only: dismiss control in the top-right. */
   onCloseSheet?: () => void;
+  onAddedToCart?: (data: CartToastData) => void;
 };
 
 /**
  * Shared listing body: hero + main panel (matches marketplace listing detail, without “more from seller”).
  */
-export function ListingDetailContent({ listing, variant, heroHeight, onCloseSheet }: Props) {
+export function ListingDetailContent({ listing, variant, heroHeight, onCloseSheet, onAddedToCart }: Props) {
   const router = useRouter();
   const { user } = useAuth();
   const { addItem, items: cartItems, itemCount } = useCart();
   const [saved, setSaved] = useState(false);
-
-  type CartToastState = {
-    title: string;
-    quantity: number;
-    cartCount: number;
-  } | null;
-
-  const [cartToast, setCartToast] = useState<CartToastState>(null);
-  const toastOpacity = useRef(new Animated.Value(0)).current;
-  const toastTranslateY = useRef(new Animated.Value(12)).current;
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
-  }, []);
-
-  const dismissCartToast = useCallback(() => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = null;
-    }
-
-    Animated.parallel([
-      Animated.timing(toastOpacity, {
-        toValue: 0,
-        duration: 180,
-        useNativeDriver: true,
-      }),
-      Animated.timing(toastTranslateY, {
-        toValue: 12,
-        duration: 180,
-        useNativeDriver: true,
-      }),
-    ]).start(({ finished }) => {
-      if (finished) setCartToast(null);
-    });
-  }, [toastOpacity, toastTranslateY]);
-
-  const showCartToast = useCallback(
-    (next: NonNullable<CartToastState>) => {
-      if (toastTimerRef.current) {
-        clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = null;
-      }
-
-      setCartToast(next);
-
-      toastOpacity.setValue(0);
-      toastTranslateY.setValue(12);
-
-      Animated.parallel([
-        Animated.timing(toastOpacity, {
-          toValue: 1,
-          duration: 220,
-          useNativeDriver: true,
-        }),
-        Animated.timing(toastTranslateY, {
-          toValue: 0,
-          duration: 220,
-          useNativeDriver: true,
-        }),
-      ]).start();
-
-      toastTimerRef.current = setTimeout(() => {
-        dismissCartToast();
-      }, 3000);
-    },
-    [dismissCartToast, toastOpacity, toastTranslateY],
-  );
 
   useEffect(() => {
     if (!user?.id || !listing?.id || !isSupabaseConfigured) return;
@@ -226,16 +261,14 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
   const addToCart = useCallback(() => {
     addItem(listing);
     const newQty = (cartItems.find((i) => i.listingId === listing.id)?.quantity ?? 0) + 1;
-
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-
-    // Keep the toast self-contained and non-blocking (no modal alerts).
-    showCartToast({
+    onAddedToCart?.({
       title: listing.title,
       quantity: newQty,
       cartCount: itemCount + 1,
+      imageUrl: listing.image_url ?? null,
     });
-  }, [addItem, listing, cartItems, itemCount, showCartToast]);
+  }, [addItem, listing, cartItems, itemCount, onAddedToCart]);
 
   return (
     <View style={styles.toastRoot}>
@@ -319,55 +352,6 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
         </View>
       </View>
 
-      {cartToast ? (
-        <View style={styles.toastOverlay} pointerEvents="box-none">
-          <Animated.View style={[styles.toastCard, { opacity: toastOpacity, transform: [{ translateY: toastTranslateY }] }]}>
-            <View style={styles.toastTopRow}>
-              <View style={styles.toastIcon}>
-                <Ionicons name="cart-outline" size={18} color="#FFFFFF" />
-              </View>
-              <View style={styles.toastTextCol}>
-                <Text style={styles.toastTitle}>Added to cart</Text>
-                <Text style={styles.toastSub} numberOfLines={1}>
-                  {cartToast.title}
-                  {cartToast.quantity > 1 ? ` × ${cartToast.quantity}` : ''} • {cartToast.cartCount}{' '}
-                  {cartToast.cartCount === 1 ? 'item' : 'items'}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss added to cart toast"
-                hitSlop={10}
-                onPress={dismissCartToast}
-                style={styles.toastDismissBtn}>
-                <Ionicons name="close" size={18} color={ui.listingAccent} />
-              </Pressable>
-            </View>
-
-            <View style={styles.toastActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="View cart"
-                onPress={() => {
-                  dismissCartToast();
-                  if (variant === 'sheet' && onCloseSheet) onCloseSheet();
-                  router.push('/cart');
-                }}
-                style={({ pressed }) => [styles.toastPrimaryBtn, pressed && styles.toastPrimaryBtnPressed]}>
-                <Text style={styles.toastPrimaryBtnText}>View cart</Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Continue shopping"
-                onPress={dismissCartToast}
-                style={({ pressed }) => [styles.toastSecondaryBtn, pressed && styles.toastSecondaryBtnPressed]}>
-                <Text style={styles.toastSecondaryBtnText}>Continue</Text>
-              </Pressable>
-            </View>
-          </Animated.View>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -503,62 +487,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  // ── Added to cart toast ──
-  toastOverlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 12,
-    paddingHorizontal: 16,
-  },
-  toastCard: {
-    backgroundColor: 'rgba(255,255,255,0.96)',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0,0,0,0.08)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    elevation: 6,
-  },
-  toastTopRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  toastIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: ADD_TO_CART,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toastTextCol: { flex: 1, minWidth: 0, gap: 2 },
-  toastTitle: { fontSize: 14, lineHeight: 18, fontWeight: '800', color: ui.listingTitle },
-  toastSub: { fontSize: 12, lineHeight: 16, color: ui.listingBody, fontWeight: '600' },
-  toastDismissBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  toastActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  toastPrimaryBtn: {
-    flex: 1,
-    backgroundColor: ADD_TO_CART,
-    borderRadius: 12,
-    paddingVertical: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toastPrimaryBtnPressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
-  toastPrimaryBtnText: { fontSize: 14, lineHeight: 18, fontWeight: '800', color: '#FFFFFF' },
-  toastSecondaryBtn: {
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(169,55,2,0.35)',
-    backgroundColor: 'rgba(242,107,56,0.06)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toastSecondaryBtnPressed: { opacity: 0.9, transform: [{ scale: 0.99 }] },
-  toastSecondaryBtnText: { fontSize: 14, lineHeight: 18, fontWeight: '800', color: ADD_TO_CART },
   sellerCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -641,4 +569,124 @@ const styles = StyleSheet.create({
     color: ui.listingBody,
     flex: 1,
   },
+});
+
+const toastStyles = StyleSheet.create({
+  overlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+  },
+  card: {
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
+    padding: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  topRow: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'flex-start',
+  },
+  thumbWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: ui.surface2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+  },
+  thumb: {
+    width: '100%',
+    height: '100%',
+  },
+  thumbBadge: {
+    position: 'absolute',
+    right: 3,
+    bottom: 3,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: TOAST_SUCCESS,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  icon: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: TOAST_SUCCESS,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textCol: { flex: 1, minWidth: 0, gap: 3, paddingTop: 1 },
+  eyebrow: {
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    color: TOAST_SUCCESS,
+  },
+  itemTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: ui.listingTitle,
+  },
+  meta: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: ui.textMuted,
+    fontWeight: '600',
+  },
+  dismissBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    marginTop: -2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.04)',
+  },
+  dismissBtnPressed: { opacity: 0.75 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  primaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: ADD_TO_CART,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  primaryBtnPressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
+  primaryBtnText: { fontSize: 15, lineHeight: 20, fontWeight: '800', color: '#FFFFFF' },
+  primaryChevron: { marginLeft: 2, opacity: 0.95 },
+  secondaryBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.12)',
+    backgroundColor: 'rgba(0, 0, 0, 0.03)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnPressed: { opacity: 0.9, transform: [{ scale: 0.99 }] },
+  secondaryBtnText: { fontSize: 15, lineHeight: 20, fontWeight: '800', color: ui.textMuted },
 });

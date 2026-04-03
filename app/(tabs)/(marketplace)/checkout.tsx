@@ -14,7 +14,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type ViewStyle,
 } from 'react-native';
@@ -42,9 +41,6 @@ const SUMMARY_BG = '#F8EBE7';
 const CARD_SOFT = '#FEF1ED';
 const BORDER_SOFT = 'rgba(224, 192, 181, 0.2)';
 const BORDER_SOFT_STRONG = 'rgba(224, 192, 181, 0.4)';
-const PLACEHOLDER = '#6B7280';
-const RADIO_BORDER = '#8C7168';
-const PAYNOW_GREEN = '#00B14F';
 
 const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 
@@ -121,9 +117,8 @@ export default function CheckoutScreen() {
   const { user, loading: authLoading } = useAuth();
   const { items: cartItems, clearCart } = useCart();
 
-  const [delivery, setDelivery] = useState<'standard' | 'pickup'>('standard');
-  const [payment, setPayment] = useState<'card' | 'paynow' | 'apple'>('apple');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
+  // Checkout is pickup-only for now (Stripe will handle delivery/payment details).
+  const delivery: 'pickup' = 'pickup';
   const [placingOrder, setPlacingOrder] = useState(false);
 
   const sellerGroups = useMemo(() => groupBySeller(cartItems), [cartItems]);
@@ -155,11 +150,6 @@ export default function CheckoutScreen() {
       ]);
       return;
     }
-    const addr = deliveryAddress.trim();
-    if (delivery === 'standard' && addr.length === 0) {
-      Alert.alert('Delivery address', 'Enter your full delivery address for standard delivery.');
-      return;
-    }
 
     setPlacingOrder(true);
     try {
@@ -167,7 +157,7 @@ export default function CheckoutScreen() {
       await ensureUserProfile(buyerId, email?.split('@')[0] ?? user.email?.split('@')[0] ?? 'You');
 
       const groups = groupBySeller(cartItems);
-      const deliveryAddr = delivery === 'standard' ? addr : null;
+      const deliveryAddr = null;
 
       // Build per-seller order data and Stripe line items in one pass.
       const allLineItems: { name: string; unitAmount: number; quantity: number }[] = [];
@@ -314,8 +304,6 @@ export default function CheckoutScreen() {
     cartItems,
     authLoading,
     user,
-    deliveryAddress,
-    delivery,
     router,
     clearCart,
     hasMultipleSellers,
@@ -416,126 +404,23 @@ export default function CheckoutScreen() {
                 <Text style={styles.stepTitle}>Delivery option</Text>
               </View>
 
-              <Pressable
-                style={[
-                  styles.deliveryCardBase,
-                  styles.deliveryCardStandard,
-                  delivery === 'standard' ? styles.deliveryCardSelected : styles.deliveryCardIdle,
-                ]}
-                onPress={() => setDelivery('standard')}
-                accessibilityRole="button"
-                accessibilityState={{ selected: delivery === 'standard' }}>
-                <View style={styles.deliveryCardTop}>
-                  <Ionicons name="cube-outline" size={22} color={ACCENT} />
-                  <Ionicons
-                    name={delivery === 'standard' ? 'radio-button-on' : 'radio-button-off'}
-                    size={20}
-                    color={ACCENT}
-                  />
-                </View>
-                <Text style={styles.deliveryCardTitle}>Standard Delivery</Text>
-                <Text style={styles.deliveryCardSub}>
-                  Singapore-wide (2–3 days)
-                  {hasMultipleSellers ? ` · ${formatSgd(SHIPPING_CENTS)} per seller` : ''}
-                </Text>
-              </Pressable>
-
-              <Pressable
+              <View
                 style={[
                   styles.deliveryCardBase,
                   styles.deliveryCardPickupBg,
-                  delivery === 'pickup' ? styles.deliveryCardSelected : styles.deliveryCardIdle,
-                ]}
-                onPress={() => setDelivery('pickup')}
-                accessibilityRole="button"
-                accessibilityState={{ selected: delivery === 'pickup' }}>
+                  styles.deliveryCardSelected,
+                ]}>
                 <View style={styles.deliveryCardTop}>
                   <Ionicons name="storefront-outline" size={18} color={BODY} />
                   <Ionicons
-                    name={delivery === 'pickup' ? 'radio-button-on' : 'radio-button-off'}
+                    name={'radio-button-on'}
                     size={20}
                     color={BODY}
                   />
                 </View>
                 <Text style={styles.deliveryCardTitle}>Self-Pickup</Text>
-                <Text style={styles.deliveryCardSub}>Collect from Maker&apos;s Studio</Text>
-              </Pressable>
-
-              <View style={styles.addressBlock}>
-                <Text style={styles.inputLabel}>DELIVERY ADDRESS</Text>
-                <TextInput
-                  style={styles.addressInput}
-                  placeholder="Full Address in Singapore"
-                  placeholderTextColor={PLACEHOLDER}
-                  editable={delivery === 'standard'}
-                  value={deliveryAddress}
-                  onChangeText={setDeliveryAddress}
-                />
+                <Text style={styles.deliveryCardSub}>Collect from Seller&apos;s Location</Text>
               </View>
-            </View>
-
-            {/* ── Step 2: Payment ── */}
-            <View style={styles.sectionGap}>
-              <View style={styles.stepRow}>
-                <View style={styles.stepBadge}>
-                  <Text style={styles.stepBadgeText}>2</Text>
-                </View>
-                <Text style={styles.stepTitle}>Payment method</Text>
-              </View>
-
-              <Pressable
-                style={styles.payRow}
-                onPress={() => setPayment('card')}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: payment === 'card' }}>
-                <View style={[styles.radioOuter, payment === 'card' && styles.radioOuterOn]}>
-                  {payment === 'card' ? <View style={styles.radioInner} /> : null}
-                </View>
-                <View style={styles.payIconBox}>
-                  <Ionicons name="card-outline" size={20} color={ACCENT} />
-                </View>
-                <View style={styles.payTextCol}>
-                  <Text style={styles.payTitle}>Credit / Debit</Text>
-                  <Text style={styles.paySub}>Visa, Mastercard, Amex</Text>
-                </View>
-              </Pressable>
-
-              <Pressable
-                style={styles.payRow}
-                onPress={() => setPayment('paynow')}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: payment === 'paynow' }}>
-                <View style={[styles.radioOuter, payment === 'paynow' && styles.radioOuterOn]}>
-                  {payment === 'paynow' ? <View style={styles.radioInner} /> : null}
-                </View>
-                <View style={styles.payIconBox}>
-                  <Text style={[styles.paynowLogo, { color: PAYNOW_GREEN }]}>PayNow</Text>
-                </View>
-                <View style={styles.payTextCol}>
-                  <Text style={styles.payTitle}>PayNow</Text>
-                  <Text style={styles.paySub}>QR or UEN</Text>
-                </View>
-              </Pressable>
-
-              <Pressable
-                style={styles.payRow}
-                onPress={() => setPayment('apple')}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: payment === 'apple' }}>
-                <View
-                  style={[styles.radioOuterFill, payment === 'apple' && styles.radioOuterFillOn]}>
-                  {payment === 'apple' ? (
-                    <Ionicons name="checkmark" size={14} color="#FFFFFF" />
-                  ) : null}
-                </View>
-                <View style={styles.payIconBox}>
-                  <Ionicons name="logo-apple" size={22} color={INK} />
-                </View>
-                <View style={styles.payTextCol}>
-                  <Text style={styles.payTitle}>Apple Pay</Text>
-                  <Text style={styles.paySub}>One-tap checkout</Text>
-                </View>
-              </Pressable>
             </View>
 
             {/* ── Order Summary ── */}
@@ -586,12 +471,6 @@ export default function CheckoutScreen() {
                 <View style={styles.priceRow}>
                   <Text style={styles.priceLabel}>Subtotal</Text>
                   <Text style={styles.priceValue}>{formatSgd(subtotalCents)}</Text>
-                </View>
-                <View style={styles.priceRow}>
-                  <Text style={styles.priceLabel}>
-                    Shipping{hasMultipleSellers ? ` (×${numSellers} sellers)` : ''}
-                  </Text>
-                  <Text style={styles.priceValue}>{formatSgd(totalShippingCents)}</Text>
                 </View>
                 <View style={styles.priceRow}>
                   <Text style={styles.priceLabel}>GST (9%)</Text>
@@ -736,76 +615,6 @@ const styles = StyleSheet.create({
   },
   deliveryCardTitle: { fontSize: 16, lineHeight: 24, fontWeight: '700', color: INK },
   deliveryCardSub: { fontSize: 14, lineHeight: 20, color: BODY, marginTop: 4 },
-  addressBlock: { alignItems: 'flex-end', gap: 4, paddingTop: 8 },
-  inputLabel: {
-    alignSelf: 'flex-start',
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: BODY,
-    marginBottom: 4,
-  },
-  addressInput: {
-    width: '100%',
-    height: 47,
-    backgroundColor: CARD_SOFT,
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    fontSize: 16,
-    lineHeight: 20,
-    color: INK,
-  },
-  payRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    gap: 16,
-  },
-  radioOuter: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: RADIO_BORDER,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  radioOuterOn: { borderColor: ACCENT },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: ACCENT,
-  },
-  radioOuterFill: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: RADIO_BORDER,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  radioOuterFillOn: { backgroundColor: ACCENT, borderColor: ACCENT },
-  payIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 4,
-    backgroundColor: '#F8EBE7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  paynowLogo: { fontSize: 11, fontWeight: '800' },
-  payTextCol: { flex: 1, gap: 2 },
-  payTitle: { fontSize: 16, lineHeight: 24, fontWeight: '700', color: INK },
-  paySub: { fontSize: 12, lineHeight: 16, color: BODY },
   summaryCard: {
     backgroundColor: SUMMARY_BG,
     borderRadius: 16,
