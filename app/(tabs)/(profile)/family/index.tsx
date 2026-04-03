@@ -325,8 +325,8 @@ export default function FamilyHomeScreen() {
                 </Pressable>
               </MealPlannerBackChrome>
             </View>
-            <Text style={[styles.hearthMark, styles.hearthMarkCenter]} numberOfLines={1}>
-              Hearth
+            <Text style={[styles.emberMark, styles.emberMarkCenter]} numberOfLines={1}>
+              Ember
             </Text>
             <View style={styles.headerNavSide}>
               <Pressable
@@ -345,7 +345,7 @@ export default function FamilyHomeScreen() {
           <View style={styles.heroBlock}>
             <Text style={styles.heroTitle}>Meal Planner</Text>
             <Text style={styles.heroSubtitle}>
-              Curating the perfect dinner for your hearth. Based on who&apos;s at the table tonight.
+              Curating the perfect dinner for your home. Based on who&apos;s at the table tonight.
             </Text>
           </View>
         </LinearGradient>
@@ -638,14 +638,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  hearthMark: {
+  emberMark: {
     fontSize: 24,
     lineHeight: 32,
     fontWeight: '800',
     letterSpacing: -0.6,
     color: c.rust,
   },
-  hearthMarkCenter: {
+  emberMarkCenter: {
     flex: 1,
     minWidth: 0,
     textAlign: 'center',

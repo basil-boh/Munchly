@@ -219,7 +219,7 @@ export default function SellerDashboardScreen() {
                 },
               ]}
               numberOfLines={1}>
-              Hearth
+              Ember
             </Text>
             <View style={[styles.topNavSide, { zIndex: 1 }]}>
               {avatarUrl ? (

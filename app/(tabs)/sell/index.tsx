@@ -15,8 +15,10 @@ import {
   Pressable,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { StoreLocationField } from '@/components/StoreLocationField';
@@ -103,6 +105,8 @@ function StepHeader({ step, title }: { step: number; title: string }) {
 export default function SellScreen() {
   const { user, configured } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
 
   const [myStore, setMyStore] = useState<Store | null>(null);
   const [storeLoading, setStoreLoading] = useState(true);
@@ -431,9 +435,10 @@ export default function SellScreen() {
 
   const showListingFlow = !storeLoading && myStore !== null;
   const showStoreSetupOnly = !storeLoading && myStore === null;
+  const heroHeight = windowWidth / HERO_ASPECT;
 
   return (
-    <Screen variant="market" safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
+    <Screen variant="market" safeAreaEdges={['bottom']}>
       <Modal visible={categoryModal} transparent animationType="fade" onRequestClose={() => setCategoryModal(false)}>
         <View style={styles.modalRoot}>
           <Pressable style={styles.modalBackdrop} onPress={() => setCategoryModal(false)} accessibilityLabel="Close" />
@@ -532,24 +537,31 @@ export default function SellScreen() {
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
         contentContainerStyle={styles.scrollContent}>
-        {/* Hero */}
-        <View style={styles.heroOuter}>
-          <View style={styles.heroClip}>
-            <Image source={SELL_HERO_IMAGE} style={StyleSheet.absoluteFillObject} contentFit="cover" />
-            <LinearGradient
-              colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.7)']}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFillObject}
-            />
-            <View style={styles.heroTextWrap}>
-              <Text style={styles.heroHeadline}>
-                Turn your passion{'\n'}into a curated{'\n'}business
-              </Text>
-            </View>
+        {/* Hero — full screen width, extends into top safe area */}
+        <View
+          style={[
+            styles.heroBleed,
+            {
+              width: windowWidth,
+              marginTop: -insets.top,
+              height: heroHeight + insets.top,
+            },
+          ]}>
+          <Image source={SELL_HERO_IMAGE} style={StyleSheet.absoluteFillObject} contentFit="cover" />
+          <LinearGradient
+            colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.7)']}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={StyleSheet.absoluteFillObject}
+          />
+          <View style={[styles.heroTextWrap, { paddingBottom: 24, paddingHorizontal: 24 }]}>
+            <Text style={styles.heroHeadline}>
+              Turn your passion{'\n'}into a curated{'\n'}business
+            </Text>
           </View>
         </View>
 
+        <View style={styles.scrollInner}>
         {/* Quick metrics */}
         <View style={styles.metricsRow}>
           <Pressable
@@ -855,6 +867,7 @@ export default function SellScreen() {
             </View>
           </>
         ) : null}
+        </View>
       </ScrollView>
     </Screen>
   );
@@ -862,26 +875,22 @@ export default function SellScreen() {
 
 const styles = StyleSheet.create({
   scrollContent: {
-    paddingHorizontal: 16,
     paddingBottom: 48,
-    paddingTop: 8,
     alignItems: 'stretch',
   },
-  heroOuter: {
-    width: '100%',
+  scrollInner: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
     alignSelf: 'stretch',
   },
-  heroClip: {
-    width: '100%',
-    aspectRatio: HERO_ASPECT,
-    borderRadius: 24,
+  heroBleed: {
+    alignSelf: 'center',
     overflow: 'hidden',
     position: 'relative',
   },
   heroTextWrap: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-end',
-    padding: 24,
   },
   heroHeadline: {
     fontSize: 28,

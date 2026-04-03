@@ -205,7 +205,7 @@ export default function ListingDetailScreen() {
                   fontWeight: '800',
                 },
               ]}>
-              Hearth
+              Ember
             </Text>
             <View style={[styles.topNavSide, { zIndex: 1 }]} />
           </View>

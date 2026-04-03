@@ -55,7 +55,12 @@ const p = {
   iconSaved: '#2563EB',
 } as const;
 
-const PROFILE_HERO_GRADIENT = [ui.marketHeroFrom, ui.marketHeroTo] as const;
+/**
+ * Matches Meal Planner (`family/index.tsx`): hero top + Screen + ScrollView use the same cream so
+ * iOS overscroll above the hero is not a white band.
+ */
+const PROFILE_PAGE_BG = ui.marketHeroFrom;
+const PROFILE_HERO_GRADIENT = [ui.marketHeroFrom, ui.marketHeroFrom] as const;
 
 function avatarInitials(email: string | undefined, displayName: string | null): string {
   const n = displayName?.trim();
@@ -178,7 +183,7 @@ export default function ProfileScreen() {
 
   if (!configured) {
     return (
-      <Screen variant="market" safeAreaEdges={['bottom']} bg={ui.marketLightBg}>
+      <Screen variant="market" safeAreaEdges={['bottom']} bg={PROFILE_PAGE_BG}>
         <Box flex={1} justifyContent="center" px="$5" paddingTop={Math.max(insets.top, 12)}>
           <ConfigBanner />
         </Box>
@@ -188,7 +193,7 @@ export default function ProfileScreen() {
 
   if (!user) {
     return (
-      <Screen variant="market" safeAreaEdges={['bottom']} bg={ui.marketLightBg}>
+      <Screen variant="market" safeAreaEdges={['bottom']} bg={PROFILE_PAGE_BG}>
         <VStack flex={1} justifyContent="center" px="$6" space="md" paddingTop={Math.max(insets.top, 16)}>
           <GSText fontSize="$xl" fontWeight="$bold" color={p.ink}>
             Profile
@@ -218,11 +223,12 @@ export default function ProfileScreen() {
   }
 
   return (
-    <Screen variant="market" safeAreaEdges={['bottom']} bg={ui.marketLightBg}>
+    <Screen variant="market" safeAreaEdges={['bottom']} bg={PROFILE_PAGE_BG}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingHorizontal: 24, paddingBottom: scrollBottomPad }]}
         keyboardShouldPersistTaps="handled"
+        contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
         showsVerticalScrollIndicator={false}>
         <LinearGradient
           colors={PROFILE_HERO_GRADIENT}
@@ -230,7 +236,7 @@ export default function ProfileScreen() {
           end={{ x: 0, y: 1 }}
           style={[styles.heroGradient, { paddingTop: insets.top + 6 }]}>
           <View style={styles.headerRow}>
-            <Text style={styles.hearthMark}>Hearth</Text>
+            <Text style={styles.emberMark}>Ember</Text>
             <Pressable
               style={({ pressed }) => [styles.headerIconBtn, pressed && { opacity: 0.85 }]}
               accessibilityRole="button"
@@ -378,7 +384,7 @@ function ActivityRow({
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
-    backgroundColor: ui.marketLightBg,
+    backgroundColor: PROFILE_PAGE_BG,
   },
   scrollContent: {
     gap: 32,
@@ -399,7 +405,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     width: '100%',
   },
-  hearthMark: {
+  emberMark: {
     fontSize: 24,
     lineHeight: 32,
     fontWeight: '800',

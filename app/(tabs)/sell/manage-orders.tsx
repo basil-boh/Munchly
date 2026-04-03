@@ -118,9 +118,8 @@ function activeStatusLabel(status: OrderStatus): string {
   }
 }
 
-function readyStatusLine(order: Order): string {
-  if (order.delivery_method === 'pickup') return 'Waiting for Pickup';
-  return 'Awaiting Courier';
+function readyStatusLine(): string {
+  return 'Waiting for Pickup';
 }
 
 function historyStatusMeta(order: Order): { label: string; variant: 'green' | 'red' | 'muted' } {
@@ -272,15 +271,6 @@ export default function ManageOrdersScreen() {
   const historyOrders = useMemo(
     () => orders.filter((o) => HISTORY_STATUSES.has(o.status)),
     [orders]
-  );
-
-  const waitingPickupCount = useMemo(
-    () => readyOrders.filter((o) => o.delivery_method === 'pickup').length,
-    [readyOrders]
-  );
-  const awaitingCourierCount = useMemo(
-    () => readyOrders.filter((o) => o.delivery_method === 'standard').length,
-    [readyOrders]
   );
 
   const padMetric = (n: number) => (n < 10 ? `0${n}` : String(n));
@@ -475,17 +465,8 @@ export default function ManageOrdersScreen() {
                     <Text style={styles.metricLabelText}>Waiting Pickup</Text>
                   </View>
                   <View style={styles.metricValueRow}>
-                    <Text style={styles.metricValueNum}>{padMetric(waitingPickupCount)}</Text>
+                    <Text style={styles.metricValueNum}>{padMetric(readyOrders.length)}</Text>
                     <Ionicons name="trending-up" size={14} color={METRIC_ACCENT} />
-                  </View>
-                </View>
-                <View style={styles.metricTile}>
-                  <View style={styles.metricLabelBlock}>
-                    <Text style={styles.metricLabelTextWide}>Awaiting Courier</Text>
-                  </View>
-                  <View style={styles.metricValueRow}>
-                    <Text style={styles.metricValueNum}>{padMetric(awaitingCourierCount)}</Text>
-                    <Ionicons name="caret-up" size={14} color={METRIC_ACCENT} />
                   </View>
                 </View>
               </View>
@@ -503,7 +484,7 @@ export default function ManageOrdersScreen() {
                   <Ionicons name="checkmark-done-outline" size={40} color={METRIC_ACCENT} />
                   <Text style={styles.activePlaceholderTitle}>All caught up</Text>
                   <Text style={styles.activePlaceholderBody}>
-                    When an order is ready for pickup or courier, it will appear here.
+                    When an order is ready for pickup, it will appear here.
                   </Text>
                 </View>
               ) : (
@@ -543,7 +524,7 @@ export default function ManageOrdersScreen() {
                         </View>
                       )}
                       {!showTimeOnly ? null : <Text style={styles.customerName}>{name}</Text>}
-                      <Text style={styles.statusLine}>{readyStatusLine(order)}</Text>
+                      <Text style={styles.statusLine}>{readyStatusLine()}</Text>
                       <Text style={styles.orderId}>Order #{order.order_number}</Text>
 
                       <View style={styles.lineItems}>
@@ -906,16 +887,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: METRIC_LABEL,
     fontWeight: '400',
-  },
-  metricLabelTextWide: {
-    fontFamily: Platform.select({ ios: 'PlusJakartaSans-Regular', default: 'System' }),
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: METRIC_LABEL,
-    fontWeight: '400',
-    maxWidth: 121,
   },
   metricValueRow: {
     flexDirection: 'row',

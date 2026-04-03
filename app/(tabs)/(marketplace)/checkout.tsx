@@ -262,7 +262,12 @@ export default function CheckoutScreen() {
         await WebBrowser.openBrowserAsync(url);
 
         // If the OS returns without a deep-link, verify manually.
+        // Skip if the deep link already navigated to checkout-complete.
         try {
+          const doneKey = `@ember/checkout_done_${sessionId}`;
+          const alreadyHandled = await AsyncStorage.getItem(doneKey);
+          if (alreadyHandled) return;
+
           const session = await getCheckoutSession(sessionId);
           if (session.paymentStatus === 'paid') {
             router.replace(

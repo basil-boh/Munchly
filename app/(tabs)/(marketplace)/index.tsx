@@ -398,8 +398,8 @@ export default function MarketplaceScreen() {
           }}>
           <HStack alignItems="flex-start" justifyContent="space-between" space="md" width="100%">
             <Box flex={1} minWidth={0} pr="$1">
-              <ScreenTitle tone="onLight" mb="$0" numberOfLines={2}>
-                Hidden gems 
+              <ScreenTitle tone="onLight" color={ui.accent} mb="$0" numberOfLines={2}>
+                Ember
               </ScreenTitle>
             </Box>
             <HStack alignItems="center" space="md" flexShrink={0} pt="$0.5">
