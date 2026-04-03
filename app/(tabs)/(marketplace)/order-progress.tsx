@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -16,16 +17,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OrderProgressEmptyIllustration } from '@/components/icons/OrderProgressEmptyIllustration';
 import { Screen } from '@/components/ui/Screen';
+import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchBuyerOrders } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Order, OrderStatus } from '@/lib/types';
 
-const PAGE_BG = '#F8EBE7';
 const TITLE = '#201A18';
 const BODY = '#58423A';
 const ACCENT = '#A93702';
 const PRIMARY_CTA = '#F26B38';
+const WARM_BROWN = '#7A5C46';
 
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
@@ -192,7 +194,7 @@ function OrderCard({ order }: { order: Order }) {
       <View style={styles.orderCardTop}>
         <View style={styles.orderNumberBlock}>
           <View style={styles.orderIconWrap}>
-            <Ionicons name="receipt-outline" size={20} color={ACCENT} />
+            <Ionicons name="receipt-outline" size={20} color={WARM_BROWN} />
           </View>
           <View style={styles.orderNumberTextCol}>
             <Text style={styles.orderNumberLabel}>Order</Text>
@@ -209,7 +211,7 @@ function OrderCard({ order }: { order: Order }) {
 
       <View style={styles.sellerChip}>
         <View style={styles.sellerChipIcon}>
-          <Ionicons name="storefront-outline" size={18} color={ACCENT} />
+          <Ionicons name="storefront-outline" size={18} color={WARM_BROWN} />
         </View>
         <View style={styles.sellerChipText}>
           <Text style={styles.sellerChipOverline}>From</Text>
@@ -244,7 +246,7 @@ function OrderCard({ order }: { order: Order }) {
           <Ionicons
             name={order.delivery_method === 'pickup' ? 'bag-handle-outline' : 'bicycle-outline'}
             size={16}
-            color={ACCENT}
+            color={WARM_BROWN}
           />
           <Text style={styles.deliveryPillText}>
             {order.delivery_method === 'pickup' ? 'Pickup' : 'Standard delivery'}
@@ -306,15 +308,18 @@ export default function OrderProgressScreen() {
   const showLoading = loading;
   const showEmpty = !showLoading && orders.length === 0;
 
+  const heroColors = useMemo(() => [ui.marketHeroFrom, ui.marketHeroTo] as const, []);
+
   return (
-    <Screen variant="market" bg={PAGE_BG} safeAreaEdges={['bottom']}>
-      <View
+    <Screen variant="market" safeAreaEdges={['bottom']}>
+      <LinearGradient
+        colors={heroColors}
         style={[
-          styles.header,
+          styles.heroGradient,
           {
-            paddingTop: insets.top,
-            paddingLeft: Math.max(insets.left, 16),
-            paddingRight: Math.max(insets.right, 16),
+            paddingTop: insets.top + 6,
+            paddingLeft: Math.max(insets.left, 20),
+            paddingRight: Math.max(insets.right, 20),
           },
         ]}>
         <View style={styles.headerRow}>
@@ -342,7 +347,7 @@ export default function OrderProgressScreen() {
           </View>
           <View style={styles.headerSide} />
         </View>
-      </View>
+      </LinearGradient>
 
       <ScrollView
         style={styles.scroll}
@@ -411,9 +416,10 @@ export default function OrderProgressScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    backgroundColor: PAGE_BG,
+  heroGradient: {
     paddingBottom: 12,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
     zIndex: 1,
   },
   headerRow: {
@@ -471,7 +477,7 @@ const styles = StyleSheet.create({
   },
   scroll: {
     flex: 1,
-    backgroundColor: PAGE_BG,
+    backgroundColor: ui.marketLightBg,
   },
   scrollContent: {
     flexGrow: 1,
@@ -533,7 +539,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: 'rgba(169, 55, 2, 0.08)',
+    backgroundColor: 'rgba(120, 90, 70, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -588,10 +594,10 @@ const styles = StyleSheet.create({
     marginBottom: 18,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    backgroundColor: 'rgba(248, 235, 231, 0.55)',
+    backgroundColor: 'rgba(120, 90, 70, 0.06)',
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(169, 55, 2, 0.06)',
+    borderColor: 'rgba(120, 90, 70, 0.08)',
   },
   sellerChipIcon: {
     width: 40,
@@ -730,20 +736,20 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   itemsPanel: {
-    backgroundColor: 'rgba(248, 235, 231, 0.45)',
+    backgroundColor: 'rgba(120, 90, 70, 0.05)',
     borderRadius: 14,
     paddingVertical: 4,
     paddingHorizontal: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(169, 55, 2, 0.06)',
+    borderColor: 'rgba(120, 90, 70, 0.08)',
   },
   sectionLabel: {
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.3,
     textTransform: 'uppercase',
-    color: BODY,
-    opacity: 0.65,
+    color: WARM_BROWN,
+    opacity: 0.75,
   },
   itemsEmpty: {
     fontSize: 14,
@@ -789,7 +795,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(169, 55, 2, 0.08)',
+    backgroundColor: 'rgba(120, 90, 70, 0.08)',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,

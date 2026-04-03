@@ -5,23 +5,23 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-  type ViewStyle,
+    ActivityIndicator,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    useWindowDimensions,
+    View,
+    type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  formatListingPrice,
-  LISTING_DETAIL_HERO_HEIGHT_RATIO,
-  ListingDetailContent,
-  useCartAddedToast,
+    formatListingPrice,
+    LISTING_DETAIL_HERO_HEIGHT_RATIO,
+    ListingDetailContent,
+    useCartAddedToast,
 } from '@/components/ListingDetailContent';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
