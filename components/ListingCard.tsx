@@ -274,6 +274,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     letterSpacing: 0.15,
-    marginTop: 2,
   },
 });

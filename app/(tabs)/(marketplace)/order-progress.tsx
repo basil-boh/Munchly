@@ -32,6 +32,17 @@ const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
 const ILLUSTRATION_SIZE = 326;
 
+/** Horizontal timeline: fixed geometry so the track bisects dots (avoids % + padding misalignment). */
+const TIMELINE_ROW_H = 24;
+const TIMELINE_BAR_H = 5;
+const TIMELINE_DOT = 22;
+const TIMELINE_BAR_TOP = (TIMELINE_ROW_H - TIMELINE_BAR_H) / 2;
+/** Minimal horizontal inset so the track runs nearly edge-to-edge inside the timeline panel. */
+const TIMELINE_BAR_SIDE_INSET = 4;
+/** Width used to center each dot + label on its anchor point (0% … 100% along the bar). */
+const TIMELINE_NODE_ANCHOR_W = 68;
+const TIMELINE_LABEL_BLOCK_H = 24;
+
 const ACTIVE_ORDER_STATUSES: OrderStatus[] = [
   'pending',
   'confirmed',
@@ -94,6 +105,28 @@ function BackButtonChrome({
   return <View style={[style, styles.backGlassFallback]}>{children}</View>;
 }
 
+function stepLabel(step: OrderStatus) {
+  return step === 'picked_up' ? 'Picked up' : step.charAt(0).toUpperCase() + step.slice(1);
+}
+
+/** Shorter labels so five columns fit without ugly wraps under the timeline. */
+function stepLabelCompact(step: OrderStatus) {
+  switch (step) {
+    case 'pending':
+      return 'Pending';
+    case 'confirmed':
+      return 'Confirmed';
+    case 'preparing':
+      return 'Preparing';
+    case 'ready':
+      return 'Ready';
+    case 'picked_up':
+      return 'Pickup';
+    default:
+      return stepLabel(step);
+  }
+}
+
 function OrderStatusTimeline({ status }: { status: OrderStatus }) {
   const rawIdx = TIMELINE_STATUSES.indexOf(status);
   const currentIdx = rawIdx >= 0 ? rawIdx : 0;
@@ -102,40 +135,48 @@ function OrderStatusTimeline({ status }: { status: OrderStatus }) {
 
   return (
     <View style={styles.timelineWrap}>
-      <Text style={styles.timelineTitle}>Progress</Text>
-      <View style={styles.timelineBarRow}>
+      <View style={styles.timelineTrackBlock}>
         <View style={styles.timelineBarBg}>
           <View style={[styles.timelineBarFill, { width: `${progressPct}%` }]} />
         </View>
-        <View style={styles.timelineDotsRow} pointerEvents="none">
+        <View style={styles.timelineNodesLayer} pointerEvents="none">
           {TIMELINE_STATUSES.map((step, i) => {
-            const done = i <= currentIdx;
+            const done = i < currentIdx;
+            const current = i === currentIdx;
+            const upcoming = i > currentIdx;
+            const reached = i <= currentIdx;
+            const n = TIMELINE_STATUSES.length - 1;
+            const leftPct = n <= 0 ? 0 : (i / n) * 100;
             return (
-              <View key={step} style={styles.timelineDotSlot}>
-                <View style={[styles.timelineDot, done ? styles.timelineDotActive : styles.timelineDotIdle]}>
-                  {done ? <View style={styles.timelineDotInner} /> : null}
+              <View
+                key={step}
+                style={[styles.timelineNodeAt, { left: `${leftPct}%` }]}>
+                <View style={styles.timelineDotCellAbs}>
+                  <View
+                    style={[
+                      styles.hDot,
+                      done && styles.hDotDone,
+                      current && styles.hDotCurrent,
+                      upcoming && styles.hDotUpcoming,
+                    ]}>
+                    {done ? <Ionicons name="checkmark" size={11} color="#FFFFFF" /> : null}
+                  </View>
                 </View>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.78}
+                  style={[
+                    styles.hLabel,
+                    reached ? styles.hLabelReached : styles.hLabelUpcoming,
+                    current && styles.hLabelCurrent,
+                  ]}>
+                  {stepLabelCompact(step)}
+                </Text>
               </View>
             );
           })}
         </View>
-      </View>
-      <View style={styles.timelineLabels}>
-        {TIMELINE_STATUSES.map((step, i) => {
-          const done = i <= currentIdx;
-          const short =
-            step === 'picked_up'
-              ? 'Picked up'
-              : step.charAt(0).toUpperCase() + step.slice(1);
-          return (
-            <Text
-              key={step}
-              numberOfLines={2}
-              style={[styles.timelineLabel, done ? styles.timelineLabelActive : styles.timelineLabelIdle]}>
-              {short}
-            </Text>
-          );
-        })}
       </View>
     </View>
   );
@@ -149,35 +190,53 @@ function OrderCard({ order }: { order: Order }) {
   return (
     <View style={styles.orderCard}>
       <View style={styles.orderCardTop}>
-        <Text style={styles.orderNumber}>Order #{order.order_number}</Text>
-        <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
-          <Text style={[styles.statusBadgeText, { color: badge.text }]}>{badge.label}</Text>
+        <View style={styles.orderNumberBlock}>
+          <View style={styles.orderIconWrap}>
+            <Ionicons name="receipt-outline" size={20} color={ACCENT} />
+          </View>
+          <View style={styles.orderNumberTextCol}>
+            <Text style={styles.orderNumberLabel}>Order</Text>
+            <Text style={styles.orderNumber}>#{order.order_number}</Text>
+          </View>
+        </View>
+        <View style={styles.statusBlock}>
+          <Text style={styles.statusOverline}>Status</Text>
+          <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
+            <Text style={[styles.statusBadgeText, { color: badge.text }]}>{badge.label}</Text>
+          </View>
         </View>
       </View>
 
-      <View style={styles.sellerRow}>
-        <Ionicons name="storefront-outline" size={18} color={ACCENT} />
-        <Text style={styles.sellerName} numberOfLines={1}>
-          {sellerName}
-        </Text>
+      <View style={styles.sellerChip}>
+        <View style={styles.sellerChipIcon}>
+          <Ionicons name="storefront-outline" size={18} color={ACCENT} />
+        </View>
+        <View style={styles.sellerChipText}>
+          <Text style={styles.sellerChipOverline}>From</Text>
+          <Text style={styles.sellerName} numberOfLines={1}>
+            {sellerName}
+          </Text>
+        </View>
       </View>
 
       <OrderStatusTimeline status={order.status} />
 
       <View style={styles.itemsSection}>
         <Text style={styles.sectionLabel}>Items</Text>
-        {items.length === 0 ? (
-          <Text style={styles.itemsEmpty}>No line items loaded</Text>
-        ) : (
-          items.map((line) => (
-            <View key={line.id} style={styles.itemRow}>
-              <Text style={styles.itemTitle} numberOfLines={2}>
-                {line.title}
-              </Text>
-              <Text style={styles.itemQty}>×{line.quantity}</Text>
-            </View>
-          ))
-        )}
+        <View style={styles.itemsPanel}>
+          {items.length === 0 ? (
+            <Text style={styles.itemsEmpty}>No line items loaded</Text>
+          ) : (
+            items.map((line, idx) => (
+              <View key={line.id} style={[styles.itemRow, idx > 0 && styles.itemRowDivider]}>
+                <Text style={styles.itemTitle} numberOfLines={2}>
+                  {line.title}
+                </Text>
+                <Text style={styles.itemQty}>×{line.quantity}</Text>
+              </View>
+            ))
+          )}
+        </View>
       </View>
 
       <View style={styles.metaRow}>
@@ -191,10 +250,13 @@ function OrderCard({ order }: { order: Order }) {
             {order.delivery_method === 'pickup' ? 'Pickup' : 'Standard delivery'}
           </Text>
         </View>
-        <Text style={styles.createdAt}>{formatCreatedAt(order.created_at)}</Text>
+        <View style={styles.createdAtBlock}>
+          <Text style={styles.createdAtOverline}>Placed</Text>
+          <Text style={styles.createdAt}>{formatCreatedAt(order.created_at)}</Text>
+        </View>
       </View>
 
-      <View style={styles.totalRow}>
+      <View style={styles.totalWrap}>
         <Text style={styles.totalLabel}>Total</Text>
         <Text style={styles.totalAmount}>{currency(order.total_cents)}</Text>
       </View>
@@ -268,9 +330,16 @@ export default function OrderProgressScreen() {
               </Pressable>
             </BackButtonChrome>
           </View>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            Order progress
-          </Text>
+          <View style={styles.headerTitleBlock}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              Order progress
+            </Text>
+            {!showLoading && orders.length > 0 ? (
+              <Text style={styles.headerSubtitle} numberOfLines={1}>
+                {orders.length === 1 ? '1 active order' : `${orders.length} active orders`}
+              </Text>
+            ) : null}
+          </View>
           <View style={styles.headerSide} />
         </View>
       </View>
@@ -299,30 +368,34 @@ export default function OrderProgressScreen() {
               </View>
             </View>
 
-            <View style={styles.typographyBlock}>
-              <Text style={styles.heading}>No orders yet</Text>
-              <Text style={styles.subtitle}>
-                When you order from a home cook, you’ll see preparation and pickup updates here.
-              </Text>
-            </View>
+            <View style={styles.emptyPanel}>
+              <View style={styles.typographyBlock}>
+                <Text style={styles.heading}>No active orders</Text>
+                <Text style={styles.subtitle}>
+                  When you order from a home cook, preparation and pickup updates show up here in real time.
+                </Text>
+              </View>
 
-            <View style={styles.ctaBlock}>
-              <Pressable
-                onPress={() => router.replace('/(tabs)/(marketplace)' as const)}
-                accessibilityRole="button"
-                accessibilityLabel="Browse marketplace"
-                style={({ pressed }) => [styles.primaryBtnWrap, pressed && { opacity: 0.92 }]}>
-                <View style={styles.primaryBtn}>
-                  <Text style={styles.primaryBtnText}>Browse marketplace</Text>
-                </View>
-              </Pressable>
-              <Pressable
-                onPress={() => {}}
-                accessibilityRole="button"
-                accessibilityLabel="View past history"
-                style={({ pressed }) => [styles.pastHistoryBtn, pressed && { opacity: 0.85 }]}>
-                <Text style={styles.pastHistoryText}>View Past History</Text>
-              </Pressable>
+              <View style={styles.ctaBlock}>
+                <Pressable
+                  onPress={() => router.replace('/(tabs)/(marketplace)' as const)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Browse marketplace"
+                  style={({ pressed }) => [styles.primaryBtnWrap, pressed && { opacity: 0.92 }]}>
+                  <View style={styles.primaryBtn}>
+                    <Ionicons name="storefront-outline" size={20} color="#FFFFFF" style={styles.primaryBtnIcon} />
+                    <Text style={styles.primaryBtnText}>Browse marketplace</Text>
+                  </View>
+                </Pressable>
+                <Pressable
+                  onPress={() => router.push('/(tabs)/(profile)/order-history' as const)}
+                  accessibilityRole="button"
+                  accessibilityLabel="View past orders"
+                  style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.88 }]}>
+                  <Ionicons name="time-outline" size={18} color={ACCENT} />
+                  <Text style={styles.secondaryBtnText}>View past orders</Text>
+                </Pressable>
+              </View>
             </View>
           </>
         ) : (
@@ -353,14 +426,29 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'center',
   },
-  headerTitle: {
+  headerTitleBlock: {
     flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 0,
+    paddingHorizontal: 8,
+  },
+  headerTitle: {
     textAlign: 'center',
     fontSize: 18,
-    lineHeight: 28,
+    lineHeight: 24,
     fontWeight: '700',
     letterSpacing: -0.36,
     color: TITLE,
+  },
+  headerSubtitle: {
+    marginTop: 2,
+    textAlign: 'center',
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: BODY,
+    opacity: 0.62,
   },
   glassBackButton: {
     width: GLASS_BACK_SIZE,
@@ -413,31 +501,75 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   orderCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    borderRadius: 16,
-    padding: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
+    borderRadius: 20,
+    padding: 20,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(169, 55, 2, 0.12)',
+    borderColor: 'rgba(169, 55, 2, 0.1)',
     shadowColor: '#201A18',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.07,
+    shadowRadius: 20,
+    elevation: 4,
   },
   orderCardTop: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
-    marginBottom: 12,
+    marginBottom: 16,
+    paddingBottom: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(88, 66, 58, 0.1)',
+  },
+  orderNumberBlock: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 0,
+  },
+  orderIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'rgba(169, 55, 2, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderNumberTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  orderNumberLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: BODY,
+    opacity: 0.65,
+    textTransform: 'uppercase',
+    letterSpacing: 0.35,
   },
   orderNumber: {
-    fontSize: 17,
+    fontSize: 18,
     lineHeight: 24,
-    fontWeight: '700',
-    letterSpacing: -0.3,
+    fontWeight: '800',
+    letterSpacing: -0.35,
     color: TITLE,
-    flex: 1,
+  },
+  statusBlock: {
+    alignItems: 'center',
+    flexShrink: 0,
+    gap: 4,
+  },
+  statusOverline: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '600',
+    color: BODY,
+    opacity: 0.5,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   statusBadge: {
     paddingHorizontal: 10,
@@ -449,118 +581,161 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: '700',
   },
-  sellerRow: {
+  sellerChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 16,
-  },
-  sellerName: {
-    flex: 1,
-    fontSize: 15,
-    lineHeight: 22,
-    fontWeight: '600',
-    color: BODY,
-  },
-  timelineWrap: {
-    marginBottom: 16,
+    gap: 12,
+    marginBottom: 18,
     paddingVertical: 12,
-    paddingHorizontal: 4,
-    backgroundColor: 'rgba(248, 235, 231, 0.65)',
-    borderRadius: 12,
+    paddingHorizontal: 14,
+    backgroundColor: 'rgba(248, 235, 231, 0.55)',
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(169, 55, 2, 0.08)',
+    borderColor: 'rgba(169, 55, 2, 0.06)',
   },
-  timelineTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-    color: BODY,
-    opacity: 0.7,
-    marginBottom: 10,
-    paddingHorizontal: 4,
-  },
-  timelineBarRow: {
-    position: 'relative',
-    marginBottom: 4,
-    paddingVertical: 10,
+  sellerChipIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    alignItems: 'center',
     justifyContent: 'center',
   },
+  sellerChipText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  sellerChipOverline: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '600',
+    color: BODY,
+    opacity: 0.55,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: 2,
+  },
+  sellerName: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: TITLE,
+  },
+  timelineWrap: {
+    marginBottom: 18,
+    paddingVertical: 16,
+    paddingHorizontal: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(169, 55, 2, 0.07)',
+    overflow: 'visible',
+  },
+  timelineTrackBlock: {
+    position: 'relative',
+    height: TIMELINE_ROW_H + TIMELINE_LABEL_BLOCK_H,
+    marginBottom: 4,
+  },
   timelineBarBg: {
-    height: 6,
-    borderRadius: 3,
+    position: 'absolute',
+    left: TIMELINE_BAR_SIDE_INSET,
+    right: TIMELINE_BAR_SIDE_INSET,
+    top: TIMELINE_BAR_TOP,
+    height: TIMELINE_BAR_H,
+    borderRadius: TIMELINE_BAR_H / 2,
     backgroundColor: 'rgba(88, 66, 58, 0.12)',
     overflow: 'hidden',
-    marginHorizontal: 10,
+    zIndex: 0,
   },
   timelineBarFill: {
     height: '100%',
-    borderRadius: 3,
-    backgroundColor: 'rgba(242, 107, 56, 0.55)',
+    borderRadius: TIMELINE_BAR_H / 2,
+    backgroundColor: PRIMARY_CTA,
   },
-  timelineDotsRow: {
+  timelineNodesLayer: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    left: TIMELINE_BAR_SIDE_INSET,
+    right: TIMELINE_BAR_SIDE_INSET,
     top: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 3,
+    zIndex: 1,
+    height: TIMELINE_ROW_H + TIMELINE_LABEL_BLOCK_H,
   },
-  timelineDotSlot: {
-    width: 22,
+  timelineNodeAt: {
+    position: 'absolute',
+    top: 0,
+    width: TIMELINE_NODE_ANCHOR_W,
+    marginLeft: -TIMELINE_NODE_ANCHOR_W / 2,
+    alignItems: 'center',
+  },
+  timelineDotCellAbs: {
+    height: TIMELINE_ROW_H,
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  timelineDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+  hDot: {
+    width: TIMELINE_DOT,
+    height: TIMELINE_DOT,
+    borderRadius: TIMELINE_DOT / 2,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
+    borderColor: 'rgba(88, 66, 58, 0.22)',
+    backgroundColor: '#FFFFFF',
   },
-  timelineDotActive: {
-    borderColor: PRIMARY_CTA,
-    backgroundColor: 'rgba(242, 107, 56, 0.2)',
-  },
-  timelineDotIdle: {
-    borderColor: 'rgba(88, 66, 58, 0.25)',
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-  },
-  timelineDotInner: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+  hDotDone: {
     backgroundColor: PRIMARY_CTA,
+    borderColor: PRIMARY_CTA,
   },
-  timelineLabels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 8,
-    paddingHorizontal: 0,
-    gap: 2,
+  hDotCurrent: {
+    borderWidth: 2,
+    borderColor: PRIMARY_CTA,
+    backgroundColor: '#FFFFFF',
+    shadowColor: PRIMARY_CTA,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 3,
   },
-  timelineLabel: {
-    flex: 1,
-    fontSize: 9,
-    lineHeight: 12,
+  hDotUpcoming: {
+    backgroundColor: '#FFFFFF',
+    borderColor: 'rgba(88, 66, 58, 0.16)',
+  },
+  hLabel: {
+    marginTop: 4,
+    fontSize: 10,
+    lineHeight: 13,
     textAlign: 'center',
     fontWeight: '600',
+    width: TIMELINE_NODE_ANCHOR_W,
+    maxWidth: TIMELINE_NODE_ANCHOR_W,
+    alignSelf: 'center',
   },
-  timelineLabelActive: {
-    color: ACCENT,
-  },
-  timelineLabelIdle: {
+  hLabelReached: {
     color: BODY,
-    opacity: 0.45,
+    opacity: 0.85,
+  },
+  hLabelCurrent: {
+    color: ACCENT,
+    fontWeight: '800',
+    opacity: 1,
+  },
+  hLabelUpcoming: {
+    color: BODY,
+    opacity: 0.4,
+    fontWeight: '500',
   },
   itemsSection: {
-    marginBottom: 12,
-    gap: 8,
+    marginBottom: 14,
+    gap: 10,
+  },
+  itemsPanel: {
+    backgroundColor: 'rgba(248, 235, 231, 0.45)',
+    borderRadius: 14,
+    paddingVertical: 4,
+    paddingHorizontal: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(169, 55, 2, 0.06)',
   },
   sectionLabel: {
     fontSize: 12,
@@ -572,6 +747,8 @@ const styles = StyleSheet.create({
   },
   itemsEmpty: {
     fontSize: 14,
+    lineHeight: 22,
+    paddingVertical: 12,
     color: BODY,
     opacity: 0.6,
     fontStyle: 'italic',
@@ -581,6 +758,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
+    paddingVertical: 12,
+  },
+  itemRowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(88, 66, 58, 0.1)',
   },
   itemTitle: {
     flex: 1,
@@ -597,10 +779,10 @@ const styles = StyleSheet.create({
   },
   metaRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: 12,
-    marginBottom: 12,
+    marginBottom: 4,
     flexWrap: 'wrap',
   },
   deliveryPill: {
@@ -617,32 +799,49 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: BODY,
   },
-  createdAt: {
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: '500',
-    color: BODY,
-    opacity: 0.75,
+  createdAtBlock: {
+    alignItems: 'flex-end',
     flexShrink: 1,
+  },
+  createdAtOverline: {
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '700',
+    color: BODY,
+    opacity: 0.5,
+    textTransform: 'uppercase',
+    letterSpacing: 0.35,
+  },
+  createdAt: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: BODY,
+    opacity: 0.85,
     textAlign: 'right',
   },
-  totalRow: {
+  totalWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 12,
+    marginTop: 16,
+    paddingTop: 16,
+    paddingHorizontal: 4,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(88, 66, 58, 0.12)',
   },
   totalLabel: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
     color: BODY,
+    textTransform: 'uppercase',
+    letterSpacing: 0.35,
+    opacity: 0.75,
   },
   totalAmount: {
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: '800',
-    letterSpacing: -0.3,
+    letterSpacing: -0.5,
     color: TITLE,
   },
   illustrationSection: {
@@ -665,11 +864,28 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     elevation: 3,
   },
+  emptyPanel: {
+    width: '100%',
+    maxWidth: 360,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    borderRadius: 20,
+    paddingHorizontal: 22,
+    paddingTop: 28,
+    paddingBottom: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(169, 55, 2, 0.1)',
+    shadowColor: '#201A18',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 16,
+    elevation: 2,
+  },
   typographyBlock: {
     alignItems: 'center',
-    gap: 16,
-    paddingHorizontal: 8,
-    marginBottom: 8,
+    gap: 14,
+    paddingHorizontal: 4,
+    marginBottom: 4,
   },
   heading: {
     fontSize: 30,
@@ -689,28 +905,31 @@ const styles = StyleSheet.create({
     maxWidth: 320,
   },
   ctaBlock: {
-    paddingTop: 32,
+    paddingTop: 24,
     width: '100%',
-    maxWidth: 320,
-    alignSelf: 'center',
-    gap: 16,
+    gap: 12,
   },
   primaryBtnWrap: {
-    borderRadius: 8,
+    borderRadius: 14,
     overflow: 'hidden',
     shadowColor: ACCENT,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
     elevation: 4,
   },
   primaryBtn: {
+    flexDirection: 'row',
     backgroundColor: PRIMARY_CTA,
     paddingVertical: 16,
-    paddingHorizontal: 32,
+    paddingHorizontal: 28,
     minHeight: 56,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 10,
+  },
+  primaryBtnIcon: {
+    marginTop: 1,
   },
   primaryBtnText: {
     fontSize: 16,
@@ -718,17 +937,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  pastHistoryBtn: {
-    minHeight: 20,
+  secondaryBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+    gap: 8,
+    minHeight: 52,
+    paddingHorizontal: 20,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: 'rgba(169, 55, 2, 0.35)',
+    backgroundColor: 'rgba(255, 255, 255, 0.65)',
   },
-  pastHistoryText: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '600',
+  secondaryBtnText: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '700',
     color: ACCENT,
-    textAlign: 'center',
   },
 });
