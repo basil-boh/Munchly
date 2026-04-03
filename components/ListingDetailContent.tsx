@@ -206,12 +206,14 @@ type Props = {
   /** Sheet only: dismiss control in the top-right. */
   onCloseSheet?: () => void;
   onAddedToCart?: (data: CartToastData) => void;
+  /** Fires when user taps "Get Directions" — caller draws the route on the in-app map. */
+  onGetDirections?: () => void;
 };
 
 /**
  * Shared listing body: hero + main panel (matches marketplace listing detail, without “more from seller”).
  */
-export function ListingDetailContent({ listing, variant, heroHeight, onCloseSheet, onAddedToCart }: Props) {
+export function ListingDetailContent({ listing, variant, heroHeight, onCloseSheet, onAddedToCart, onGetDirections }: Props) {
   const router = useRouter();
   const { user } = useAuth();
   const { addItem, items: cartItems, itemCount } = useCart();
@@ -283,14 +285,26 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
           <View style={styles.categoryPill}>
             <Text style={styles.categoryPillText}>LOCAL PICKUP</Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={saved ? 'Unsave listing' : 'Save listing'}
-            style={styles.heartBtn}
-            hitSlop={8}
-            onPress={() => void toggleSave()}>
-            <Ionicons name={saved ? 'heart' : 'heart-outline'} size={20} color={saved ? '#F26B38' : ui.listingAccent} />
-          </Pressable>
+          <View style={styles.actionCol}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={saved ? 'Unsave listing' : 'Save listing'}
+              style={styles.heartBtn}
+              hitSlop={8}
+              onPress={() => void toggleSave()}>
+              <Ionicons name={saved ? 'heart' : 'heart-outline'} size={20} color={saved ? '#F26B38' : ui.listingAccent} />
+            </Pressable>
+            {onGetDirections ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Get directions to store"
+                style={({ pressed }) => [styles.directionsIconBtn, pressed && { opacity: 0.5 }]}
+                hitSlop={8}
+                onPress={onGetDirections}>
+                <Ionicons name="navigate-outline" size={20} color={ui.listingAccent} />
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
         <Text style={styles.bodyTitle}>{listing.title}</Text>
@@ -426,7 +440,18 @@ const styles = StyleSheet.create({
     color: ui.listingTitle,
     marginBottom: 12,
   },
+  actionCol: {
+    alignItems: 'center',
+    gap: 6,
+  },
   heartBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  directionsIconBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,

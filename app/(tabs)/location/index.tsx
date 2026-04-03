@@ -1,10 +1,11 @@
+import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import type { ImageRef } from 'expo-image';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Box, HStack, Pressable, ScrollView, Spinner, Text, VStack } from '@gluestack-ui/themed';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { InteractionManager, Keyboard, Platform, StyleSheet, View } from 'react-native';
+import { InteractionManager, Keyboard, Platform, Pressable as RNPressable, StyleSheet, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ListingMapDetailSheet } from '@/components/ListingMapDetailSheet';
@@ -309,6 +310,24 @@ export default function LocationTabScreen() {
     },
     [origin, permission]
   );
+
+  const handleGetDirections = useCallback(
+    (coords: { latitude: number; longitude: number }) => {
+      dismissListingSheet();
+      setDestinationQuery(selectedPin?.storeLocationLabel ?? selectedPin?.title ?? 'Store');
+      setNavExpanded(false);
+      void runRouteToDestination(coords);
+    },
+    [dismissListingSheet, selectedPin, runRouteToDestination]
+  );
+
+  const cancelNavigation = useCallback(() => {
+    setRoutePoints(null);
+    setDestination(null);
+    setDestinationQuery('');
+    setNavError(null);
+    setNavExpanded(true);
+  }, []);
 
   const handleSelectPrediction = useCallback(
     async (pred: PlacePrediction) => {
@@ -652,9 +671,20 @@ export default function LocationTabScreen() {
             {mapNavCardContent}
           </Box>
         )}
+
+        {routePoints && routePoints.length > 0 ? (
+          <RNPressable
+            style={({ pressed }) => [styles.cancelNavBtn, pressed && styles.cancelNavBtnPressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel navigation"
+            onPress={cancelNavigation}>
+            <Ionicons name="close-circle" size={20} color="#FFFFFF" />
+            <RNText style={styles.cancelNavBtnText}>Cancel</RNText>
+          </RNPressable>
+        ) : null}
       </View>
       {selectedPin ? (
-        <ListingMapDetailSheet pin={selectedPin} onClose={dismissListingSheet} />
+        <ListingMapDetailSheet pin={selectedPin} onClose={dismissListingSheet} onGetDirections={handleGetDirections} />
       ) : null}
     </Screen>
   );
@@ -671,5 +701,25 @@ const styles = StyleSheet.create({
     maxHeight: '55%',
     borderRadius: 16,
     overflow: 'hidden',
+  },
+  cancelNavBtn: {
+    position: 'absolute',
+    bottom: 32,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 24,
+  },
+  cancelNavBtnPressed: {
+    opacity: 0.8,
+  },
+  cancelNavBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

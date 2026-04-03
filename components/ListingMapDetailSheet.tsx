@@ -33,13 +33,14 @@ import type { Listing, ListingMapPin } from '@/lib/types';
 type Props = {
   pin: ListingMapPin | null;
   onClose: () => void;
+  onGetDirections?: (coords: { latitude: number; longitude: number }) => void;
 };
 
 /**
  * Form sheet over the map: native liquid glass (expo-glass-effect) on iOS when available,
  * same listing body as the detail screen (no “more from seller” grid).
  */
-export function ListingMapDetailSheet({ pin, onClose }: Props) {
+export function ListingMapDetailSheet({ pin, onClose, onGetDirections }: Props) {
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
   const heroHeight = winW * LISTING_DETAIL_HERO_HEIGHT_RATIO;
@@ -111,6 +112,11 @@ export function ListingMapDetailSheet({ pin, onClose }: Props) {
           heroHeight={heroHeight}
           onCloseSheet={onClose}
           onAddedToCart={showCartToast}
+          onGetDirections={
+            onGetDirections && pin
+              ? () => onGetDirections({ latitude: pin.latitude, longitude: pin.longitude })
+              : undefined
+          }
         />
       ) : (
         <View>
