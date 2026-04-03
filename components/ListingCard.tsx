@@ -3,10 +3,11 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Box, HStack, Text, VStack } from '@gluestack-ui/themed';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { ui } from '@/components/ui/theme';
+import { formatDistanceKm } from '@/lib/distance';
 import { marketplaceSellerInitial, marketplaceSellerLabel } from '@/lib/marketplaceSeller';
 import type { Listing } from '@/lib/types';
 
@@ -98,6 +99,7 @@ export function ListingCard({
   onPress,
   listingSaved = false,
   onToggleListingSave,
+  distanceKm,
 }: {
   listing: Listing;
   onPress?: () => void;
@@ -105,6 +107,8 @@ export function ListingCard({
   listingSaved?: boolean;
   /** Toggle bookmark for this listing in `saved_listings`. */
   onToggleListingSave?: (listing: Listing) => void;
+  /** Straight-line distance from buyer to store, in km (when location known). */
+  distanceKm?: number | null;
 }) {
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({
@@ -152,7 +156,7 @@ export function ListingCard({
         <VStack pt="$3" space="md" alignItems="flex-start">
           <HStack alignItems="flex-start" alignSelf="stretch" space="md">
             <SellerDisplayThumb listing={listing} />
-            <HStack flex={1} minWidth={0} alignItems="flex-start" justifyContent="space-between" space="md">
+            <HStack flex={1} minWidth={0} alignItems="stretch" justifyContent="space-between" space="md">
               <VStack flex={1} space="xs" alignItems="flex-start" minWidth={0}>
                 <Text
                   color={ui.marketCardTitle}
@@ -173,14 +177,22 @@ export function ListingCard({
                   </Text>
                 ) : null}
               </VStack>
-              <Text
-                color={ui.marketCardPrice}
-                fontSize={18}
-                lineHeight={28}
-                fontWeight="$bold"
-                flexShrink={0}>
-                {formatPrice(listing.price_cents)}
-              </Text>
+              <VStack alignItems="flex-end" justifyContent="space-between" flexShrink={0}>
+                <Text
+                  color={ui.marketCardPrice}
+                  fontSize={18}
+                  lineHeight={28}
+                  fontWeight="$bold">
+                  {formatPrice(listing.price_cents)}
+                </Text>
+                {distanceKm != null && Number.isFinite(distanceKm) ? (
+                  <RNText
+                    style={styles.distanceInline}
+                    accessibilityLabel={`${formatDistanceKm(distanceKm)} away`}>
+                    {formatDistanceKm(distanceKm)}
+                  </RNText>
+                ) : null}
+              </VStack>
             </HStack>
           </HStack>
 
@@ -256,5 +268,12 @@ const styles = StyleSheet.create({
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  distanceInline: {
+    color: ui.marketCardMuted,
+    fontSize: 14,
+    fontWeight: '600',
+    letterSpacing: 0.15,
+    marginTop: 2,
   },
 });

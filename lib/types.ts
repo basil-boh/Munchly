@@ -16,6 +16,8 @@ export type Listing = {
     store?: {
       name: string;
       location: string | null;
+      location_lat: number | null;
+      location_lng: number | null;
     } | null;
   } | null;
 };

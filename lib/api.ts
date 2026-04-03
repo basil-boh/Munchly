@@ -62,6 +62,20 @@ function normalizeListingSeller(row: Record<string, unknown>): Listing {
         const st = Array.isArray(rawStore) ? rawStore[0] : rawStore;
         if (st && typeof st === 'object') {
           const o = st as Record<string, unknown>;
+          const latRaw = o.location_lat;
+          const lngRaw = o.location_lng;
+          const lat =
+            latRaw === null || latRaw === undefined
+              ? null
+              : typeof latRaw === 'number'
+                ? latRaw
+                : Number(latRaw);
+          const lng =
+            lngRaw === null || lngRaw === undefined
+              ? null
+              : typeof lngRaw === 'number'
+                ? lngRaw
+                : Number(lngRaw);
           store = {
             name: typeof o.name === 'string' ? o.name : String(o.name ?? ''),
             location:
@@ -70,6 +84,8 @@ function normalizeListingSeller(row: Record<string, unknown>): Listing {
                 : typeof o.location === 'string'
                   ? o.location
                   : String(o.location),
+            location_lat: lat != null && Number.isFinite(lat) ? lat : null,
+            location_lng: lng != null && Number.isFinite(lng) ? lng : null,
           };
         }
       }
@@ -115,7 +131,9 @@ const LISTING_SELLER_EMBED = `
         username,
         store:stores!stores_owner_id_fkey (
           name,
-          location
+          location,
+          location_lat,
+          location_lng
         )
       )
     `;
@@ -129,7 +147,9 @@ const SAVED_LISTING_SELLER_EMBED = `
           username,
           store:stores!stores_owner_id_fkey (
             name,
-            location
+            location,
+            location_lat,
+            location_lng
           )
         )
       `;

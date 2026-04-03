@@ -3,6 +3,7 @@ import { Box, HStack, Pressable, ScrollView, Spinner, Text } from '@gluestack-ui
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Location from 'expo-location';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -34,6 +35,7 @@ import {
   saveListing,
   unsaveListing,
 } from '@/lib/api';
+import { haversineKm } from '@/lib/distance';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
@@ -215,6 +217,7 @@ export default function MarketplaceScreen() {
   const [trendingRanking, setTrendingRanking] = useState<
     { listing_id: string; total_purchased: number }[]
   >([]);
+  const [buyerCoords, setBuyerCoords] = useState<{ latitude: number; longitude: number } | null>(null);
 
   const heroColors = useMemo(() => [ui.marketHeroFrom, ui.marketHeroTo] as const, []);
 
@@ -339,6 +342,31 @@ export default function MarketplaceScreen() {
     useCallback(() => {
       void loadSavedListingIds();
     }, [loadSavedListingIds])
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void (async () => {
+        try {
+          const { status } = await Location.requestForegroundPermissionsAsync();
+          if (cancelled) return;
+          if (status !== Location.PermissionStatus.GRANTED) {
+            setBuyerCoords(null);
+            return;
+          }
+          const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+          if (!cancelled) {
+            setBuyerCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+          }
+        } catch {
+          if (!cancelled) setBuyerCoords(null);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [])
   );
 
   const onRefresh = useCallback(() => {
@@ -608,6 +636,7 @@ export default function MarketplaceScreen() {
             contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
             data={filteredListings}
             keyExtractor={(item) => item.id}
+            extraData={buyerCoords}
             contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ui.accent} />}
             ListEmptyComponent={
@@ -620,14 +649,23 @@ export default function MarketplaceScreen() {
                 />
               ) : null
             }
-            renderItem={({ item }) => (
-              <ListingCard
-                listing={item}
-                listingSaved={savedListingIds.has(item.id)}
-                onToggleListingSave={isSupabaseConfigured ? handleToggleListingSave : undefined}
-                onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })}
-              />
-            )}
+            renderItem={({ item }) => {
+              const slat = item.seller?.store?.location_lat;
+              const slng = item.seller?.store?.location_lng;
+              const distanceKm =
+                buyerCoords != null && slat != null && slng != null
+                  ? haversineKm(buyerCoords.latitude, buyerCoords.longitude, slat, slng)
+                  : null;
+              return (
+                <ListingCard
+                  listing={item}
+                  listingSaved={savedListingIds.has(item.id)}
+                  onToggleListingSave={isSupabaseConfigured ? handleToggleListingSave : undefined}
+                  onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })}
+                  distanceKm={distanceKm}
+                />
+              );
+            }}
           />
         </Box>
       )}
