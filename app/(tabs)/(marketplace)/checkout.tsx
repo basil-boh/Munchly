@@ -53,11 +53,20 @@ const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
 const SHIPPING_CENTS = 450;
 
-const CHECKOUT_QUEUE_KEY = '@mealprep/checkout_queue';
-const PENDING_ORDER_PREFIX = '@mealprep/pending_order_';
+const PENDING_CHECKOUT_PREFIX = '@mealprep/pending_checkout_';
 
 function formatSgd(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
+}
+
+/**
+ * Matches the fee formula in server.js and lib/api.ts so the seller
+ * payout displayed on the dashboard stays consistent.
+ */
+function estimateSellerPayoutCents(totalCents: number): number {
+  const stripeFeeCents = Math.round(totalCents * 0.034 + 50);
+  const platformCommissionCents = Math.round(totalCents * 0.1);
+  return Math.max(0, totalCents - stripeFeeCents - platformCommissionCents);
 }
 
 type SellerGroup = {
@@ -131,6 +140,7 @@ export default function CheckoutScreen() {
     else router.replace('/(tabs)/(marketplace)' as const);
   }, [router]);
 
+  // ── Place order ──
   const placeOrder = useCallback(async () => {
     if (placingOrder) return;
     if (cartItems.length === 0) {
@@ -159,7 +169,22 @@ export default function CheckoutScreen() {
       const groups = groupBySeller(cartItems);
       const deliveryAddr = delivery === 'standard' ? addr : null;
 
-      const stripeQueue: { sessionId: string; url: string }[] = [];
+      // Build per-seller order data and Stripe line items in one pass.
+      const allLineItems: { name: string; unitAmount: number; quantity: number }[] = [];
+      const sellerAllocations: { connectedAccountId: string; amount: number }[] = [];
+      const pendingOrders: {
+        buyerId: string;
+        sellerId: string;
+        deliveryMethod: 'standard' | 'pickup';
+        deliveryAddress: string | null;
+        subtotalCents: number;
+        shippingCents: number;
+        taxCents: number;
+        totalCents: number;
+        items: { listing_id: string; title: string; quantity: number; unit_price_cents: number; image_url: string | null }[];
+      }[] = [];
+
+      let anySellerHasStripe = false;
 
       for (const group of groups) {
         const groupSubtotal = group.subtotalCents;
@@ -175,92 +200,108 @@ export default function CheckoutScreen() {
           image_url: i.imageUrl,
         }));
 
+        pendingOrders.push({
+          buyerId,
+          sellerId: group.sellerId,
+          deliveryMethod: delivery,
+          deliveryAddress: deliveryAddr,
+          subtotalCents: groupSubtotal,
+          shippingCents: groupShipping,
+          taxCents: groupTax,
+          totalCents: groupTotal,
+          items: orderItems,
+        });
+
+        // Stripe line items for every seller's products.
+        for (const item of group.items) {
+          allLineItems.push({
+            name: item.title,
+            unitAmount: item.priceCents,
+            quantity: item.quantity,
+          });
+        }
+        if (groupShipping > 0) {
+          allLineItems.push({
+            name: hasMultipleSellers
+              ? `Delivery (${group.storeName ?? group.sellerName ?? 'Seller'})`
+              : 'Delivery',
+            unitAmount: groupShipping,
+            quantity: 1,
+          });
+        }
+        if (groupTax > 0) {
+          allLineItems.push({
+            name: hasMultipleSellers
+              ? `GST – ${group.storeName ?? group.sellerName ?? 'Seller'}`
+              : 'GST (9%)',
+            unitAmount: groupTax,
+            quantity: 1,
+          });
+        }
+
+        // Seller payout allocation for Stripe transfers.
         let stripeAccountId: string | null = null;
         if (isStripeConfigured) {
           const sellerStore = await fetchStoreByOwnerId(group.sellerId);
           stripeAccountId = sellerStore?.stripe_account_id ?? null;
         }
 
-        if (isStripeConfigured && stripeAccountId) {
-          const lineItems = [
-            ...group.items.map((i) => ({
-              name: i.title,
-              unitAmount: i.priceCents,
-              quantity: i.quantity,
-            })),
-            ...(groupShipping > 0
-              ? [{ name: 'Delivery', unitAmount: groupShipping, quantity: 1 }]
-              : []),
-            ...(groupTax > 0
-              ? [{ name: 'GST (9%)', unitAmount: groupTax, quantity: 1 }]
-              : []),
-          ];
-
-          const { url, sessionId } = await createCheckoutSession({
-            lineItems,
-            currency: 'sgd',
+        if (stripeAccountId) {
+          anySellerHasStripe = true;
+          sellerAllocations.push({
             connectedAccountId: stripeAccountId,
-            metadata: {
-              buyer_id: buyerId,
-              seller_id: group.sellerId,
-            },
-          });
-
-          const pendingOrder = {
-            buyerId,
-            sellerId: group.sellerId,
-            deliveryMethod: delivery,
-            deliveryAddress: deliveryAddr,
-            subtotalCents: groupSubtotal,
-            shippingCents: groupShipping,
-            taxCents: groupTax,
-            totalCents: groupTotal,
-            items: orderItems,
-          };
-
-          await AsyncStorage.setItem(
-            `${PENDING_ORDER_PREFIX}${sessionId}`,
-            JSON.stringify(pendingOrder),
-          );
-
-          stripeQueue.push({ sessionId, url });
-        } else {
-          await createOrder({
-            buyer_id: buyerId,
-            seller_id: group.sellerId,
-            delivery_method: delivery,
-            delivery_address: deliveryAddr,
-            subtotal_cents: groupSubtotal,
-            shipping_cents: groupShipping,
-            tax_cents: groupTax,
-            total_cents: groupTotal,
-            notes: null,
-            items: orderItems,
+            amount: estimateSellerPayoutCents(groupTotal),
           });
         }
       }
 
-      if (stripeQueue.length === 0) {
+      if (isStripeConfigured && anySellerHasStripe) {
+        // ── Single platform-charge checkout session for ALL items ──
+        const { url, sessionId } = await createCheckoutSession({
+          lineItems: allLineItems,
+          currency: 'sgd',
+          metadata: { buyer_id: buyerId },
+        });
+
+        // Persist everything the completion screen needs.
+        await AsyncStorage.setItem(
+          `${PENDING_CHECKOUT_PREFIX}${sessionId}`,
+          JSON.stringify({ buyerId, sellerAllocations, pendingOrders }),
+        );
+
+        await WebBrowser.openBrowserAsync(url);
+
+        // If the OS returns without a deep-link, verify manually.
+        try {
+          const session = await getCheckoutSession(sessionId);
+          if (session.paymentStatus === 'paid') {
+            router.replace(
+              `/checkout-complete?session_id=${encodeURIComponent(sessionId)}` as const,
+            );
+          }
+        } catch {
+          /* deep link or retry from order progress */
+        }
+      } else {
+        // No Stripe sellers — create orders directly.
+        for (const po of pendingOrders) {
+          await createOrder({
+            buyer_id: po.buyerId,
+            seller_id: po.sellerId,
+            delivery_method: po.deliveryMethod,
+            delivery_address: po.deliveryAddress,
+            subtotal_cents: po.subtotalCents,
+            shipping_cents: po.shippingCents,
+            tax_cents: po.taxCents,
+            total_cents: po.totalCents,
+            notes: null,
+            items: po.items,
+          });
+        }
         clearCart();
         Alert.alert('Order placed!', undefined, [
           { text: 'OK', onPress: () => router.replace('/order-progress') },
         ]);
-      } else {
-        await AsyncStorage.setItem(CHECKOUT_QUEUE_KEY, JSON.stringify(stripeQueue));
-
-        const first = stripeQueue[0];
-        await WebBrowser.openBrowserAsync(first.url);
-
-        try {
-          const session = await getCheckoutSession(first.sessionId);
-          if (session.paymentStatus === 'paid') {
-            router.replace(
-              `/checkout-complete?session_id=${encodeURIComponent(first.sessionId)}` as const,
-            );
-          }
-        } catch {
-          /* deep link or manual retry */
-        }
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Something went wrong.';
@@ -277,8 +318,10 @@ export default function CheckoutScreen() {
     delivery,
     router,
     clearCart,
+    hasMultipleSellers,
   ]);
 
+  // ── Empty cart ──
   if (cartItems.length === 0) {
     return (
       <Screen variant="market" safeAreaEdges={['bottom']}>
@@ -303,6 +346,7 @@ export default function CheckoutScreen() {
     );
   }
 
+  // ── Main checkout UI ──
   return (
     <Screen variant="market" safeAreaEdges={['bottom']}>
       <LinearGradient
@@ -560,16 +604,6 @@ export default function CheckoutScreen() {
                 <Text style={styles.totalValue}>{formatSgd(grandTotalCents)}</Text>
               </View>
 
-              {hasMultipleSellers && (
-                <View style={styles.noteBox}>
-                  <Ionicons name="information-circle-outline" size={18} color={ACCENT} />
-                  <Text style={styles.noteText}>
-                    Items from {numSellers} sellers will be processed as separate orders
-                    {isStripeConfigured ? ' and payments' : ''}.
-                  </Text>
-                </View>
-              )}
-
               <View style={styles.noteBox}>
                 <Ionicons name="information-circle-outline" size={18} color={ACCENT} />
                 <Text style={styles.noteText}>
@@ -772,8 +806,6 @@ const styles = StyleSheet.create({
   payTextCol: { flex: 1, gap: 2 },
   payTitle: { fontSize: 16, lineHeight: 24, fontWeight: '700', color: INK },
   paySub: { fontSize: 12, lineHeight: 16, color: BODY },
-
-  // ── Order summary ──
   summaryCard: {
     backgroundColor: SUMMARY_BG,
     borderRadius: 16,
@@ -890,8 +922,6 @@ const styles = StyleSheet.create({
   ctaText: { fontSize: 18, lineHeight: 28, fontWeight: '700', color: '#FFFFFF' },
   legalText: { fontSize: 11, lineHeight: 16, color: BODY, textAlign: 'center' },
   link: { textDecorationLine: 'underline' },
-
-  // ── Empty state ──
   emptyCenter: {
     flex: 1,
     justifyContent: 'center',

@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as WebBrowser from 'expo-web-browser';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -12,11 +11,10 @@ import { ui } from '@/components/ui/theme';
 import { useCart } from '@/contexts/CartContext';
 import { createOrder, ensureUserProfile, requireAuthedUserId } from '@/lib/api';
 import { isStripeConfigured } from '@/lib/env';
-import { getCheckoutSession } from '@/lib/stripe';
+import { createPostPaymentTransfers, getCheckoutSession } from '@/lib/stripe';
 
 const CHECKOUT_DONE_PREFIX = '@mealprep/checkout_done_';
-const PENDING_ORDER_PREFIX = '@mealprep/pending_order_';
-const CHECKOUT_QUEUE_KEY = '@mealprep/checkout_queue';
+const PENDING_CHECKOUT_PREFIX = '@mealprep/pending_checkout_';
 
 const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 const INK = '#201A18';
@@ -34,8 +32,6 @@ function sessionIdFromParams(raw: string | string[] | undefined): string | null 
   return typeof s === 'string' && s.trim() ? s.trim() : null;
 }
 
-type QueueEntry = { sessionId: string; url: string };
-
 export default function CheckoutCompleteScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -43,10 +39,9 @@ export default function CheckoutCompleteScreen() {
   const { session_id: sessionIdParam } = useLocalSearchParams<{ session_id?: string | string[] }>();
   const sessionId = sessionIdFromParams(sessionIdParam);
 
-  const [phase, setPhase] = useState<'loading' | 'success' | 'error' | 'missing' | 'next'>('loading');
+  const [phase, setPhase] = useState<'loading' | 'success' | 'error' | 'missing'>('loading');
   const [amountLabel, setAmountLabel] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [nextSellerLabel, setNextSellerLabel] = useState<string | null>(null);
 
   const goToOrders = useCallback(() => {
     router.replace('/order-progress' as const);
@@ -72,9 +67,12 @@ export default function CheckoutCompleteScreen() {
     async function run() {
       try {
         const doneKey = `${CHECKOUT_DONE_PREFIX}${sessionId}`;
+
+        // Prevent double-processing (e.g. deep-link + manual return).
         const existing = await AsyncStorage.getItem(doneKey);
         if (existing === '1') {
-          await handleQueueAfterSuccess();
+          clearCart();
+          setPhase('success');
           return;
         }
         if (existing === 'pending') {
@@ -82,7 +80,8 @@ export default function CheckoutCompleteScreen() {
             await new Promise((r) => setTimeout(r, 100));
             const v = await AsyncStorage.getItem(doneKey);
             if (v === '1') {
-              await handleQueueAfterSuccess();
+              clearCart();
+              setPhase('success');
               return;
             }
             if (v !== 'pending') break;
@@ -90,31 +89,34 @@ export default function CheckoutCompleteScreen() {
         }
         await AsyncStorage.setItem(doneKey, 'pending');
 
-        const session = await getCheckoutSession(sessionId);
+        // ── Verify payment with Stripe ──
+        const session = await getCheckoutSession(sessionId!);
         if (cancelled) return;
 
-        const paid = session.paymentStatus === 'paid';
         if (session.amountTotal != null) {
           setAmountLabel(formatSgd(session.amountTotal));
         }
 
-        if (!paid) {
+        if (session.paymentStatus !== 'paid') {
           await AsyncStorage.removeItem(doneKey);
           setPhase('error');
           setErrorMessage('Payment was not completed.');
           return;
         }
 
-        // Try reading pending order data saved by the checkout screen.
-        const pendingStr = await AsyncStorage.getItem(`${PENDING_ORDER_PREFIX}${sessionId}`);
+        // ── Load pending checkout data ──
+        const pendingStr = await AsyncStorage.getItem(
+          `${PENDING_CHECKOUT_PREFIX}${sessionId}`,
+        );
 
         if (pendingStr) {
-          const pending = JSON.parse(pendingStr);
+          const { buyerId, sellerAllocations, pendingOrders } = JSON.parse(pendingStr);
 
-          let buyerId: string;
+          // Verify the buyer is the same user who placed the order.
+          let authedBuyerId: string;
           try {
             const authed = await requireAuthedUserId();
-            buyerId = authed.id;
+            authedBuyerId = authed.id;
           } catch {
             await AsyncStorage.removeItem(doneKey);
             setPhase('error');
@@ -122,37 +124,53 @@ export default function CheckoutCompleteScreen() {
             return;
           }
 
-          if (buyerId !== pending.buyerId) {
+          if (authedBuyerId !== buyerId) {
             await AsyncStorage.removeItem(doneKey);
             setPhase('error');
             setErrorMessage('Sign in as the account that placed this order.');
             return;
           }
 
-          await ensureUserProfile(buyerId, 'You');
+          await ensureUserProfile(authedBuyerId, 'You');
 
-          await createOrder({
-            buyer_id: pending.buyerId,
-            seller_id: pending.sellerId,
-            delivery_method: pending.deliveryMethod,
-            delivery_address: pending.deliveryAddress,
-            subtotal_cents: pending.subtotalCents,
-            shipping_cents: pending.shippingCents,
-            tax_cents: pending.taxCents,
-            total_cents: pending.totalCents,
-            notes: null,
-            status: 'confirmed',
-            items: pending.items,
-          });
+          // ── Create transfers to each seller (best-effort) ──
+          if (Array.isArray(sellerAllocations) && sellerAllocations.length > 0) {
+            try {
+              await createPostPaymentTransfers({
+                sessionId: sessionId!,
+                transfers: sellerAllocations,
+              });
+            } catch (e) {
+              console.warn('[checkout-complete] Transfer creation failed:', e);
+            }
+          }
 
-          await AsyncStorage.removeItem(`${PENDING_ORDER_PREFIX}${sessionId}`);
+          // ── Create orders for every seller group ──
+          for (const po of pendingOrders) {
+            await createOrder({
+              buyer_id: po.buyerId,
+              seller_id: po.sellerId,
+              delivery_method: po.deliveryMethod,
+              delivery_address: po.deliveryAddress,
+              subtotal_cents: po.subtotalCents,
+              shipping_cents: po.shippingCents,
+              tax_cents: po.taxCents,
+              total_cents: po.totalCents,
+              notes: null,
+              status: 'confirmed',
+              items: po.items,
+            });
+          }
+
+          await AsyncStorage.removeItem(`${PENDING_CHECKOUT_PREFIX}${sessionId}`);
           await AsyncStorage.setItem(doneKey, '1');
 
           if (!cancelled) {
-            await handleQueueAfterSuccess();
+            clearCart();
+            setPhase('success');
           }
         } else {
-          // Fallback: read from Stripe session metadata (legacy single-item flow).
+          // ── Fallback: legacy metadata-based single-item flow ──
           const m = session.metadata ?? {};
           const listingId = m.listing_id;
           const buyerIdMeta = m.buyer_id;
@@ -160,7 +178,8 @@ export default function CheckoutCompleteScreen() {
 
           if (!listingId || !sellerId || !buyerIdMeta) {
             await AsyncStorage.setItem(doneKey, '1');
-            await handleQueueAfterSuccess();
+            clearCart();
+            setPhase('success');
             return;
           }
 
@@ -192,14 +211,14 @@ export default function CheckoutCompleteScreen() {
 
           if (!Number.isFinite(subtotalCents)) {
             await AsyncStorage.setItem(doneKey, '1');
-            await handleQueueAfterSuccess();
+            clearCart();
+            setPhase('success');
             return;
           }
 
           const deliveryMethod = m.delivery_method === 'pickup' ? 'pickup' : 'standard';
           const addr = m.delivery_address?.trim();
           const deliveryAddress = deliveryMethod === 'standard' && addr ? addr : null;
-
           const total =
             Number.isFinite(totalCents) ? totalCents : subtotalCents + shippingCents + taxCents;
 
@@ -227,7 +246,8 @@ export default function CheckoutCompleteScreen() {
 
           await AsyncStorage.setItem(doneKey, '1');
           if (!cancelled) {
-            await handleQueueAfterSuccess();
+            clearCart();
+            setPhase('success');
           }
         }
       } catch (e) {
@@ -245,70 +265,11 @@ export default function CheckoutCompleteScreen() {
       }
     }
 
-    async function handleQueueAfterSuccess() {
-      if (cancelled) return;
-      try {
-        const queueStr = await AsyncStorage.getItem(CHECKOUT_QUEUE_KEY);
-        if (!queueStr) {
-          clearCart();
-          setPhase('success');
-          return;
-        }
-
-        const queue: QueueEntry[] = JSON.parse(queueStr);
-        const remaining = queue.filter((e) => e.sessionId !== sessionId);
-
-        if (remaining.length === 0) {
-          await AsyncStorage.removeItem(CHECKOUT_QUEUE_KEY);
-          clearCart();
-          setPhase('success');
-          return;
-        }
-
-        // More sellers to process — save updated queue and open next browser session.
-        await AsyncStorage.setItem(CHECKOUT_QUEUE_KEY, JSON.stringify(remaining));
-
-        const next = remaining[0];
-
-        // Try to read seller name for the next pending order.
-        try {
-          const nextPendingStr = await AsyncStorage.getItem(`${PENDING_ORDER_PREFIX}${next.sessionId}`);
-          if (nextPendingStr) {
-            const np = JSON.parse(nextPendingStr);
-            setNextSellerLabel(np.sellerName ?? null);
-          }
-        } catch { /* ignore */ }
-
-        setPhase('next');
-
-        // Brief delay so the user sees the "next payment" UI, then open browser.
-        await new Promise((r) => setTimeout(r, 1500));
-        if (cancelled) return;
-
-        await WebBrowser.openBrowserAsync(next.url);
-
-        // If the deep link didn't fire, try verifying the session manually.
-        try {
-          const s = await getCheckoutSession(next.sessionId);
-          if (s.paymentStatus === 'paid' && !cancelled) {
-            router.replace(
-              `/checkout-complete?session_id=${encodeURIComponent(next.sessionId)}` as const,
-            );
-          }
-        } catch {
-          /* deep link or manual retry */
-        }
-      } catch {
-        clearCart();
-        setPhase('success');
-      }
-    }
-
     void run();
     return () => {
       cancelled = true;
     };
-  }, [sessionId, clearCart, router]);
+  }, [sessionId, clearCart]);
 
   return (
     <Screen variant="market" safeAreaEdges={['bottom']}>
@@ -322,19 +283,6 @@ export default function CheckoutCompleteScreen() {
             <>
               <ActivityIndicator size="large" color={ACCENT} />
               <Text style={styles.loadingText}>Confirming your payment…</Text>
-            </>
-          ) : null}
-
-          {phase === 'next' ? (
-            <>
-              <View style={styles.iconCircle}>
-                <Ionicons name="checkmark-circle" size={72} color={GREEN} />
-              </View>
-              <Text style={styles.title}>Payment successful</Text>
-              <Text style={styles.subtitle}>
-                Opening next payment{nextSellerLabel ? ` for ${nextSellerLabel}` : ''}…
-              </Text>
-              <ActivityIndicator size="small" color={ACCENT} style={{ marginTop: 12 }} />
             </>
           ) : null}
 

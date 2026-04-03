@@ -495,13 +495,18 @@ app.get('/api/products', async (req, res) => {
 });
 
 // ────────────────────────────────────────────────────────────
-// 8. CHECKOUT API  (destination charges)
+// 8. CHECKOUT API  (separate charges and transfers)
 // ────────────────────────────────────────────────────────────
 
 // ── 8a. Create a Checkout Session ──
-// Uses a *destination charge*: the platform collects the full
-// payment, takes an application fee, and transfers the
-// remainder to the connected account.
+// Two modes, chosen by whether `connectedAccountId` is provided:
+//
+//   • Legacy (single seller) — `connectedAccountId` present:
+//     destination charge with application_fee_amount (original behaviour).
+//
+//   • Multi-seller — no `connectedAccountId`:
+//     plain platform charge; the mobile app calls /api/checkout/transfers
+//     after payment to distribute funds to each seller.
 //
 // When `mobile: true` is passed, the success/cancel URLs point
 // to endpoints that redirect back to the React Native app via
@@ -522,22 +527,16 @@ app.post('/api/checkout', async (req, res) => {
         ? [{ name: productName, unitAmount, quantity: quantity || 1 }]
         : null;
 
-    if (!items || !connectedAccountId) {
+    if (!items) {
       return res.status(400).json({
-        error: 'lineItems (or productName + unitAmount) and connectedAccountId are required.',
+        error: 'lineItems (or productName + unitAmount) are required.',
       });
     }
 
-    // Stripe processing fee for Singapore: 3.4% + S$0.50.
-    // See https://stripe.com/sg/pricing for current rates.
     const lineTotal = items.reduce(
       (sum, item) => sum + item.unitAmount * (item.quantity || 1),
       0,
     );
-    const stripeFee = Math.round(lineTotal * 0.034 + 50);
-
-    // Platform fee: 10% of the line-item total + Stripe processing fee.
-    const applicationFeeAmount = Math.round(lineTotal * 0.1) + stripeFee;
 
     // Choose URLs based on whether the caller is the mobile app or web storefront.
     const successUrl = mobile
@@ -555,7 +554,7 @@ app.post('/api/checkout', async (req, res) => {
           )
         : {};
 
-    const session = await stripeClient.checkout.sessions.create({
+    const sessionParams = {
       line_items: items.map((item) => ({
         price_data: {
           currency: currency || 'sgd',
@@ -564,28 +563,94 @@ app.post('/api/checkout', async (req, res) => {
         },
         quantity: item.quantity || 1,
       })),
-
-      payment_intent_data: {
-        application_fee_amount: applicationFeeAmount,
-        transfer_data: {
-          destination: connectedAccountId,
-        },
-      },
-
       mode: 'payment',
       success_url: successUrl,
       cancel_url: cancelUrl,
       metadata: Object.keys(meta).length ? meta : undefined,
-    });
+    };
+
+    // Legacy single-seller destination charge when connectedAccountId is provided.
+    if (connectedAccountId) {
+      const stripeFee = Math.round(lineTotal * 0.034 + 50);
+      const applicationFeeAmount = Math.round(lineTotal * 0.1) + stripeFee;
+      sessionParams.payment_intent_data = {
+        application_fee_amount: applicationFeeAmount,
+        transfer_data: { destination: connectedAccountId },
+      };
+    }
+
+    const session = await stripeClient.checkout.sessions.create(sessionParams);
 
     console.log(
       `[checkout] Created session ${session.id} — ` +
-        `$${lineTotal / 100} (${items.length} line item(s)) ` +
-        `with $${applicationFeeAmount / 100} fee → ${connectedAccountId}`
+        `$${lineTotal / 100} (${items.length} line item(s))` +
+        (connectedAccountId
+          ? ` → destination ${connectedAccountId}`
+          : ' (platform charge, transfers pending)')
     );
     res.json({ url: session.url, sessionId: session.id });
   } catch (err) {
     console.error('[checkout] Error creating session:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── 8b. Create post-payment transfers to connected accounts ──
+// Called by the mobile app after a platform-charge checkout session
+// is paid.  Creates one Stripe Transfer per seller, funded by the
+// original charge (source_transaction), so Stripe can automatically
+// reverse them if the charge is later refunded.
+app.post('/api/checkout/transfers', async (req, res) => {
+  try {
+    const { sessionId, transfers: transferRequests } = req.body;
+
+    if (!sessionId || !Array.isArray(transferRequests) || !transferRequests.length) {
+      return res.status(400).json({
+        error: 'sessionId and transfers array are required.',
+      });
+    }
+
+    const session = await stripeClient.checkout.sessions.retrieve(sessionId, {
+      expand: ['payment_intent.latest_charge'],
+    });
+
+    if (session.payment_status !== 'paid') {
+      return res.status(400).json({ error: 'Payment has not been completed.' });
+    }
+
+    const charge = session.payment_intent?.latest_charge;
+    if (!charge?.id) {
+      return res.status(400).json({
+        error: 'Could not resolve charge for this session.',
+      });
+    }
+
+    const results = [];
+    for (const t of transferRequests) {
+      if (!t.connectedAccountId || !t.amount || t.amount <= 0) continue;
+
+      const transfer = await stripeClient.transfers.create({
+        amount: t.amount,
+        currency: session.currency || 'sgd',
+        destination: t.connectedAccountId,
+        source_transaction: charge.id,
+        metadata: { checkout_session: sessionId },
+      });
+
+      results.push({
+        id: transfer.id,
+        destination: t.connectedAccountId,
+        amount: transfer.amount,
+      });
+
+      console.log(
+        `[transfers] $${transfer.amount / 100} → ${t.connectedAccountId} (charge ${charge.id})`
+      );
+    }
+
+    res.json({ transfers: results });
+  } catch (err) {
+    console.error('[transfers] Error creating transfers:', err.message);
     res.status(500).json({ error: err.message });
   }
 });
