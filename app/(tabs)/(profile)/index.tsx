@@ -72,11 +72,12 @@ function avatarInitials(email: string | undefined, displayName: string | null): 
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, configured, signOut } = useAuth();
+  const { user, configured, signOut, signInWithGoogle } = useAuth();
   const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [pastOrderCount, setPastOrderCount] = useState<number | null>(null);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const refreshProfile = useCallback(async () => {
     if (!configured || !user) return;
@@ -160,6 +161,19 @@ export default function ProfileScreen() {
     router.push('/family');
   }
 
+  async function handleGoogle() {
+    setGoogleBusy(true);
+    try {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const { error } = await signInWithGoogle();
+      if (error) {
+        Alert.alert('Google sign-in failed', error.message);
+      }
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
   const scrollBottomPad = Math.max(insets.bottom, 24) + 80;
 
   if (!configured) {
@@ -187,10 +201,15 @@ export default function ProfileScreen() {
           </Pressable>
           <Pressable
             style={({ pressed }) => [styles.googleBtn, pressed && styles.googleBtnPressed]}
-            onPress={() => {}}
+            onPress={() => void handleGoogle()}
+            disabled={googleBusy}
             accessibilityRole="button"
             accessibilityLabel="Continue with Google">
-            <GoogleColorLogo size={22} />
+            {googleBusy ? (
+              <ActivityIndicator size="small" color={p.ink} />
+            ) : (
+              <GoogleColorLogo size={22} />
+            )}
             <Text style={styles.googleBtnText}>Continue with Google</Text>
           </Pressable>
         </VStack>
