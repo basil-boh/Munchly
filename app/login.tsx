@@ -2,9 +2,9 @@ import * as Haptics from 'expo-haptics';
 import { Box, KeyboardAvoidingView, Text, VStack } from '@gluestack-ui/themed';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text as RNText } from 'react-native';
 
-import { AppTextInput, BackLink, OutlineButton, PrimaryButton, Screen } from '@/components/ui';
+import { AppTextInput, BackLink, PrimaryButton, Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -24,7 +24,7 @@ export default function LoginScreen() {
           <Text color={ui.textMuted} textAlign="center">
             Configure Supabase in .env before signing in.
           </Text>
-          <OutlineButton onPress={() => router.back()}>Close</OutlineButton>
+          <PrimaryButton onPress={() => router.back()}>Close</PrimaryButton>
         </VStack>
       </Screen>
     );
@@ -88,12 +88,37 @@ export default function LoginScreen() {
             <PrimaryButton onPress={() => void onSubmit()} loading={busy}>
               {mode === 'signin' ? 'Sign in' : 'Sign up'}
             </PrimaryButton>
-            <OutlineButton size="md" onPress={() => setMode((m) => (m === 'signin' ? 'signup' : 'signin'))}>
-              {mode === 'signin' ? 'Need an account? Sign up' : 'Have an account? Sign in'}
-            </OutlineButton>
+            <Pressable
+              onPress={() => setMode((m) => (m === 'signin' ? 'signup' : 'signin'))}
+              disabled={busy}
+              accessibilityRole="button"
+              hitSlop={10}
+              style={({ pressed }) => [loginStyles.modeLinkWrap, pressed && loginStyles.modeLinkPressed]}>
+              <RNText style={loginStyles.modeLinkText}>
+                {mode === 'signin' ? 'Need an account? Sign up' : 'Have an account? Sign in'}
+              </RNText>
+            </Pressable>
           </VStack>
         </Box>
       </KeyboardAvoidingView>
     </Screen>
   );
 }
+
+const loginStyles = StyleSheet.create({
+  modeLinkWrap: {
+    alignSelf: 'center',
+    paddingVertical: 6,
+    marginTop: 2,
+  },
+  modeLinkPressed: {
+    opacity: 0.65,
+  },
+  modeLinkText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: ui.accent,
+    textAlign: 'center',
+  },
+});

@@ -13,15 +13,15 @@ export function PrimaryButton({ children, loading, isDisabled, ...rest }: BtnPro
     <Button
       action="primary"
       variant="solid"
-      size="lg"
       bg={ui.accent}
       $pressed={{ bg: ui.accentHover, opacity: 0.95 }}
       isDisabled={isDisabled || loading}
+      size="lg"
       {...rest}>
       {loading ? (
         <ButtonSpinner color={ui.accentText} />
       ) : (
-        <ButtonText color={ui.accentText} fontWeight="$bold">
+        <ButtonText color={ui.accentText} fontWeight="$bold" lineHeight={22}>
           {children}
         </ButtonText>
       )}

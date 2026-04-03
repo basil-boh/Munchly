@@ -2,8 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useIsFocused } from '@react-navigation/native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { type ComponentProps, type ReactNode, useCallback, useMemo, useState } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -91,6 +99,7 @@ function profileInitial(email: string | undefined, name: string | null): string 
 export default function SellerDashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
   const { user } = useAuth();
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -144,6 +153,11 @@ export default function SellerDashboardScreen() {
     }
   }, [user?.id]);
 
+  /** Avoid one frame of stale metrics / “empty” rows when returning to this screen. */
+  useLayoutEffect(() => {
+    if (isFocused) setLoading(true);
+  }, [isFocused]);
+
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -183,19 +197,14 @@ export default function SellerDashboardScreen() {
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
         style={[styles.gradientFill, { paddingTop: insets.top }]}>
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 32) }]}
-          showsVerticalScrollIndicator={false}
-          bounces>
-          <View
-            style={[
-              styles.topNav,
-              {
-                paddingLeft: Math.max(insets.left, 8),
-                paddingRight: Math.max(insets.right, 8),
-              },
-            ]}>
+        <View
+          style={[
+            styles.topNav,
+            {
+              paddingLeft: Math.max(insets.left, 8),
+              paddingRight: Math.max(insets.right, 8),
+            },
+          ]}>
             <View style={[styles.topNavSide, { zIndex: 1 }]}>
               <BackButtonChrome style={styles.glassBackButton}>
                 <Pressable
@@ -230,154 +239,140 @@ export default function SellerDashboardScreen() {
                 </View>
               )}
             </View>
-          </View>
+        </View>
 
-          <View style={styles.dashboardBody}>
-            <Text style={styles.hello}>Hello, {shopLabel}</Text>
-            <Text style={styles.subHero}>{subHeroText}</Text>
-
-            <View style={styles.actionRow}>
-              <Pressable
-                style={styles.actionPill}
-                onPress={() => router.replace('/(tabs)/sell' as const)}
-                accessibilityRole="button">
-                <Ionicons name="add-circle-outline" size={18} color={ACCENT} />
-                <Text style={styles.actionPillText}>Add New Product</Text>
-              </Pressable>
-              <Pressable
-                style={styles.actionPill}
-                onPress={() => router.push('/sell/manage-orders')}
-                accessibilityRole="button">
-                <Ionicons name="receipt-outline" size={18} color={ACCENT} />
-                <Text style={styles.actionPillText}>Manage Orders</Text>
-              </Pressable>
+        {loading ? (
+            <View
+              style={[
+                styles.loadingBody,
+                { paddingBottom: Math.max(insets.bottom, 32) },
+              ]}
+              accessibilityLabel="Loading seller dashboard">
+              <ActivityIndicator size="large" color={ACCENT} />
             </View>
-            <Pressable
-              style={styles.actionWide}
-              onPress={() => router.push('/sell/seller-analytics')}
-              accessibilityRole="button">
-              <Ionicons name="bar-chart-outline" size={18} color={ACCENT} />
-              <Text style={styles.actionWideText}>View Analytics</Text>
-            </Pressable>
+          ) : (
+            <ScrollView
+              style={styles.scroll}
+              contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 32) }]}
+              showsVerticalScrollIndicator={false}
+              bounces>
+              <View style={styles.dashboardBody}>
+                <Text style={styles.hello}>Hello, {shopLabel}</Text>
+                <Text style={styles.subHero}>{subHeroText}</Text>
 
-            <View style={styles.metricsGrid}>
-              <View style={styles.metricTile}>
-                <Text style={styles.metricTileLabel}>Total Sales</Text>
-                {loading ? (
-                  <ActivityIndicator color={ACCENT} style={styles.metricSpinner} />
-                ) : (
-                  <>
+                <View style={styles.actionRow}>
+                  <Pressable
+                    style={styles.actionPill}
+                    onPress={() => router.replace('/(tabs)/sell' as const)}
+                    accessibilityRole="button">
+                    <Ionicons name="add-circle-outline" size={18} color={ACCENT} />
+                    <Text style={styles.actionPillText}>Add New Product</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.actionPill}
+                    onPress={() => router.push('/sell/manage-orders')}
+                    accessibilityRole="button">
+                    <Ionicons name="receipt-outline" size={18} color={ACCENT} />
+                    <Text style={styles.actionPillText}>Manage Orders</Text>
+                  </Pressable>
+                </View>
+                <Pressable
+                  style={styles.actionWide}
+                  onPress={() => router.push('/sell/seller-analytics')}
+                  accessibilityRole="button">
+                  <Ionicons name="bar-chart-outline" size={18} color={ACCENT} />
+                  <Text style={styles.actionWideText}>View Analytics</Text>
+                </Pressable>
+
+                <View style={styles.metricsGrid}>
+                  <View style={styles.metricTile}>
+                    <Text style={styles.metricTileLabel}>Total Sales</Text>
                     <Text style={styles.metricTileValue}>
                       {stats != null ? formatSgd(stats.totalRevenueCents) : '—'}
                     </Text>
                     <Text style={styles.metricTileStable}>
                       {stats != null ? `${stats.completedOrders} completed` : ''}
                     </Text>
-                  </>
-                )}
-              </View>
-              <View style={styles.metricTile}>
-                <Text style={styles.metricTileLabel}>Future Payouts</Text>
-                {loading ? (
-                  <ActivityIndicator color={ACCENT} style={styles.metricSpinner} />
-                ) : (
-                  <>
+                  </View>
+                  <View style={styles.metricTile}>
+                    <Text style={styles.metricTileLabel}>Future Payouts</Text>
                     <Text style={styles.metricTileValue}>
                       {stats != null ? formatSgd(stats.totalPayoutCents) : '—'}
                     </Text>
-                    <Text style={styles.metricTileStable}>
-                      {stats != null ? 'Net after fees' : ''}
-                    </Text>
-                  </>
-                )}
-              </View>
-              <View style={styles.metricTile}>
-                <Text style={styles.metricTileLabel}>Total Orders</Text>
-                {loading ? (
-                  <ActivityIndicator color={ACCENT} style={styles.metricSpinner} />
-                ) : (
-                  <>
+                    <Text style={styles.metricTileStable}>{stats != null ? 'Net after fees' : ''}</Text>
+                  </View>
+                  <View style={styles.metricTile}>
+                    <Text style={styles.metricTileLabel}>Total Orders</Text>
                     <Text style={styles.metricTileValue}>{stats != null ? String(stats.totalOrders) : '—'}</Text>
                     <Text style={styles.metricTileStable}>{stats != null ? 'All time' : ''}</Text>
-                  </>
-                )}
-              </View>
-              <View style={styles.metricTile}>
-                <Text style={styles.metricTileLabel}>Active Listings</Text>
-                {loading ? (
-                  <ActivityIndicator color={ACCENT} style={styles.metricSpinner} />
-                ) : (
-                  <>
+                  </View>
+                  <View style={styles.metricTile}>
+                    <Text style={styles.metricTileLabel}>Active Listings</Text>
                     <Text style={styles.metricTileValue}>{stats != null ? String(stats.activeListings) : '—'}</Text>
                     <Text style={styles.metricTileStable}>{stats != null ? 'Live' : ''}</Text>
-                  </>
-                )}
-              </View>
-            </View>
-
-            <View style={styles.sectionHead}>
-              <Text style={styles.sectionTitle}>Product Performance</Text>
-              <Pressable onPress={() => {}} accessibilityRole="button" hitSlop={8}>
-                <Text style={styles.viewAll}>View All</Text>
-              </Pressable>
-            </View>
-
-            {loading ? (
-              <View style={styles.loadingProducts}>
-                <ActivityIndicator color={ACCENT} />
-              </View>
-            ) : topListings.length === 0 ? (
-              <Text style={styles.emptyProducts}>No active listings yet. Publish a product from the Sell tab.</Text>
-            ) : (
-              <View style={styles.productList}>
-                {topListings.map((item) => {
-                  const sold = listingSoldCounts.get(item.id) ?? 0;
-                  return (
-                    <View key={item.id} style={styles.productCard}>
-                      <Image source={{ uri: item.image_url }} style={styles.productThumb} contentFit="cover" />
-                      <View style={styles.productBody}>
-                        <View style={styles.productTop}>
-                          {item.id === topSellerListingId ? (
-                            <View style={styles.sigBadge}>
-                              <Text style={styles.sigBadgeText}>Top seller</Text>
-                            </View>
-                          ) : null}
-                          <Text style={styles.productTitle} numberOfLines={2}>
-                            {item.title}
-                          </Text>
-                          <Text style={styles.productPrice}>{formatSgd(item.price_cents)}</Text>
-                        </View>
-                        <Text style={styles.soldLine}>
-                          {sold > 0 ? `${sold} sold` : 'No sales yet'}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-
-            <Text style={styles.sectionTitlePad}>Recent Activity</Text>
-            <View style={styles.card}>
-              {recentOrders.length === 0 ? (
-                <Text style={styles.emptyActivity}>No recent orders yet.</Text>
-              ) : (
-                recentOrders.map((order, index) => (
-                  <View key={order.id}>
-                    {index > 0 ? <View style={styles.divider} /> : null}
-                    <ActivityRow
-                      icon="receipt-outline"
-                      title={`Order #${order.order_number}`}
-                      meta={`${formatTimeAgo(order.created_at)} · ${formatSgd(order.total_cents)}`}
-                    />
                   </View>
-                ))
-              )}
-            </View>
+                </View>
 
-            <Text style={styles.tabHint}>Marketplace · Map · Sell · Profile</Text>
-          </View>
-        </ScrollView>
+                <View style={styles.sectionHead}>
+                  <Text style={styles.sectionTitle}>Product Performance</Text>
+                  <Pressable onPress={() => {}} accessibilityRole="button" hitSlop={8}>
+                    <Text style={styles.viewAll}>View All</Text>
+                  </Pressable>
+                </View>
+
+                {topListings.length === 0 ? (
+                  <Text style={styles.emptyProducts}>No active listings yet. Publish a product from the Sell tab.</Text>
+                ) : (
+                  <View style={styles.productList}>
+                    {topListings.map((item) => {
+                      const sold = listingSoldCounts.get(item.id) ?? 0;
+                      return (
+                        <View key={item.id} style={styles.productCard}>
+                          <Image source={{ uri: item.image_url }} style={styles.productThumb} contentFit="cover" />
+                          <View style={styles.productBody}>
+                            <View style={styles.productTop}>
+                              {item.id === topSellerListingId ? (
+                                <View style={styles.sigBadge}>
+                                  <Text style={styles.sigBadgeText}>Top seller</Text>
+                                </View>
+                              ) : null}
+                              <Text style={styles.productTitle} numberOfLines={2}>
+                                {item.title}
+                              </Text>
+                              <Text style={styles.productPrice}>{formatSgd(item.price_cents)}</Text>
+                            </View>
+                            <Text style={styles.soldLine}>
+                              {sold > 0 ? `${sold} sold` : 'No sales yet'}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
+                <Text style={styles.sectionTitlePad}>Recent Activity</Text>
+                <View style={styles.card}>
+                  {recentOrders.length === 0 ? (
+                    <Text style={styles.emptyActivity}>No recent orders yet.</Text>
+                  ) : (
+                    recentOrders.map((order, index) => (
+                      <View key={order.id}>
+                        {index > 0 ? <View style={styles.divider} /> : null}
+                        <ActivityRow
+                          icon="receipt-outline"
+                          title={`Order #${order.order_number}`}
+                          meta={`${formatTimeAgo(order.created_at)} · ${formatSgd(order.total_cents)}`}
+                        />
+                      </View>
+                    ))
+                  )}
+                </View>
+
+                <Text style={styles.tabHint}>Marketplace · Map · Sell · Profile</Text>
+              </View>
+            </ScrollView>
+          )}
       </LinearGradient>
     </Screen>
   );
@@ -477,6 +472,12 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 32,
   },
+  loadingBody: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: 280,
+  },
   hello: {
     fontSize: 26,
     fontWeight: '800',
@@ -546,9 +547,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(32, 26, 24, 0.06)',
   },
-  metricSpinner: {
-    marginVertical: 8,
-  },
   metricTileLabel: {
     fontSize: 10,
     fontWeight: '700',
@@ -594,10 +592,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: ACCENT,
-  },
-  loadingProducts: {
-    paddingVertical: 24,
-    alignItems: 'center',
   },
   emptyProducts: {
     fontSize: 14,

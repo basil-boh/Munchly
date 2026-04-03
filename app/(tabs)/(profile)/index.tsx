@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -22,7 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { GoogleColorLogo } from '@/components/icons/GoogleColorLogo';
-import { Screen } from '@/components/ui';
+import { AppTextInput, PrimaryButton, Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchBuyerPastOrdersCount, fetchMyProfile, uploadProfileAvatar } from '@/lib/api';
@@ -77,12 +78,18 @@ function avatarInitials(email: string | undefined, displayName: string | null): 
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, configured, signOut, signInWithGoogle } = useAuth();
+  const { user, configured, signOut, signIn, signUp, signInWithGoogle, signInWithApple } = useAuth();
   const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [pastOrderCount, setPastOrderCount] = useState<number | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [appleBusy, setAppleBusy] = useState(false);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authName, setAuthName] = useState('');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authFormBusy, setAuthFormBusy] = useState(false);
 
   const refreshProfile = useCallback(async () => {
     if (!configured || !user) return;
@@ -123,14 +130,11 @@ export default function ProfileScreen() {
     [user?.email, profileDisplayName]
   );
 
-  const displayName = profileDisplayName?.trim() || user?.email?.split('@')[0] || 'Profile';
+  const displayName = profileDisplayName?.trim() || user?.email?.split('@')[0] || 'You';
 
   async function handleAvatarPress() {
     if (!user || !configured) {
-      Alert.alert('Sign in required', 'Sign in to set a profile photo.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign in', onPress: () => router.push('/login') },
-      ]);
+      Alert.alert('Sign in required', 'Sign in to set a profile photo.');
       return;
     }
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -179,7 +183,38 @@ export default function ProfileScreen() {
     }
   }
 
+  async function handleApple() {
+    setAppleBusy(true);
+    try {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const { error } = await signInWithApple();
+      if (error) {
+        Alert.alert('Apple sign-in failed', error.message);
+      }
+    } finally {
+      setAppleBusy(false);
+    }
+  }
+
+  async function onEmailAuthSubmit() {
+    setAuthFormBusy(true);
+    try {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const { error } =
+        authMode === 'signin'
+          ? await signIn(authEmail.trim(), authPassword)
+          : await signUp(authEmail.trim(), authPassword, authName.trim() || undefined);
+      if (error) {
+        Alert.alert('Could not continue', error.message);
+      }
+    } finally {
+      setAuthFormBusy(false);
+    }
+  }
+
   const scrollBottomPad = Math.max(insets.bottom, 24) + 80;
+  const socialDisabled = googleBusy || appleBusy || authFormBusy;
+  const formDisabled = authFormBusy || googleBusy || appleBusy;
 
   if (!configured) {
     return (
@@ -194,30 +229,111 @@ export default function ProfileScreen() {
   if (!user) {
     return (
       <Screen variant="market" safeAreaEdges={['bottom']} bg={PROFILE_PAGE_BG}>
-        <VStack flex={1} justifyContent="center" px="$6" space="md" paddingTop={Math.max(insets.top, 16)}>
-          <GSText fontSize="$xl" fontWeight="$bold" color={p.ink}>
-            Profile
-          </GSText>
-          <GSText color={p.body} lineHeight="$md">
-            Sign in to manage your account and family meal planner.
-          </GSText>
-          <Pressable style={styles.signInBtn} onPress={() => router.push('/login')}>
-            <Text style={styles.signInBtnText}>Sign in</Text>
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.googleBtn, pressed && styles.googleBtnPressed]}
-            onPress={() => void handleGoogle()}
-            disabled={googleBusy}
-            accessibilityRole="button"
-            accessibilityLabel="Continue with Google">
-            {googleBusy ? (
-              <ActivityIndicator size="small" color={p.ink} />
-            ) : (
-              <GoogleColorLogo size={22} />
-            )}
-            <Text style={styles.googleBtnText}>Continue with Google</Text>
-          </Pressable>
-        </VStack>
+        <KeyboardAvoidingView
+          style={styles.guestKeyboardAvoid}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            style={styles.guestScroll}
+            contentContainerStyle={[
+              styles.guestScrollContent,
+              {
+                paddingTop: Math.max(insets.top, 16),
+                paddingBottom: Math.max(insets.bottom, 32),
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            <Text style={styles.guestBrandMark}>Ember</Text>
+            <Text style={styles.guestTagline}>
+              Turn your passion into a curated business
+            </Text>
+
+            <View style={styles.authCard}>
+              <VStack space="md">
+                <GSText fontSize="$2xl" fontWeight="$bold" color={ui.text}>
+                  {authMode === 'signin' ? 'Welcome back' : 'Create account'}
+                </GSText>
+                {authMode === 'signup' ? (
+                  <AppTextInput
+                    label="Display name"
+                    placeholder="Your name"
+                    autoCapitalize="words"
+                    value={authName}
+                    onChangeText={setAuthName}
+                    editable={!formDisabled}
+                  />
+                ) : null}
+                <AppTextInput
+                  label="Email"
+                  placeholder="you@example.com"
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  value={authEmail}
+                  onChangeText={setAuthEmail}
+                  editable={!formDisabled}
+                />
+                <AppTextInput
+                  label="Password"
+                  placeholder="••••••••"
+                  secureTextEntry
+                  value={authPassword}
+                  onChangeText={setAuthPassword}
+                  editable={!formDisabled}
+                />
+                <PrimaryButton
+                  onPress={() => void onEmailAuthSubmit()}
+                  loading={authFormBusy}
+                  isDisabled={formDisabled}
+                  borderRadius="$full"
+                  size="md"
+                  minHeight={52}
+                  py="$3.5"
+                  px="$6">
+                  {authMode === 'signin' ? 'Sign in' : 'Sign up'}
+                </PrimaryButton>
+                <Pressable
+                  onPress={() => setAuthMode((m) => (m === 'signin' ? 'signup' : 'signin'))}
+                  disabled={formDisabled}
+                  accessibilityRole="button"
+                  hitSlop={10}
+                  style={({ pressed }) => [styles.authModeLinkWrap, pressed && styles.authModeLinkPressed]}>
+                  <Text style={styles.authModeLinkText}>
+                    {authMode === 'signin' ? 'Need an account? Sign up' : 'Have an account? Sign in'}
+                  </Text>
+                </Pressable>
+              </VStack>
+            </View>
+
+            <VStack space="md" marginTop="$4">
+              <Pressable
+                style={({ pressed }) => [styles.googleBtn, pressed && styles.googleBtnPressed]}
+                onPress={() => void handleGoogle()}
+                disabled={socialDisabled}
+                accessibilityRole="button"
+                accessibilityLabel="Continue with Google">
+                {googleBusy ? (
+                  <ActivityIndicator size="small" color={p.ink} />
+                ) : (
+                  <GoogleColorLogo size={22} />
+                )}
+                <Text style={styles.googleBtnText}>Continue with Google</Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [styles.appleBtn, pressed && styles.appleBtnPressed]}
+                onPress={() => void handleApple()}
+                disabled={socialDisabled}
+                accessibilityRole="button"
+                accessibilityLabel="Continue with Apple">
+                {appleBusy ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Ionicons name="logo-apple" size={22} color="#FFFFFF" />
+                )}
+                <Text style={styles.appleBtnText}>Continue with Apple</Text>
+              </Pressable>
+            </VStack>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Screen>
     );
   }
@@ -236,7 +352,7 @@ export default function ProfileScreen() {
           end={{ x: 0, y: 1 }}
           style={[styles.heroGradient, { paddingTop: insets.top + 6 }]}>
           <View style={styles.headerRow}>
-            <Text style={styles.emberMark}>Ember</Text>
+            <View style={styles.headerSpacer} />
             <Pressable
               style={({ pressed }) => [styles.headerIconBtn, pressed && { opacity: 0.85 }]}
               accessibilityRole="button"
@@ -249,9 +365,9 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
           <View style={styles.heroBlock}>
-            <Text style={styles.heroTitle}>Profile</Text>
+            <Text style={styles.heroBrandMark}>Ember</Text>
             <Text style={styles.heroSubtitle}>
-              Your home cooking profile — menus, family, and orders in one place.
+              Your hub for saved dishes, meal planning, and order history.
             </Text>
           </View>
         </LinearGradient>
@@ -290,9 +406,8 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Activity & settings */}
         <View style={styles.activitySection}>
-          <Text style={styles.activityHeading}>Activity & Settings</Text>
+          <Text style={styles.activityHeading}>Shortcuts</Text>
           <View style={styles.activityCard}>
             <ActivityRow
               iconBg="rgba(242, 107, 56, 0.1)"
@@ -405,12 +520,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     width: '100%',
   },
-  emberMark: {
-    fontSize: 24,
-    lineHeight: 32,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-    color: p.orange,
+  headerSpacer: {
+    flex: 1,
   },
   headerIconBtn: {
     width: 44,
@@ -419,13 +530,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 22,
   },
-  heroBlock: { gap: 8, width: '100%' },
-  heroTitle: {
+  heroBlock: { gap: 10, width: '100%', marginTop: 4 },
+  heroBrandMark: {
     fontSize: 36,
     lineHeight: 40,
     fontWeight: '800',
-    letterSpacing: -0.9,
-    color: p.ink,
+    letterSpacing: -1,
+    color: p.orange,
   },
   heroSubtitle: {
     fontSize: 16,
@@ -433,6 +544,23 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: p.body,
     maxWidth: 512,
+    opacity: 0.95,
+  },
+  guestBrandMark: {
+    fontSize: 42,
+    lineHeight: 46,
+    fontWeight: '800',
+    letterSpacing: -1.2,
+    color: p.orange,
+  },
+  guestTagline: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '400',
+    color: p.body,
+    marginTop: 12,
+    marginBottom: 8,
+    maxWidth: 360,
   },
   profileIdentityRow: {
     flexDirection: 'row',
@@ -524,10 +652,13 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   activityHeading: {
-    fontSize: 24,
-    lineHeight: 32,
+    fontSize: 11,
+    lineHeight: 14,
     fontWeight: '700',
-    color: p.ink,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: p.body,
+    opacity: 0.85,
     paddingHorizontal: 4,
   },
   activityCard: {
@@ -603,16 +734,46 @@ const styles = StyleSheet.create({
   rowChevron: {
     marginLeft: 'auto',
   },
-  signInBtn: {
-    backgroundColor: p.orange,
-    borderRadius: 9999,
-    paddingVertical: 16,
-    alignItems: 'center',
+  guestKeyboardAvoid: {
+    flex: 1,
   },
-  signInBtnText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
+  guestScroll: {
+    flex: 1,
+  },
+  guestScrollContent: {
+    paddingHorizontal: 24,
+  },
+  authCard: {
+    backgroundColor: ui.surface,
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: ui.border,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.06,
+        shadowRadius: 4,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  authModeLinkWrap: {
+    alignSelf: 'center',
+    paddingVertical: 6,
+    marginTop: 2,
+  },
+  authModeLinkPressed: {
+    opacity: 0.65,
+  },
+  authModeLinkText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: ui.accent,
+    textAlign: 'center',
   },
   googleBtn: {
     flexDirection: 'row',
@@ -643,5 +804,33 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: p.ink,
+  },
+  appleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 9999,
+    backgroundColor: '#000000',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.12,
+        shadowRadius: 2,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  appleBtnPressed: {
+    opacity: 0.88,
+  },
+  appleBtnText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
 });

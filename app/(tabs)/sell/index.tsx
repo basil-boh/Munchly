@@ -591,9 +591,13 @@ export default function SellScreen() {
               pressed && { opacity: 0.92 },
             ]}>
             <Text style={styles.metricLabel}>Active Listings</Text>
-            <Text style={styles.metricValue}>
-              {activeListingCount === null ? '—' : String(activeListingCount)}
-            </Text>
+            {activeListingCount === null ? (
+              <View style={styles.metricValueSpinnerWrap} accessibilityLabel="Loading active listings count">
+                <ActivityIndicator color={sell.primary} />
+              </View>
+            ) : (
+              <Text style={styles.metricValue}>{String(activeListingCount)}</Text>
+            )}
             <View style={styles.metricFoot}>
               <View
                 style={[
@@ -932,6 +936,11 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     fontWeight: '800',
     color: sell.value,
+  },
+  metricValueSpinnerWrap: {
+    minHeight: 32,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
   },
   metricFoot: {
     flexDirection: 'row',
