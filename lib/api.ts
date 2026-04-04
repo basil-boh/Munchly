@@ -897,7 +897,7 @@ function normalizeOrder(row: Record<string, unknown>): Order {
 
 const ORDER_SELECT = `
   *,
-  buyer:profiles!orders_buyer_id_fkey(display_name, avatar_url),
+  buyer:profiles!orders_buyer_id_fkey(display_name, avatar_url, username),
   seller:profiles!orders_seller_id_fkey(display_name, avatar_url),
   order_items(*)
 `;

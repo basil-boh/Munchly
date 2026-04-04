@@ -240,7 +240,8 @@ export default function SellScreen() {
 
   const salesIsPositive = totalRevenueCents != null && totalRevenueCents > 0;
   const paymentSetupComplete = stripeStatus?.readyToReceivePayments === true && stripeStatus?.onboardingComplete === true;
-  const needsPaymentSetup = !paymentSetupComplete;
+  const stripeStatusResolved = stripeStatus !== null || !myStore?.stripe_account_id;
+  const needsPaymentSetup = stripeStatusResolved && !paymentSetupComplete;
 
   async function pickFromLibrary() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();

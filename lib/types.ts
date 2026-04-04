@@ -126,7 +126,7 @@ export type Order = {
   created_at: string;
   updated_at: string;
   items?: OrderItem[];
-  buyer?: { display_name: string | null; avatar_url: string | null } | null;
+  buyer?: { display_name: string | null; avatar_url: string | null; username: string | null } | null;
   seller?: { display_name: string | null; avatar_url: string | null } | null;
   store?: { name: string; location: string | null } | null;
 };

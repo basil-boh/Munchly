@@ -5,7 +5,6 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
-    type ComponentProps,
     type ReactNode,
     useCallback,
     useLayoutEffect,
@@ -30,16 +29,18 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
     fetchMyActiveListings,
     fetchMyProfile,
+    fetchMyStore,
     fetchSellerDashboardPayoutStats,
     fetchSellerListingPurchaseCounts,
     fetchSellerOrders,
 } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
-import type { Listing, Order } from '@/lib/types';
+import type { Listing, Order, Store } from '@/lib/types';
 
 const INK = '#201A18';
 const BODY = '#58423A';
-const ACCENT = '#A93702';
+/** Deeper red (vs listing rust) for seller dashboard accents */
+const ACCENT = '#C62828';
 const MUTED = '#5D605F';
 const CARD = '#FFFFFF';
 const GREEN = '#15803D';
@@ -96,6 +97,14 @@ function profileInitial(email: string | undefined, name: string | null): string 
   return '?';
 }
 
+const BUYER_AVATAR_SIZE = 40;
+
+function buyerAvatarInitial(order: Order): string {
+  const b = order.buyer;
+  const from = b?.display_name?.trim() || b?.username?.trim() || '';
+  return from ? from.slice(0, 1).toUpperCase() : '?';
+}
+
 export default function SellerDashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -105,6 +114,7 @@ export default function SellerDashboardScreen() {
   const [loading, setLoading] = useState(true);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [myStore, setMyStore] = useState<Store | null>(null);
   const [stats, setStats] = useState<{
     totalOrders: number;
     completedOrders: number;
@@ -122,6 +132,7 @@ export default function SellerDashboardScreen() {
       setListings([]);
       setDisplayName(null);
       setAvatarUrl(null);
+      setMyStore(null);
       setStats(null);
       setRecentOrders([]);
       setListingSoldCounts(new Map());
@@ -130,9 +141,10 @@ export default function SellerDashboardScreen() {
     }
     setLoading(true);
     try {
-      const [rows, profile, sellerStats, orders, soldCounts] = await Promise.all([
+      const [rows, profile, store, sellerStats, orders, soldCounts] = await Promise.all([
         fetchMyActiveListings(user.id),
         fetchMyProfile(user.id),
+        fetchMyStore(user.id),
         fetchSellerDashboardPayoutStats(user.id),
         fetchSellerOrders(user.id, { limit: 3 }),
         fetchSellerListingPurchaseCounts(user.id),
@@ -140,11 +152,13 @@ export default function SellerDashboardScreen() {
       setListings(rows);
       setDisplayName(profile.display_name?.trim() || null);
       setAvatarUrl(profile.avatar_url);
+      setMyStore(store);
       setStats(sellerStats);
       setRecentOrders(orders);
       setListingSoldCounts(soldCounts);
     } catch {
       setListings([]);
+      setMyStore(null);
       setStats(null);
       setRecentOrders([]);
       setListingSoldCounts(new Map());
@@ -169,42 +183,32 @@ export default function SellerDashboardScreen() {
     else router.replace('/(tabs)/sell' as const);
   }, [router]);
 
-  const shopLabel = displayName ?? 'Your shop';
-  const topListings = useMemo(() => listings.slice(0, 3), [listings]);
+  const heroStoreLabel = myStore?.name?.trim() || 'Your shop';
 
-  const topSellerListingId = useMemo(() => {
-    let bestId: string | null = null;
-    let bestSold = -1;
-    for (const item of topListings) {
-      const sold = listingSoldCounts.get(item.id) ?? 0;
-      if (sold > bestSold) {
-        bestSold = sold;
-        bestId = item.id;
-      }
-    }
-    return bestSold > 0 ? bestId : null;
-  }, [topListings, listingSoldCounts]);
+  /** Top 3 active listings by lifetime units sold (ties broken by title). */
+  const topListings = useMemo(() => {
+    return [...listings]
+      .sort((a, b) => {
+        const da = listingSoldCounts.get(a.id) ?? 0;
+        const db = listingSoldCounts.get(b.id) ?? 0;
+        if (db !== da) return db - da;
+        return a.title.localeCompare(b.title);
+      })
+      .slice(0, 3);
+  }, [listings, listingSoldCounts]);
 
-  const subHeroText =
-    stats != null
-      ? `Est. payout ${formatSgd(stats.totalPayoutCents)} from completed sales`
-      : 'Your seller overview and latest orders.';
+
+  const bottomPad = Math.max(insets.bottom, 28);
 
   return (
     <Screen variant="market" safeAreaEdges={['bottom']}>
-      <LinearGradient
-        colors={MARKET_HERO_GRADIENT_COLORS}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
-        style={[styles.gradientFill, { paddingTop: insets.top }]}>
-        <View
-          style={[
-            styles.topNav,
-            {
-              paddingLeft: Math.max(insets.left, 8),
-              paddingRight: Math.max(insets.right, 8),
-            },
-          ]}>
+      <View style={styles.pageRoot}>
+        <LinearGradient
+          colors={MARKET_HERO_GRADIENT_COLORS}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[styles.marketHeroBand, { paddingTop: insets.top + 6 }]}>
+          <View style={styles.topNav}>
             <View style={[styles.topNavSide, { zIndex: 1 }]}>
               <BackButtonChrome style={styles.glassBackButton}>
                 <Pressable
@@ -225,6 +229,7 @@ export default function SellerDashboardScreen() {
                   fontSize: 20,
                   letterSpacing: 0.5,
                   fontWeight: '800',
+                  color: ui.accent,
                 },
               ]}
               numberOfLines={1}>
@@ -239,84 +244,116 @@ export default function SellerDashboardScreen() {
                 </View>
               )}
             </View>
-        </View>
+          </View>
 
-        {loading ? (
+          <View style={styles.heroStrip}>
+            <Text style={styles.hello}>{heroStoreLabel} Dashboard</Text>
+          </View>
+        </LinearGradient>
+
+        <View style={styles.mainColumn}>
+          {loading ? (
             <View
-              style={[
-                styles.loadingBody,
-                { paddingBottom: Math.max(insets.bottom, 32) },
-              ]}
+              style={[styles.loadingBody, { paddingBottom: bottomPad }]}
               accessibilityLabel="Loading seller dashboard">
               <ActivityIndicator size="large" color={ACCENT} />
+              <Text style={styles.loadingHint}>Loading your dashboard…</Text>
             </View>
           ) : (
             <ScrollView
               style={styles.scroll}
-              contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 32) }]}
+              contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad }]}
               showsVerticalScrollIndicator={false}
               bounces>
               <View style={styles.dashboardBody}>
-                <Text style={styles.hello}>Hello, {shopLabel}</Text>
-                <Text style={styles.subHero}>{subHeroText}</Text>
-
+                <Text style={styles.sectionKicker}>Quick actions</Text>
                 <View style={styles.actionRow}>
                   <Pressable
-                    style={styles.actionPill}
+                    style={({ pressed }) => [styles.actionPillPrimary, pressed && styles.actionPressed]}
                     onPress={() => router.replace('/(tabs)/sell' as const)}
                     accessibilityRole="button">
-                    <Ionicons name="add-circle-outline" size={18} color={ACCENT} />
-                    <Text style={styles.actionPillText}>Add New Product</Text>
+                    <Ionicons name="add" size={20} color="#FFFFFF" />
+                    <Text style={styles.actionPillPrimaryText}>New listing</Text>
                   </Pressable>
                   <Pressable
-                    style={styles.actionPill}
+                    style={({ pressed }) => [styles.actionPill, pressed && styles.actionPressed]}
                     onPress={() => router.push('/sell/manage-orders')}
                     accessibilityRole="button">
                     <Ionicons name="receipt-outline" size={18} color={ACCENT} />
-                    <Text style={styles.actionPillText}>Manage Orders</Text>
+                    <Text style={styles.actionPillText}>Orders</Text>
                   </Pressable>
                 </View>
                 <Pressable
-                  style={styles.actionWide}
+                  style={({ pressed }) => [styles.actionWide, pressed && styles.actionPressed]}
                   onPress={() => router.push('/sell/seller-analytics')}
                   accessibilityRole="button">
                   <Ionicons name="bar-chart-outline" size={18} color={ACCENT} />
-                  <Text style={styles.actionWideText}>View Analytics</Text>
+                  <Text style={styles.actionWideText}>View analytics</Text>
+                  <Ionicons name="chevron-forward" size={18} color="rgba(198, 40, 40, 0.45)" style={styles.actionWideChevron} />
                 </Pressable>
 
+                <Text style={[styles.sectionKicker, styles.sectionKickerSpaced]}>Overview</Text>
                 <View style={styles.metricsGrid}>
                   <View style={styles.metricTile}>
-                    <Text style={styles.metricTileLabel}>Total Sales</Text>
-                    <Text style={styles.metricTileValue}>
+                    <View style={styles.metricTileHead}>
+                      <View style={styles.metricIconBg}>
+                        <Ionicons name="cash-outline" size={16} color={ACCENT} />
+                      </View>
+                      <Text style={styles.metricTileLabel}>Total sales</Text>
+                    </View>
+                    <Text style={styles.metricTileValue} numberOfLines={1} adjustsFontSizeToFit>
                       {stats != null ? formatSgd(stats.totalRevenueCents) : '—'}
                     </Text>
                     <Text style={styles.metricTileStable}>
-                      {stats != null ? `${stats.completedOrders} completed` : ''}
+                      {stats != null ? `${stats.completedOrders} completed` : ' '}
                     </Text>
                   </View>
                   <View style={styles.metricTile}>
-                    <Text style={styles.metricTileLabel}>Future Payouts</Text>
-                    <Text style={styles.metricTileValue}>
+                    <View style={styles.metricTileHead}>
+                      <View style={styles.metricIconBg}>
+                        <Ionicons name="wallet-outline" size={16} color={ACCENT} />
+                      </View>
+                      <Text style={styles.metricTileLabel}>Future payouts</Text>
+                    </View>
+                    <Text style={styles.metricTileValue} numberOfLines={1} adjustsFontSizeToFit>
                       {stats != null ? formatSgd(stats.totalPayoutCents) : '—'}
                     </Text>
-                    <Text style={styles.metricTileStable}>{stats != null ? 'Net after fees' : ''}</Text>
+                    <Text style={styles.metricTileStable}>{stats != null ? 'Net after fees' : ' '}</Text>
                   </View>
                   <View style={styles.metricTile}>
-                    <Text style={styles.metricTileLabel}>Total Orders</Text>
-                    <Text style={styles.metricTileValue}>{stats != null ? String(stats.totalOrders) : '—'}</Text>
-                    <Text style={styles.metricTileStable}>{stats != null ? 'All time' : ''}</Text>
+                    <View style={styles.metricTileHead}>
+                      <View style={styles.metricIconBg}>
+                        <Ionicons name="bag-handle-outline" size={16} color={ACCENT} />
+                      </View>
+                      <Text style={styles.metricTileLabel}>Total orders</Text>
+                    </View>
+                    <Text style={styles.metricTileValueSm}>{stats != null ? String(stats.totalOrders) : '—'}</Text>
+                    <Text style={styles.metricTileStable}>{stats != null ? 'All time' : ' '}</Text>
                   </View>
                   <View style={styles.metricTile}>
-                    <Text style={styles.metricTileLabel}>Active Listings</Text>
-                    <Text style={styles.metricTileValue}>{stats != null ? String(stats.activeListings) : '—'}</Text>
-                    <Text style={styles.metricTileStable}>{stats != null ? 'Live' : ''}</Text>
+                    <View style={styles.metricTileHead}>
+                      <View style={styles.metricIconBg}>
+                        <Ionicons name="storefront-outline" size={16} color={ACCENT} />
+                      </View>
+                      <Text style={styles.metricTileLabel}>Active listings</Text>
+                    </View>
+                    <Text style={styles.metricTileValueSm}>{stats != null ? String(stats.activeListings) : '—'}</Text>
+                    <Text style={styles.metricTileStable}>{stats != null ? 'Live on marketplace' : ' '}</Text>
                   </View>
                 </View>
 
                 <View style={styles.sectionHead}>
-                  <Text style={styles.sectionTitle}>Product Performance</Text>
-                  <Pressable onPress={() => {}} accessibilityRole="button" hitSlop={8}>
-                    <Text style={styles.viewAll}>View All</Text>
+                  <View>
+                    <Text style={styles.sectionKickerSmall}>Products</Text>
+                    <Text style={styles.sectionTitle}>Performance</Text>
+                    <Text style={styles.sectionSubline}>Top 3 by units sold</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => router.push('/sell/active-listings')}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    style={({ pressed }) => pressed && { opacity: 0.85 }}>
+                    <Text style={styles.viewAll}>View all</Text>
                   </Pressable>
                 </View>
 
@@ -324,14 +361,20 @@ export default function SellerDashboardScreen() {
                   <Text style={styles.emptyProducts}>No active listings yet. Publish a product from the Sell tab.</Text>
                 ) : (
                   <View style={styles.productList}>
-                    {topListings.map((item) => {
+                    {topListings.map((item, index) => {
                       const sold = listingSoldCounts.get(item.id) ?? 0;
+                      const rank = index + 1;
                       return (
                         <View key={item.id} style={styles.productCard}>
-                          <Image source={{ uri: item.image_url }} style={styles.productThumb} contentFit="cover" />
+                          <View style={styles.productThumbWrap}>
+                            <Image source={{ uri: item.image_url }} style={styles.productThumb} contentFit="cover" />
+                            <View style={styles.rankBadge} accessibilityLabel={`Rank ${rank}`}>
+                              <Text style={styles.rankBadgeText}>{rank}</Text>
+                            </View>
+                          </View>
                           <View style={styles.productBody}>
                             <View style={styles.productTop}>
-                              {item.id === topSellerListingId ? (
+                              {rank === 1 && sold > 0 ? (
                                 <View style={styles.sigBadge}>
                                   <Text style={styles.sigBadgeText}>Top seller</Text>
                                 </View>
@@ -351,7 +394,8 @@ export default function SellerDashboardScreen() {
                   </View>
                 )}
 
-                <Text style={styles.sectionTitlePad}>Recent Activity</Text>
+                <Text style={styles.sectionKickerSmall}>Activity</Text>
+                <Text style={[styles.sectionTitle, styles.sectionTitleTight]}>Recent orders</Text>
                 <View style={styles.card}>
                   {recentOrders.length === 0 ? (
                     <Text style={styles.emptyActivity}>No recent orders yet.</Text>
@@ -359,50 +403,72 @@ export default function SellerDashboardScreen() {
                     recentOrders.map((order, index) => (
                       <View key={order.id}>
                         {index > 0 ? <View style={styles.divider} /> : null}
-                        <ActivityRow
-                          icon="receipt-outline"
-                          title={`Order #${order.order_number}`}
-                          meta={`${formatTimeAgo(order.created_at)} · ${formatSgd(order.total_cents)}`}
-                        />
+                        <RecentOrderRow order={order} />
                       </View>
                     ))
                   )}
                 </View>
-
-                <Text style={styles.tabHint}>Marketplace · Map · Sell · Profile</Text>
               </View>
             </ScrollView>
           )}
-      </LinearGradient>
+        </View>
+      </View>
     </Screen>
   );
 }
 
-function ActivityRow({
-  icon,
-  title,
-  meta,
-}: {
-  icon: ComponentProps<typeof Ionicons>['name'];
-  title: string;
-  meta: string;
-}) {
+function RecentOrderRow({ order }: { order: Order }) {
+  const b = order.buyer;
+  const avatarUri = b?.avatar_url?.trim();
+  const displayName = b?.display_name?.trim();
+  const username = b?.username?.trim();
+
+  const titleLine = displayName ?? (username ? `@${username}` : 'Buyer');
+  const usernameLine = displayName && username ? `@${username}` : null;
+
+  const detailLine = `Order #${order.order_number} · ${formatSgd(order.total_cents)} · ${formatTimeAgo(order.created_at)}`;
+
   return (
-    <View style={styles.activityRow}>
-      <View style={styles.activityIconWrap}>
-        <Ionicons name={icon} size={18} color={ACCENT} />
-      </View>
+    <View style={styles.recentOrderRow}>
+      {avatarUri ? (
+        <Image source={{ uri: avatarUri }} style={styles.buyerAvatar} contentFit="cover" accessibilityIgnoresInvertColors />
+      ) : (
+        <View style={[styles.buyerAvatar, styles.buyerAvatarPlaceholder]} accessibilityRole="image">
+          <Text style={styles.buyerAvatarInitial}>{buyerAvatarInitial(order)}</Text>
+        </View>
+      )}
       <View style={styles.activityTextCol}>
-        <Text style={styles.activityTitle}>{title}</Text>
-        <Text style={styles.activityMeta}>{meta}</Text>
+        <Text style={styles.activityTitle} numberOfLines={1}>
+          {titleLine}
+        </Text>
+        {usernameLine ? (
+          <Text style={styles.buyerUsernameLine} numberOfLines={1}>
+            {usernameLine}
+          </Text>
+        ) : null}
+        <Text style={styles.activityMeta} numberOfLines={2}>
+          {detailLine}
+        </Text>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  gradientFill: {
+  /** Same shell as marketplace: white page + rounded gradient header band only. */
+  pageRoot: {
     flex: 1,
+    backgroundColor: ui.marketLightBg,
+  },
+  marketHeroBand: {
+    paddingHorizontal: 20,
+    paddingBottom: 8,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+  },
+  mainColumn: {
+    flex: 1,
+    backgroundColor: ui.marketLightBg,
   },
   topNav: {
     flexDirection: 'row',
@@ -425,9 +491,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: ui.listingTitle,
   },
+  heroStrip: {
+    paddingTop: 2,
+    paddingBottom: 0,
+  },
   dashboardBody: {
     paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingTop: 15,
   },
   glassBackButton: {
     width: GLASS_BACK_SIZE,
@@ -483,31 +553,74 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: INK,
     letterSpacing: -0.5,
-    marginBottom: 8,
   },
   subHero: {
     fontSize: 15,
     lineHeight: 22,
     color: BODY,
-    marginBottom: 20,
+  },
+  loadingHint: {
+    marginTop: 14,
+    fontSize: 14,
+    fontWeight: '600',
+    color: MUTED,
+  },
+  sectionKicker: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    color: MUTED,
+    textTransform: 'uppercase',
+    marginBottom: 10,
+  },
+  sectionKickerSpaced: {
+    marginTop: 6,
+    marginBottom: 14,
+  },
+  sectionKickerSmall: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+    color: MUTED,
+    textTransform: 'uppercase',
   },
   actionRow: {
     flexDirection: 'row',
     gap: 10,
     marginBottom: 10,
   },
+  actionPressed: {
+    opacity: 0.88,
+  },
+  actionPillPrimary: {
+    flex: 1.15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: ACCENT,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+  },
+  actionPillPrimaryText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
+  },
   actionPill: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
     backgroundColor: CARD,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(169, 55, 2, 0.2)',
+    borderColor: 'rgba(198, 40, 40, 0.2)',
     paddingVertical: 14,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
   },
   actionPillText: {
     fontSize: 13,
@@ -517,19 +630,24 @@ const styles = StyleSheet.create({
   actionWide: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     gap: 8,
-    backgroundColor: CARD,
-    borderRadius: 12,
+    backgroundColor: ui.surface,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(169, 55, 2, 0.2)',
+    borderColor: 'rgba(32, 26, 24, 0.08)',
     paddingVertical: 14,
-    marginBottom: 22,
+    paddingHorizontal: 16,
+    marginBottom: 26,
   },
   actionWideText: {
+    flex: 1,
     fontSize: 14,
     fontWeight: '700',
-    color: ACCENT,
+    color: INK,
+  },
+  actionWideChevron: {
+    marginLeft: 'auto',
   },
   metricsGrid: {
     flexDirection: 'row',
@@ -538,27 +656,60 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   metricTile: {
-    flexBasis: '48%',
-    minWidth: '48%',
+    flexBasis: '47%',
+    flexGrow: 1,
+    minWidth: '46%',
     backgroundColor: CARD,
-    borderRadius: 14,
+    borderRadius: 16,
     paddingVertical: 14,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: 'rgba(32, 26, 24, 0.06)',
+    borderColor: 'rgba(32, 26, 24, 0.07)',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#201A18',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 6,
+      },
+      android: { elevation: 1 },
+    }),
+  },
+  metricTileHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  metricIconBg: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: 'rgba(198, 40, 40, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   metricTileLabel: {
-    fontSize: 10,
+    flex: 1,
+    fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
     color: MUTED,
-    marginBottom: 6,
+    textTransform: 'uppercase',
   },
   metricTileValue: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
     color: INK,
     marginBottom: 4,
+    letterSpacing: -0.3,
+  },
+  metricTileValueSm: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: INK,
+    marginBottom: 4,
+    letterSpacing: -0.4,
   },
   metricTileDelta: {
     fontSize: 12,
@@ -572,21 +723,27 @@ const styles = StyleSheet.create({
   },
   sectionHead: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 16,
+    gap: 12,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
     color: INK,
+    letterSpacing: -0.4,
+    marginTop: 2,
   },
-  sectionTitlePad: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: INK,
+  sectionTitleTight: {
     marginBottom: 12,
-    marginTop: 8,
+    marginTop: 2,
+  },
+  sectionSubline: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: MUTED,
+    marginTop: 4,
   },
   viewAll: {
     fontSize: 14,
@@ -611,12 +768,43 @@ const styles = StyleSheet.create({
     gap: 12,
     borderWidth: 1,
     borderColor: 'rgba(32, 26, 24, 0.06)',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#201A18',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.04,
+        shadowRadius: 4,
+      },
+      android: { elevation: 1 },
+    }),
+  },
+  productThumbWrap: {
+    position: 'relative',
+    width: 72,
+    height: 72,
   },
   productThumb: {
     width: 72,
     height: 72,
     borderRadius: 12,
     backgroundColor: ui.surface2,
+  },
+  rankBadge: {
+    position: 'absolute',
+    bottom: 4,
+    left: 4,
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    backgroundColor: ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   productBody: {
     flex: 1,
@@ -627,7 +815,7 @@ const styles = StyleSheet.create({
   },
   sigBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(169, 55, 2, 0.12)',
+    backgroundColor: 'rgba(198, 40, 40, 0.12)',
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,
@@ -691,9 +879,18 @@ const styles = StyleSheet.create({
     backgroundColor: CARD,
     borderRadius: 16,
     padding: 4,
-    marginBottom: 20,
+    marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(32, 26, 24, 0.06)',
+    borderColor: 'rgba(32, 26, 24, 0.07)',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#201A18',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 8,
+      },
+      android: { elevation: 1 },
+    }),
   },
   emptyActivity: {
     fontSize: 14,
@@ -705,22 +902,37 @@ const styles = StyleSheet.create({
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: 'rgba(32, 26, 24, 0.08)',
-    marginLeft: 44,
+    marginLeft: 12 + BUYER_AVATAR_SIZE + 12,
   },
-  activityRow: {
+  recentOrderRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
     paddingVertical: 12,
     paddingHorizontal: 12,
   },
-  activityIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: 'rgba(169, 55, 2, 0.08)',
+  buyerAvatar: {
+    width: BUYER_AVATAR_SIZE,
+    height: BUYER_AVATAR_SIZE,
+    borderRadius: BUYER_AVATAR_SIZE / 2,
+    backgroundColor: ui.surface2,
+  },
+  buyerAvatarPlaceholder: {
+    borderWidth: 1,
+    borderColor: ui.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  buyerAvatarInitial: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  buyerUsernameLine: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: MUTED,
+    marginTop: 2,
   },
   activityTextCol: {
     flex: 1,
@@ -737,12 +949,12 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   tipCard: {
-    backgroundColor: 'rgba(169, 55, 2, 0.08)',
+    backgroundColor: 'rgba(198, 40, 40, 0.08)',
     borderRadius: 16,
     padding: 16,
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: 'rgba(169, 55, 2, 0.15)',
+    borderColor: 'rgba(198, 40, 40, 0.15)',
   },
   tipTitle: {
     fontSize: 15,
@@ -767,12 +979,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
-  },
-  tabHint: {
-    fontSize: 11,
-    color: MUTED,
-    textAlign: 'center',
-    letterSpacing: 0.3,
-    paddingBottom: 8,
   },
 });
