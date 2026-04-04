@@ -25,7 +25,8 @@ const ACCENT = '#A93702';
 const CARD_BORDER = 'rgba(32, 26, 24, 0.08)';
 const THUMB_BG = '#F3F2F0';
 
-const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
+/** Full-bleed behind scroll — same shell as profile (`profile/index.tsx`): cream → white. */
+const CART_PAGE_GRADIENT = [ui.marketHeroFrom, ui.marketLightBg, ui.marketLightBg] as const;
 
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
@@ -220,43 +221,49 @@ export default function CartScreen() {
     <Screen variant="market" bg={ui.marketLightBg} safeAreaEdges={['bottom']}>
       <View style={styles.pageRoot}>
         <LinearGradient
-          colors={MARKET_HERO_GRADIENT_COLORS}
+          colors={CART_PAGE_GRADIENT}
+          locations={[0, 0.38, 1]}
           start={{ x: 0, y: 0 }}
           end={{ x: 0, y: 1 }}
-          style={[
-            styles.heroBand,
-            {
-              paddingTop: insets.top + 6,
-              paddingLeft: Math.max(insets.left, 8),
-              paddingRight: Math.max(insets.right, 8),
-            },
-          ]}>
-          <View style={styles.topNav}>
-            <View style={[styles.topNavSide, { zIndex: 1 }]}>
-              <BackButtonChrome style={styles.glassBackButton}>
-                <Pressable
-                  onPress={onBackFallback}
-                  accessibilityRole="button"
-                  accessibilityLabel="Back"
-                  hitSlop={12}
-                  style={styles.backHit}>
-                  <Ionicons name="chevron-back" size={26} color={ui.listingAccent} />
-                </Pressable>
-              </BackButtonChrome>
+          pointerEvents="none"
+          style={StyleSheet.absoluteFillObject}
+        />
+        <View style={styles.pageForeground}>
+          <View
+            style={[
+              styles.heroBand,
+              {
+                paddingTop: insets.top + 6,
+                paddingLeft: Math.max(insets.left, 8),
+                paddingRight: Math.max(insets.right, 8),
+              },
+            ]}>
+            <View style={styles.topNav}>
+              <View style={[styles.topNavSide, { zIndex: 1 }]}>
+                <BackButtonChrome style={styles.glassBackButton}>
+                  <Pressable
+                    onPress={onBackFallback}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back"
+                    hitSlop={12}
+                    style={styles.backHit}>
+                    <Ionicons name="chevron-back" size={26} color={ui.listingAccent} />
+                  </Pressable>
+                </BackButtonChrome>
+              </View>
+              <Text
+                style={[
+                  styles.topNavTitle,
+                  { zIndex: 1, fontSize: 18, letterSpacing: -0.2, fontWeight: '700' },
+                ]}
+                numberOfLines={1}>
+                Cart{itemCount > 0 ? ` (${itemCount})` : ''}
+              </Text>
+              <View style={[styles.topNavSide, { zIndex: 1 }]} />
             </View>
-            <Text
-              style={[
-                styles.topNavTitle,
-                { zIndex: 1, fontSize: 18, letterSpacing: -0.2, fontWeight: '700' },
-              ]}
-              numberOfLines={1}>
-              Cart{itemCount > 0 ? ` (${itemCount})` : ''}
-            </Text>
-            <View style={[styles.topNavSide, { zIndex: 1 }]} />
           </View>
-        </LinearGradient>
 
-        <View style={styles.pageWrap}>
+          <View style={styles.pageWrap}>
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={[
@@ -351,6 +358,7 @@ export default function CartScreen() {
               </>
             )}
           </ScrollView>
+          </View>
         </View>
       </View>
     </Screen>
@@ -362,11 +370,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: ui.marketLightBg,
   },
+  pageForeground: {
+    flex: 1,
+    zIndex: 1,
+  },
   heroBand: {
     paddingBottom: 8,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-    zIndex: 1,
   },
   topNav: {
     flexDirection: 'row',
@@ -409,8 +418,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  pageWrap: { flex: 1, backgroundColor: ui.marketLightBg },
-  scroll: { flex: 1 },
+  pageWrap: { flex: 1, backgroundColor: 'transparent' },
+  scroll: { flex: 1, backgroundColor: 'transparent' },
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 16,
