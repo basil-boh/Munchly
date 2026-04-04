@@ -893,13 +893,41 @@ function normalizeOrderRelation<T>(raw: unknown): T | null {
   return raw as T;
 }
 
+function normalizeOrderSeller(raw: unknown): Order['seller'] {
+  if (raw == null) return null;
+  const r = Array.isArray(raw) ? raw[0] : raw;
+  if (!r || typeof r !== 'object') return null;
+  const s = r as Record<string, unknown>;
+  const { store: rawStore, ...sellerFields } = s;
+  let store: { name: string; location: string | null } | null = null;
+  if (rawStore != null) {
+    const st = Array.isArray(rawStore) ? rawStore[0] : rawStore;
+    if (st && typeof st === 'object') {
+      const o = st as Record<string, unknown>;
+      store = {
+        name: typeof o.name === 'string' ? o.name : String(o.name ?? ''),
+        location:
+          o.location === null || o.location === undefined
+            ? null
+            : typeof o.location === 'string'
+              ? o.location
+              : String(o.location),
+      };
+    }
+  }
+  return {
+    display_name: (sellerFields.display_name as string | null) ?? null,
+    avatar_url: (sellerFields.avatar_url as string | null) ?? null,
+    store,
+  };
+}
+
 function normalizeOrder(row: Record<string, unknown>): Order {
-  const { buyer: rawBuyer, seller: rawSeller, store: rawStore, order_items: rawItems, ...rest } = row;
+  const { buyer: rawBuyer, seller: rawSeller, order_items: rawItems, ...rest } = row;
   return {
     ...(rest as Order),
     buyer: normalizeOrderRelation(rawBuyer),
-    seller: normalizeOrderRelation(rawSeller),
-    store: normalizeOrderRelation(rawStore),
+    seller: normalizeOrderSeller(rawSeller),
     items: Array.isArray(rawItems) ? (rawItems as OrderItem[]) : undefined,
   };
 }
@@ -907,7 +935,11 @@ function normalizeOrder(row: Record<string, unknown>): Order {
 const ORDER_SELECT = `
   *,
   buyer:profiles!orders_buyer_id_fkey(display_name, avatar_url, username),
-  seller:profiles!orders_seller_id_fkey(display_name, avatar_url),
+  seller:profiles!orders_seller_id_fkey(
+    display_name,
+    avatar_url,
+    store:stores!stores_owner_id_fkey(name, location)
+  ),
   order_items(*)
 `;
 
