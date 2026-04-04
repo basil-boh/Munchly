@@ -438,10 +438,10 @@ export default function SellerDashboardScreen() {
                     </View>
                   ) : lineData.length === 0 ? null : (
                     <>
-                      <View style={[styles.lineChartClip, { width: chartWidth }]}>
+                      <View style={styles.lineChartClip}>
                         <LineChart
+                          key={chartPeriod}
                           data={lineData}
-                          width={chartWidth}
                           height={CHART_H}
                           parentWidth={chartWidth}
                           maxValue={chartMaxDollars}
@@ -454,7 +454,7 @@ export default function SellerDashboardScreen() {
                           adjustToWidth
                           curved={false}
                           isAnimated
-                          animationDuration={600}
+                          animationDuration={1500}
                           color={ACCENT}
                           thickness={2.5}
                           dataPointsColor={ACCENT}
@@ -462,6 +462,8 @@ export default function SellerDashboardScreen() {
                           focusedDataPointColor="#EF4444"
                           focusedDataPointRadius={7}
                           focusEnabled
+                          unFocusOnPressOut={false}
+                          onFocus={(_item: unknown, index: number) => setSelectedBarIndex(index)}
                           textColor1={MUTED}
                           textFontSize1={10}
                           textShiftY={-4}
@@ -476,7 +478,7 @@ export default function SellerDashboardScreen() {
                           xAxisLabelTextStyle={styles.chartXLabel}
                           yAxisLabelWidth={44}
                           initialSpacing={8}
-                          endSpacing={8}
+                          endSpacing={20}
                           overflowTop={18}
                           overflowBottom={4}
                           disableScroll
@@ -489,11 +491,12 @@ export default function SellerDashboardScreen() {
                             if (n >= 1000) return `${Math.round(n)}`;
                             return n % 1 === 0 ? String(n) : n.toFixed(1);
                           }}
-                          onPress={(_item: unknown, index: number) => setSelectedBarIndex(index)}
                           pointerConfig={{
-                            pointerStripColor: 'rgba(198, 40, 40, 0.3)',
+                            pointerStripColor: 'rgba(198, 40, 40, 0.25)',
                             pointerStripWidth: 2,
                             pointerStripUptoDataPoint: true,
+                            pointerColor: 'transparent',
+                            radius: 0,
                           }}
                           areaChart
                           startFillColor="rgba(198, 40, 40, 0.2)"
