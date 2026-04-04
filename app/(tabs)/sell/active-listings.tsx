@@ -1,33 +1,31 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    FlatList,
-    Platform,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Platform,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, Screen } from '@/components/ui';
-import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
+import { ui } from '@/components/ui/theme';
+import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { deactivateListing, fetchMyActiveListings } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
-const sell = {
-  border: '#E8E7E1',
-  headline: '#303333',
-  muted: '#5D605F',
-  primary: '#F26B38',
-  inputBg: '#EFEEE9',
-} as const;
+const MARKET_HERO = [ui.marketHeroFrom, ui.marketHeroTo] as const;
+const LIST_MAX_WIDTH = 672;
 
 function formatPrice(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
@@ -39,21 +37,40 @@ export default function ActiveListingsScreen() {
   const { user } = useAuth();
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!user?.id || !isSupabaseConfigured) {
-      setListings([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+  const fetchListings = useCallback(
+    async (opts?: { showFullScreenLoader?: boolean }) => {
+      if (!user?.id || !isSupabaseConfigured) {
+        setListings([]);
+        if (opts?.showFullScreenLoader !== false) setLoading(false);
+        return;
+      }
+      if (opts?.showFullScreenLoader !== false) setLoading(true);
+      try {
+        const rows = await fetchMyActiveListings(user.id);
+        setListings(rows);
+      } catch {
+        setListings([]);
+      } finally {
+        if (opts?.showFullScreenLoader !== false) setLoading(false);
+      }
+    },
+    [user?.id]
+  );
+
+  const load = useCallback(() => fetchListings({ showFullScreenLoader: true }), [fetchListings]);
+
+  const onRefresh = useCallback(async () => {
+    if (!user?.id || !isSupabaseConfigured) return;
+    setRefreshing(true);
     try {
       const rows = await fetchMyActiveListings(user.id);
       setListings(rows);
     } catch {
       setListings([]);
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
   }, [user?.id]);
 
@@ -62,6 +79,11 @@ export default function ActiveListingsScreen() {
       void load();
     }, [load])
   );
+
+  const onBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/sell' as const);
+  }, [router]);
 
   const confirmRemove = (listing: Listing) => {
     Alert.alert(
@@ -75,7 +97,7 @@ export default function ActiveListingsScreen() {
           onPress: async () => {
             try {
               await deactivateListing(listing.id);
-              void load();
+              void fetchListings({ showFullScreenLoader: false });
             } catch (e) {
               Alert.alert('Could not remove', e instanceof Error ? e.message : 'Try again.');
             }
@@ -85,196 +107,396 @@ export default function ActiveListingsScreen() {
     );
   };
 
-  const showIosHeader = Platform.OS === 'ios';
+  const heroSubtitle = useMemo(() => {
+    if (loading) return 'Loading…';
+    const n = listings.length;
+    if (n === 0) return 'Nothing live yet — create a listing from Sell.';
+    return `${n} ${n === 1 ? 'dish' : 'dishes'} on the marketplace`;
+  }, [loading, listings.length]);
+
+  const bottomPad = tabScrollContentPaddingBottom(insets);
 
   return (
-    <Screen variant="market" safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
-      {showIosHeader ? (
-        <View
-          style={[
-            styles.topNav,
-            {
-              paddingLeft: Math.max(insets.left, 16),
-              paddingRight: Math.max(insets.right, 16),
-            },
-          ]}>
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={12}
-            style={styles.backHit}>
-            <Ionicons name="chevron-back" size={26} color={sell.primary} />
-          </Pressable>
-          <Text style={styles.navTitle} numberOfLines={1}>
-            Active listings
+    <Screen variant="market" safeAreaEdges={['bottom']}>
+      <View style={styles.pageRoot}>
+        <LinearGradient
+          colors={MARKET_HERO}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[styles.heroBand, { paddingTop: insets.top + 8 }]}>
+          <View style={styles.topNav}>
+            <Pressable
+              onPress={onBack}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              hitSlop={12}
+              style={({ pressed }) => [styles.backFab, pressed && styles.backFabPressed]}>
+              <Ionicons name="chevron-back" size={24} color={ui.listingAccent} />
+            </Pressable>
+            <View style={styles.topNavCenter}>
+              <Text style={styles.heroTitle} numberOfLines={1}>
+                Active listings
+              </Text>
+            </View>
+            <View style={styles.topNavSide} />
+          </View>
+          <Text style={styles.heroSubtitle} numberOfLines={2}>
+            {heroSubtitle}
           </Text>
-          <View style={styles.topNavSide} />
-        </View>
-      ) : null}
+        </LinearGradient>
 
-      {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={sell.primary} />
-        </View>
-      ) : (
-        <FlatList
-          data={listings}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={[
-            styles.listContent,
-            { paddingBottom: Math.max(insets.bottom, 24) },
-          ]}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>No active listings</Text>
-              <Text style={styles.emptyBody}>Publish a dish from the Sell tab to see it here.</Text>
-              <PrimaryButton onPress={() => router.back()}>Back to Sell</PrimaryButton>
+        <View style={styles.mainColumn}>
+          {loading ? (
+            <View style={styles.loadingBody} accessibilityLabel="Loading listings">
+              <ActivityIndicator size="large" color={ui.accent} />
+              <Text style={styles.loadingHint}>Loading your listings…</Text>
             </View>
-          }
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <Image source={{ uri: item.image_url }} style={styles.thumb} contentFit="cover" />
-              <View style={styles.cardBody}>
-                <Text style={styles.cardTitle} numberOfLines={2}>
-                  {item.title}
-                </Text>
-                <Text style={styles.cardPrice}>{formatPrice(item.price_cents)}</Text>
-                <View style={styles.actions}>
-                  <Pressable
-                    onPress={() => router.push(`/sell/edit-listing/${item.id}`)}
-                    style={({ pressed }) => [styles.btnSecondary, pressed && { opacity: 0.85 }]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Edit ${item.title}`}>
-                    <Text style={styles.btnSecondaryText}>Edit</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => confirmRemove(item)}
-                    style={({ pressed }) => [styles.btnDanger, pressed && { opacity: 0.85 }]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${item.title}`}>
-                    <Text style={styles.btnDangerText}>Remove</Text>
-                  </Pressable>
+          ) : (
+            <FlatList
+              data={listings}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={[
+                styles.listContent,
+                { paddingBottom: bottomPad },
+                listings.length === 0 && styles.listContentEmpty,
+              ]}
+              showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => void onRefresh()}
+                  tintColor={ui.accent}
+                  colors={[ui.accent]}
+                />
+              }
+              ListHeaderComponent={
+                listings.length > 0 ? (
+                  <View style={styles.listHeader}>
+                    <Text style={styles.sectionKicker}>Your dishes</Text>
+                    <Text style={styles.sectionHint}>Tap a row to preview how buyers see it.</Text>
+                  </View>
+                ) : null
+              }
+              ListEmptyComponent={
+                <View style={styles.empty}>
+                  <View style={styles.emptyIconWrap}>
+                    <Ionicons name="images-outline" size={40} color={ui.listingAccent} />
+                  </View>
+                  <Text style={styles.emptyTitle}>No active listings</Text>
+                  <Text style={styles.emptyBody}>
+                    Publish a dish from the Sell tab — it will show up here while it is live.
+                  </Text>
+                  <PrimaryButton onPress={() => router.replace('/(tabs)/sell' as const)}>
+                    Go to Sell
+                  </PrimaryButton>
                 </View>
-              </View>
-            </View>
+              }
+              renderItem={({ item }) => (
+                <View style={styles.card}>
+                  <Pressable
+                    style={({ pressed }) => [styles.cardTopRow, pressed && styles.cardPreviewPressed]}
+                    onPress={() =>
+                      router.push(`/(tabs)/(marketplace)/listing/${item.id}` as const)
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.title}, ${formatPrice(item.price_cents)}. Preview listing`}>
+                    <Image source={{ uri: item.image_url }} style={styles.thumb} contentFit="cover" />
+                    <View style={styles.cardBody}>
+                      {item.category ? (
+                        <View style={styles.categoryPill}>
+                          <Text style={styles.categoryPillText} numberOfLines={1}>
+                            {item.category}
+                          </Text>
+                        </View>
+                      ) : null}
+                      <Text style={styles.cardTitle} numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.cardPrice}>{formatPrice(item.price_cents)}</Text>
+                    </View>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={18}
+                      color="rgba(32, 26, 24, 0.22)"
+                      style={styles.cardChevron}
+                    />
+                  </Pressable>
+                  <View style={styles.cardActions}>
+                    <Pressable
+                      onPress={() => router.push(`/sell/edit-listing/${item.id}`)}
+                      style={({ pressed }) => [styles.actionChip, pressed && styles.actionChipPressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit ${item.title}`}>
+                      <Ionicons name="create-outline" size={18} color={ui.listingAccent} />
+                      <Text style={styles.actionChipText}>Edit</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => confirmRemove(item)}
+                      style={({ pressed }) => [styles.actionChipDanger, pressed && styles.actionChipPressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${item.title}`}>
+                      <Ionicons name="trash-outline" size={18} color={ui.danger} />
+                      <Text style={styles.actionChipDangerText}>Remove</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+            />
           )}
-        />
-      )}
+        </View>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  pageRoot: {
+    flex: 1,
+    backgroundColor: ui.marketLightBg,
+  },
+  heroBand: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+  },
   topNav: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
     gap: 8,
   },
-  backHit: {
+  backFab: {
     width: 44,
     height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
     justifyContent: 'center',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.06,
+        shadowRadius: 2,
+      },
+      android: { elevation: 1 },
+      default: {},
+    }),
+  },
+  backFabPressed: {
+    opacity: 0.88,
+  },
+  topNavCenter: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
   },
   topNavSide: {
     width: 44,
   },
-  navTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 17,
-    fontWeight: '700',
-    color: sell.headline,
+  heroTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    color: ui.listingTitle,
   },
-  centered: {
+  heroSubtitle: {
+    marginTop: 10,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '500',
+    color: ui.listingBody,
+    opacity: 0.92,
+    maxWidth: LIST_MAX_WIDTH,
+    alignSelf: 'center',
+  },
+  mainColumn: {
+    flex: 1,
+    backgroundColor: ui.marketLightBg,
+  },
+  loadingBody: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    minHeight: 220,
+    gap: 14,
+  },
+  loadingHint: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: ui.marketCardMuted,
   },
   listContent: {
-    paddingHorizontal: 24,
-    paddingTop: 8,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    maxWidth: LIST_MAX_WIDTH,
+    width: '100%',
+    alignSelf: 'center',
     flexGrow: 1,
   },
+  listContentEmpty: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  listHeader: {
+    marginBottom: 14,
+    gap: 4,
+  },
+  sectionKicker: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    color: ui.marketCardMuted,
+    textTransform: 'uppercase',
+  },
+  sectionHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: ui.marketCardMuted,
+    opacity: 0.9,
+  },
   card: {
-    marginBottom: 16,
-    flexDirection: 'row',
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: sell.border,
-    overflow: 'hidden',
-    gap: 16,
-    padding: 12,
+    borderColor: 'rgba(32, 26, 24, 0.07)',
+    marginBottom: 14,
+    padding: 14,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  cardPreviewPressed: {
+    opacity: 0.92,
   },
   thumb: {
-    width: 88,
-    height: 88,
-    borderRadius: 12,
-    backgroundColor: sell.inputBg,
+    width: 100,
+    height: 100,
+    borderRadius: 14,
+    backgroundColor: ui.surface2,
   },
   cardBody: {
     flex: 1,
     minWidth: 0,
     justifyContent: 'center',
     gap: 4,
+    paddingRight: 4,
+  },
+  categoryPill: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: ui.listingCategoryPillBg,
+  },
+  categoryPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+    color: ui.listingCategoryPillText,
+    textTransform: 'uppercase',
   },
   cardTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: sell.headline,
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+    color: ui.marketCardTitle,
   },
   cardPrice: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
-    color: sell.primary,
+    color: ui.marketCardPrice,
+    marginTop: 2,
   },
-  actions: {
+  cardActions: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 8,
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
+    paddingStart: 114,
   },
-  btnSecondary: {
+  actionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 9999,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: ui.surface,
     borderWidth: 1,
-    borderColor: sell.border,
-    backgroundColor: '#FFFFFF',
+    borderColor: ui.border,
   },
-  btnSecondaryText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: sell.headline,
-  },
-  btnDanger: {
+  actionChipDanger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 9999,
-    backgroundColor: 'rgba(220, 38, 38, 0.1)',
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(220, 38, 38, 0.08)',
   },
-  btnDangerText: {
+  actionChipPressed: {
+    opacity: 0.88,
+  },
+  actionChipText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#DC2626',
+    color: ui.listingAccent,
+  },
+  actionChipDangerText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ui.danger,
+  },
+  cardChevron: {
+    alignSelf: 'center',
   },
   empty: {
-    paddingTop: 48,
-    paddingHorizontal: 16,
     alignItems: 'center',
-    gap: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 32,
+    gap: 12,
+    maxWidth: 360,
+    alignSelf: 'center',
+  },
+  emptyIconWrap: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: ui.accentMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: sell.headline,
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    color: ui.marketCardTitle,
+    textAlign: 'center',
   },
   emptyBody: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: sell.muted,
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '500',
+    color: ui.marketCardMuted,
     textAlign: 'center',
+    marginBottom: 8,
   },
 });

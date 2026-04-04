@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Box, ScrollView, Text, VStack } from '@gluestack-ui/themed';
+import { Box, ScrollView, Text as GSText, VStack } from '@gluestack-ui/themed';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -10,10 +10,13 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  ScrollView as RNScrollView,
   StyleSheet,
+  Text as RNText,
   TextInput,
   useWindowDimensions,
   View,
@@ -21,14 +24,15 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
+import { GoogleColorLogo } from '@/components/icons/GoogleColorLogo';
 import { StoreLocationField } from '@/components/StoreLocationField';
 import {
-  MutedText,
+  AppTextInput,
   PrimaryButton,
   Screen,
 } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
-import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
+import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   createListing,
@@ -72,6 +76,26 @@ const SELL_HERO_IMAGE = require('../../../assets/images/sell_hero.png');
 /** Matches dark top of hero art — iOS scroll bounce above the image. */
 const SELL_HERO_OVERSCROLL_BG = '#000000';
 
+/** Guest auth — same shell / gradient as profile (`(profile)/index.tsx`). */
+const SELL_GUEST_PAGE_BG = ui.marketLightBg;
+const SELL_GUEST_SHELL_GRADIENT = [ui.marketHeroFrom, ui.marketLightBg, ui.marketLightBg] as const;
+
+function SellGuestShell({ children }: { children: React.ReactNode }) {
+  return (
+    <View style={styles.sellGuestShell}>
+      <LinearGradient
+        colors={SELL_GUEST_SHELL_GRADIENT}
+        locations={[0, 0.38, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={StyleSheet.absoluteFillObject}
+        pointerEvents="none"
+      />
+      {children}
+    </View>
+  );
+}
+
 function formatSgd(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
 }
@@ -88,9 +112,9 @@ const LOCATION_FIELD_COLORS = {
 
 function FieldLabel({ children }: { children: string }) {
   return (
-    <Text style={styles.fieldLabel} numberOfLines={1}>
+    <GSText style={styles.fieldLabel} numberOfLines={1}>
       {children}
-    </Text>
+    </GSText>
   );
 }
 
@@ -98,15 +122,15 @@ function StepHeader({ step, title }: { step: number; title: string }) {
   return (
     <View style={styles.stepHeaderRow}>
       <View style={styles.stepBadge}>
-        <Text style={styles.stepBadgeText}>{step}</Text>
+        <GSText style={styles.stepBadgeText}>{step}</GSText>
       </View>
-      <Text style={styles.stepTitle}>{title}</Text>
+      <GSText style={styles.stepTitle}>{title}</GSText>
     </View>
   );
 }
 
 export default function SellScreen() {
-  const { user, configured } = useAuth();
+  const { user, configured, signIn, signUp, signInWithGoogle, signInWithApple } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -143,6 +167,55 @@ export default function SellScreen() {
   const [stripeStatus, setStripeStatus] = useState<StripeAccountStatus | null>(null);
   const [stripeLoading, setStripeLoading] = useState(false);
   const [stripeOnboarding, setStripeOnboarding] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [appleBusy, setAppleBusy] = useState(false);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authName, setAuthName] = useState('');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authFormBusy, setAuthFormBusy] = useState(false);
+
+  async function handleGoogle() {
+    setGoogleBusy(true);
+    try {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const { error } = await signInWithGoogle();
+      if (error) {
+        Alert.alert('Google sign-in failed', error.message);
+      }
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
+  async function handleApple() {
+    setAppleBusy(true);
+    try {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const { error } = await signInWithApple();
+      if (error) {
+        Alert.alert('Apple sign-in failed', error.message);
+      }
+    } finally {
+      setAppleBusy(false);
+    }
+  }
+
+  async function onEmailAuthSubmit() {
+    setAuthFormBusy(true);
+    try {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const { error } =
+        authMode === 'signin'
+          ? await signIn(authEmail.trim(), authPassword)
+          : await signUp(authEmail.trim(), authPassword, authName.trim() || undefined);
+      if (error) {
+        Alert.alert('Could not continue', error.message);
+      }
+    } finally {
+      setAuthFormBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!storeSaveSuccess) return;
@@ -416,23 +489,131 @@ export default function SellScreen() {
 
   if (!configured) {
     return (
-      <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
-        <Box flex={1} justifyContent="center" px="$5">
-          <ConfigBanner />
-        </Box>
+      <Screen variant="market" safeAreaEdges={[]} bg={SELL_GUEST_PAGE_BG}>
+        <SellGuestShell>
+          <Box flex={1} justifyContent="center" px="$5" paddingTop={Math.max(insets.top, 12)}>
+            <ConfigBanner />
+          </Box>
+        </SellGuestShell>
       </Screen>
     );
   }
 
   if (!user) {
+    const socialDisabled = googleBusy || appleBusy || authFormBusy;
+    const formDisabled = authFormBusy || googleBusy || appleBusy;
     return (
-      <Screen safeAreaEdges={screenEdgesForIosHeaderlessTabRoot()}>
-        <VStack flex={1} justifyContent="center" px="$5" space="md">
-          <MutedText textAlign="center" fontSize="$md">
-            Sign in to photograph your food and sell from home.
-          </MutedText>
-          <PrimaryButton onPress={() => router.push('/login')}>Sign in</PrimaryButton>
-        </VStack>
+      <Screen variant="market" safeAreaEdges={[]} bg={SELL_GUEST_PAGE_BG}>
+        <SellGuestShell>
+          <KeyboardAvoidingView
+            style={styles.sellGuestKeyboardAvoid}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <RNScrollView
+              style={styles.sellGuestScroll}
+              contentContainerStyle={[
+                styles.sellGuestScrollContent,
+                {
+                  paddingTop: Math.max(insets.top, 16),
+                  paddingBottom: tabScrollContentPaddingBottom(insets),
+                },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}>
+              <RNText style={styles.sellGuestBrandMark}>Ember</RNText>
+              <RNText style={styles.sellGuestTagline}>
+                Sign in to photograph your food and sell from home.
+              </RNText>
+
+              <View style={styles.sellAuthCard}>
+                <VStack space="md">
+                  <GSText fontSize="$2xl" fontWeight="$bold" color={ui.text}>
+                    {authMode === 'signin' ? 'Welcome back' : 'Create account'}
+                  </GSText>
+                  {authMode === 'signup' ? (
+                    <AppTextInput
+                      label="Display name"
+                      placeholder="Your name"
+                      autoCapitalize="words"
+                      value={authName}
+                      onChangeText={setAuthName}
+                      editable={!formDisabled}
+                    />
+                  ) : null}
+                  <AppTextInput
+                    label="Email"
+                    placeholder="you@example.com"
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    value={authEmail}
+                    onChangeText={setAuthEmail}
+                    editable={!formDisabled}
+                  />
+                  <AppTextInput
+                    label="Password"
+                    placeholder="••••••••"
+                    secureTextEntry
+                    value={authPassword}
+                    onChangeText={setAuthPassword}
+                    editable={!formDisabled}
+                  />
+                  <PrimaryButton
+                    onPress={() => void onEmailAuthSubmit()}
+                    loading={authFormBusy}
+                    isDisabled={formDisabled}
+                    borderRadius="$full"
+                    size="md"
+                    minHeight={52}
+                    py="$3.5"
+                    px="$6">
+                    {authMode === 'signin' ? 'Sign in' : 'Sign up'}
+                  </PrimaryButton>
+                  <Pressable
+                    onPress={() => setAuthMode((m) => (m === 'signin' ? 'signup' : 'signin'))}
+                    disabled={formDisabled}
+                    accessibilityRole="button"
+                    hitSlop={10}
+                    style={({ pressed }) => [
+                      styles.sellAuthModeLinkWrap,
+                      pressed && styles.sellAuthModeLinkPressed,
+                    ]}>
+                    <RNText style={styles.sellAuthModeLinkText}>
+                      {authMode === 'signin' ? 'Need an account? Sign up' : 'Have an account? Sign in'}
+                    </RNText>
+                  </Pressable>
+                </VStack>
+              </View>
+
+              <VStack space="md" marginTop="$4">
+                <Pressable
+                  style={({ pressed }) => [styles.sellGuestGoogleBtn, pressed && styles.sellGuestGoogleBtnPressed]}
+                  onPress={() => void handleGoogle()}
+                  disabled={socialDisabled}
+                  accessibilityRole="button"
+                  accessibilityLabel="Continue with Google">
+                  {googleBusy ? (
+                    <ActivityIndicator size="small" color={sell.headline} />
+                  ) : (
+                    <GoogleColorLogo size={22} />
+                  )}
+                  <RNText style={styles.sellGuestGoogleBtnText}>Continue with Google</RNText>
+                </Pressable>
+                <Pressable
+                  style={({ pressed }) => [styles.sellGuestAppleBtn, pressed && styles.sellGuestAppleBtnPressed]}
+                  onPress={() => void handleApple()}
+                  disabled={socialDisabled}
+                  accessibilityRole="button"
+                  accessibilityLabel="Continue with Apple">
+                  {appleBusy ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="logo-apple" size={22} color="#FFFFFF" />
+                  )}
+                  <RNText style={styles.sellGuestAppleBtnText}>Continue with Apple</RNText>
+                </Pressable>
+              </VStack>
+            </RNScrollView>
+          </KeyboardAvoidingView>
+        </SellGuestShell>
       </Screen>
     );
   }
@@ -448,7 +629,7 @@ export default function SellScreen() {
           <Pressable style={styles.modalBackdrop} onPress={() => setCategoryModal(false)} accessibilityLabel="Close" />
           <View style={styles.modalCenter} pointerEvents="box-none">
             <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>Category</Text>
+              <GSText style={styles.modalTitle}>Category</GSText>
               {CATEGORIES.map((c) => (
                 <Pressable
                   key={c}
@@ -457,12 +638,12 @@ export default function SellScreen() {
                     setCategory(c);
                     setCategoryModal(false);
                   }}>
-                  <Text style={[styles.modalRowText, c === category && styles.modalRowTextActive]}>{c}</Text>
+                  <GSText style={[styles.modalRowText, c === category && styles.modalRowTextActive]}>{c}</GSText>
                   {c === category ? <Ionicons name="checkmark" size={20} color={sell.primary} /> : null}
                 </Pressable>
               ))}
               <Pressable style={styles.modalCancel} onPress={() => setCategoryModal(false)}>
-                <Text style={styles.modalCancelText}>Cancel</Text>
+                <GSText style={styles.modalCancelText}>Cancel</GSText>
               </Pressable>
             </View>
           </View>
@@ -478,7 +659,7 @@ export default function SellScreen() {
               contentContainerStyle={styles.editStoreModalScroll}
               showsVerticalScrollIndicator={false}>
               <View style={styles.modalCard}>
-                <Text style={styles.modalTitle}>Edit store</Text>
+                <GSText style={styles.modalTitle}>Edit store</GSText>
                 <View style={styles.fieldBlock}>
                   <FieldLabel>Store Name</FieldLabel>
                   <TextInput
@@ -524,11 +705,11 @@ export default function SellScreen() {
                   {savingEditStore ? (
                     <ActivityIndicator color="#FFFFFF" />
                   ) : (
-                    <Text style={styles.editStoreSaveBtnText}>Save changes</Text>
+                    <GSText style={styles.editStoreSaveBtnText}>Save changes</GSText>
                   )}
                 </Pressable>
                 <Pressable style={styles.modalCancel} onPress={() => setEditStoreModal(false)}>
-                  <Text style={styles.modalCancelText}>Cancel</Text>
+                  <GSText style={styles.modalCancelText}>Cancel</GSText>
                 </Pressable>
               </View>
             </ScrollView>
@@ -562,9 +743,9 @@ export default function SellScreen() {
             style={StyleSheet.absoluteFillObject}
           />
           <View style={[styles.heroTextWrap, { paddingBottom: 24, paddingHorizontal: 24 }]}>
-            <Text style={styles.heroHeadline}>
+            <GSText style={styles.heroHeadline}>
               Turn your passion{'\n'}into a curated{'\n'}business
-            </Text>
+            </GSText>
           </View>
         </View>
 
@@ -576,13 +757,13 @@ export default function SellScreen() {
             accessibilityRole="button"
             accessibilityLabel="Seller dashboard"
             style={({ pressed }) => [styles.metricCard, pressed && { opacity: 0.92 }]}>
-            <Text style={styles.metricLabel}>Total Sales</Text>
-            <Text style={styles.metricValue}>
+            <GSText style={styles.metricLabel}>Total Sales</GSText>
+            <GSText style={styles.metricValue}>
               {totalRevenueCents != null ? formatSgd(totalRevenueCents) : '$0.00'}
-            </Text>
+            </GSText>
             <View style={styles.metricFoot}>
               <View style={[styles.metricDot, salesIsPositive ? styles.metricDotLiveOn : null]} />
-              <Text style={[styles.metricHint, salesIsPositive ? styles.metricHintLiveOn : null]}>All time</Text>
+              <GSText style={[styles.metricHint, salesIsPositive ? styles.metricHintLiveOn : null]}>All time</GSText>
             </View>
           </Pressable>
           <Pressable
@@ -597,13 +778,13 @@ export default function SellScreen() {
               },
               pressed && { opacity: 0.92 },
             ]}>
-            <Text style={styles.metricLabel}>Active Listings</Text>
+            <GSText style={styles.metricLabel}>Active Listings</GSText>
             {activeListingCount === null ? (
               <View style={styles.metricValueSpinnerWrap} accessibilityLabel="Loading active listings count">
                 <ActivityIndicator color={sell.primary} />
               </View>
             ) : (
-              <Text style={styles.metricValue}>{String(activeListingCount)}</Text>
+              <GSText style={styles.metricValue}>{String(activeListingCount)}</GSText>
             )}
             <View style={styles.metricFoot}>
               <View
@@ -614,7 +795,7 @@ export default function SellScreen() {
                     : activeListingCount !== null && (activeListingCount > 0 ? styles.metricDotLiveOn : styles.metricDotLiveOff),
                 ]}
               />
-              <Text
+              <GSText
                 style={[
                   styles.metricHint,
                   needsPaymentSetup
@@ -622,7 +803,7 @@ export default function SellScreen() {
                     : activeListingCount !== null && (activeListingCount > 0 ? styles.metricHintLiveOn : styles.metricHintLiveOff),
                 ]}>
                 {needsPaymentSetup ? 'Complete Payment Setup' : 'Live now'}
-              </Text>
+              </GSText>
             </View>
           </Pressable>
         </View>
@@ -639,8 +820,8 @@ export default function SellScreen() {
           <View style={styles.successBanner}>
             <Ionicons name="checkmark-circle" size={24} color="#15803D" />
             <View style={styles.successBannerTextCol}>
-              <Text style={styles.successBannerTitle}>Store created</Text>
-              <Text style={styles.successBannerBody}>You can now list your first product below.</Text>
+              <GSText style={styles.successBannerTitle}>Store created</GSText>
+              <GSText style={styles.successBannerBody}>You can now list your first product below.</GSText>
             </View>
           </View>
         ) : null}
@@ -649,15 +830,15 @@ export default function SellScreen() {
           <>
             <View style={styles.storeInfoCard}>
               <View style={styles.storeInfoTextCol}>
-                <Text style={styles.storeInfoName} numberOfLines={2}>
+                <GSText style={styles.storeInfoName} numberOfLines={2}>
                   {myStore.name}
-                </Text>
+                </GSText>
                 {myStore.location ? (
                   <View style={styles.storeInfoLocRow}>
                     <Ionicons name="location-outline" size={14} color={sell.muted} />
-                    <Text style={styles.storeInfoLocation} numberOfLines={2}>
+                    <GSText style={styles.storeInfoLocation} numberOfLines={2}>
                       {myStore.location}
-                    </Text>
+                    </GSText>
                   </View>
                 ) : null}
               </View>
@@ -666,7 +847,7 @@ export default function SellScreen() {
                 style={({ pressed }) => [styles.editStoreChip, pressed && { opacity: 0.88 }]}
                 accessibilityRole="button"
                 accessibilityLabel="Edit store details">
-                <Text style={styles.editStoreChipText}>Edit store</Text>
+                <GSText style={styles.editStoreChipText}>Edit store</GSText>
                 <Ionicons name="chevron-forward" size={16} color={sell.primary} />
               </Pressable>
             </View>
@@ -675,7 +856,7 @@ export default function SellScreen() {
               <View style={styles.stripeCard}>
                 <View style={styles.stripeCardHeader}>
                   <Ionicons name="card-outline" size={20} color={sell.primary} />
-                  <Text style={styles.stripeCardTitle}>Payment Setup</Text>
+                  <GSText style={styles.stripeCardTitle}>Payment Setup</GSText>
                 </View>
 
                 {stripeLoading ? (
@@ -683,22 +864,22 @@ export default function SellScreen() {
                 ) : stripeStatus?.readyToReceivePayments ? (
                   <View style={styles.stripeStatusRow}>
                     <View style={[styles.stripeStatusDot, styles.stripeStatusDotActive]} />
-                    <Text style={styles.stripeStatusText}>Payments active — ready to sell</Text>
+                    <GSText style={styles.stripeStatusText}>Payments active — ready to sell</GSText>
                   </View>
                 ) : stripeStatus?.onboardingComplete ? (
                   <View style={styles.stripeStatusRow}>
                     <View style={[styles.stripeStatusDot, styles.stripeStatusDotPending]} />
-                    <Text style={styles.stripeStatusText}>
+                    <GSText style={styles.stripeStatusText}>
                       Onboarding complete — Stripe is reviewing your account
-                    </Text>
+                    </GSText>
                   </View>
                 ) : (
                   <>
                     <View style={styles.stripeStatusRow}>
                       <View style={[styles.stripeStatusDot, styles.stripeStatusDotNeeded]} />
-                      <Text style={styles.stripeStatusText}>
+                      <GSText style={styles.stripeStatusText}>
                         Complete Stripe setup to receive payments
-                      </Text>
+                      </GSText>
                     </View>
                     <Pressable
                       onPress={() => void startStripeOnboarding()}
@@ -711,9 +892,9 @@ export default function SellScreen() {
                       {stripeOnboarding ? (
                         <ActivityIndicator color="#FFFFFF" size="small" />
                       ) : (
-                        <Text style={styles.stripeOnboardBtnText}>
+                        <GSText style={styles.stripeOnboardBtnText}>
                           Complete payment setup
-                        </Text>
+                        </GSText>
                       )}
                     </Pressable>
                   </>
@@ -765,11 +946,11 @@ export default function SellScreen() {
               <View style={styles.tipBox}>
                 <Ionicons name="leaf-outline" size={20} color={sell.tipIcon} />
                 <View style={styles.tipTextCol}>
-                  <Text style={styles.tipTitle}>Local pickup only</Text>
-                  <Text style={styles.tipBody}>
+                  <GSText style={styles.tipTitle}>Local pickup only</GSText>
+                  <GSText style={styles.tipBody}>
                     Pick a suggested address when possible so buyers know where to meet. You can still type freely if
                     needed.
-                  </Text>
+                  </GSText>
                 </View>
               </View>
             </View>
@@ -782,12 +963,12 @@ export default function SellScreen() {
                 {savingStore ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.submitBtnText}>Save store</Text>
+                  <GSText style={styles.submitBtnText}>Save store</GSText>
                 )}
               </Pressable>
-              <Text style={styles.disclaimer}>
+              <GSText style={styles.disclaimer}>
                 You can edit your store details anytime from this screen after your store is created.
-              </Text>
+              </GSText>
             </View>
           </>
         ) : null}
@@ -807,7 +988,7 @@ export default function SellScreen() {
                   <Ionicons name="cloud-upload-outline" size={28} color={sell.primary} />
                 </View>
                 <View style={styles.uploadLabels}>
-                  <Text style={styles.uploadTitle}>Upload photo</Text>
+                  <GSText style={styles.uploadTitle}>Upload photo</GSText>
                 </View>
               </Pressable>
               {imageUri ? (
@@ -853,7 +1034,7 @@ export default function SellScreen() {
                 <View style={styles.priceCol}>
                   <FieldLabel>Category</FieldLabel>
                   <Pressable onPress={pickCategory} style={styles.selectInput} accessibilityRole="button">
-                    <Text style={styles.selectText}>{category}</Text>
+                    <GSText style={styles.selectText}>{category}</GSText>
                     <Ionicons name="chevron-down" size={18} color={sell.placeholder} />
                   </Pressable>
                 </View>
@@ -868,13 +1049,13 @@ export default function SellScreen() {
                 {submitting ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.submitBtnText}>Publish listing</Text>
+                  <GSText style={styles.submitBtnText}>Publish listing</GSText>
                 )}
               </Pressable>
-              <Text style={styles.disclaimer}>
+              <GSText style={styles.disclaimer}>
                 By publishing, you agree listings are accurate and comply with local food rules. You can edit or remove
                 anytime.
-              </Text>
+              </GSText>
             </View>
           </>
         ) : null}
@@ -889,6 +1070,69 @@ const styles = StyleSheet.create({
   sellScrollShell: {
     flex: 1,
     backgroundColor: ui.marketLightBg,
+  },
+  /** Guest auth shell — matches profile `ProfileShell` */
+  sellGuestShell: {
+    flex: 1,
+    backgroundColor: ui.marketLightBg,
+  },
+  sellGuestKeyboardAvoid: {
+    flex: 1,
+  },
+  sellGuestScroll: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  sellGuestScrollContent: {
+    paddingHorizontal: 24,
+  },
+  sellGuestBrandMark: {
+    fontSize: 42,
+    lineHeight: 46,
+    fontWeight: '800',
+    letterSpacing: -1.2,
+    color: sell.primary,
+  },
+  sellGuestTagline: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '400',
+    color: sell.muted,
+    marginTop: 12,
+    marginBottom: 8,
+    maxWidth: 360,
+  },
+  sellAuthCard: {
+    backgroundColor: ui.surface,
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: ui.border,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.06,
+        shadowRadius: 4,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  sellAuthModeLinkWrap: {
+    alignSelf: 'center',
+    paddingVertical: 6,
+    marginTop: 2,
+  },
+  sellAuthModeLinkPressed: {
+    opacity: 0.65,
+  },
+  sellAuthModeLinkText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: ui.accent,
+    textAlign: 'center',
   },
   /** Dark band for top rubber-band only; shell fill is marketLightBg for bottom overscroll. */
   sellOverscrollTop: {
@@ -1421,6 +1665,65 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  /** Guest sell tab — match profile OAuth buttons */
+  sellGuestGoogleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 9999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: sell.border,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.06,
+        shadowRadius: 2,
+      },
+      android: { elevation: 1 },
+      default: {},
+    }),
+  },
+  sellGuestGoogleBtnPressed: {
+    opacity: 0.92,
+  },
+  sellGuestGoogleBtnText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: sell.headline,
+  },
+  sellGuestAppleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 9999,
+    backgroundColor: '#000000',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.12,
+        shadowRadius: 2,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  sellGuestAppleBtnPressed: {
+    opacity: 0.88,
+  },
+  sellGuestAppleBtnText: {
+    fontSize: 16,
+    fontWeight: '600',
     color: '#FFFFFF',
   },
 });
