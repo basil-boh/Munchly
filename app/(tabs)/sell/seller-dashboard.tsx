@@ -5,23 +5,23 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
-    type ReactNode,
-    useCallback,
-    useEffect,
-    useLayoutEffect,
-    useMemo,
-    useState,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
 } from 'react';
 import {
-    ActivityIndicator,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    useWindowDimensions,
-    View,
-    type ViewStyle,
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
 } from 'react-native';
 import { LineChart } from 'react-native-gifted-charts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,16 +31,16 @@ import { ui } from '@/components/ui/theme';
 import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-    fetchMyActiveListings,
-    fetchMyProfile,
-    fetchMyStore,
-    fetchSellerDailyRevenue,
-    fetchSellerDashboardPayoutStats,
-    fetchSellerListingPurchaseCounts,
-    fetchSellerOrders,
+  fetchMyActiveListings,
+  fetchMyProfile,
+  fetchMyStore,
+  fetchSellerDailyRevenue,
+  fetchSellerDashboardPayoutStats,
+  fetchSellerListingPurchaseCounts,
+  fetchSellerOrders,
 } from '@/lib/api';
-import { bucketDailySales, type ChartBar } from '@/lib/sellerDailyChartBuckets';
 import { isSupabaseConfigured } from '@/lib/env';
+import { bucketDailySales, type ChartBar } from '@/lib/sellerDailyChartBuckets';
 import type { Listing, Order, Store } from '@/lib/types';
 
 const INK = '#201A18';
@@ -480,7 +480,8 @@ export default function SellerDashboardScreen() {
                           initialSpacing={8}
                           endSpacing={20}
                           overflowTop={18}
-                          overflowBottom={4}
+                          overflowBottom={12}
+                          labelsExtraHeight={16}
                           disableScroll
                           nestedScrollEnabled
                           yAxisLabelPrefix="$"
