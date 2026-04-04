@@ -30,10 +30,7 @@ const INK = '#303333';
 const MUTED = '#5D605F';
 const BORDER = '#EEEEED';
 const CARD = '#FFFFFF';
-const BENTO_BG = '#FEF1ED';
-const BENTO_BORDER = 'rgba(224, 192, 181, 0.15)';
 const METRIC_LABEL = '#58423A';
-const METRIC_INK = '#201A18';
 const METRIC_ACCENT = '#C62828';
 /** Primary buttons (CTAs) — same red as seller dashboard */
 const BUTTON = '#C62828';
@@ -128,8 +125,8 @@ function activeStatusLabel(status: OrderStatus): string {
   }
 }
 
-function readyStatusLine(): string {
-  return 'Waiting for Pickup';
+function readyStatusLine(order: Order): string {
+  return order.delivery_method === 'pickup' ? 'Waiting for pickup' : 'Ready for delivery';
 }
 
 function historyStatusMeta(order: Order): { label: string; variant: 'green' | 'red' | 'muted' } {
@@ -607,17 +604,41 @@ export default function ManageOrdersScreen() {
 
           {!showConfiguredEmpty && !initialLoading && orderTab === 'active' ? (
             <>
+              <View style={styles.activeSummaryCard}>
+                <View style={styles.activeSummaryIconCircle}>
+                  <Ionicons name="flame" size={26} color={BUTTON} />
+                </View>
+                <View style={styles.activeSummaryCenter}>
+                  <Text style={styles.activeSummaryTitle}>In the kitchen</Text>
+                  <Text style={styles.activeSummarySubtitle}>
+                    {activeOrders.length === 0
+                      ? 'New orders show up here as soon as buyers place them.'
+                      : 'Keep cooking — mark ready when each order can go out.'}
+                  </Text>
+                </View>
+                <View style={styles.activeSummaryCountBadge}>
+                  <Text style={styles.activeSummaryCount}>{padMetric(activeOrders.length)}</Text>
+                </View>
+              </View>
+
+              <View style={styles.activeQueueIntro}>
+                <Text style={styles.activeQueueKicker}>Working on</Text>
+                <Text style={styles.activeQueueHeadline}>Active orders</Text>
+              </View>
+
               {loading && orders.length > 0 ? (
                 <View style={styles.inlineLoading}>
                   <ActivityIndicator size="small" color={METRIC_ACCENT} />
                 </View>
               ) : null}
               {activeOrders.length === 0 ? (
-                <View style={styles.activePlaceholder}>
-                  <Ionicons name="flame-outline" size={40} color={METRIC_ACCENT} />
+                <View style={styles.activeEmptyWrap}>
+                  <View style={styles.activeEmptyIconCircle}>
+                    <Ionicons name="restaurant-outline" size={34} color={BUTTON} />
+                  </View>
                   <Text style={styles.activePlaceholderTitle}>Nothing in the kitchen</Text>
                   <Text style={styles.activePlaceholderBody}>
-                    New orders that are pending, confirmed, or being prepared will show here.
+                    Pending, confirmed, and preparing orders will appear here so you can track what is still cooking.
                   </Text>
                 </View>
               ) : (
@@ -625,13 +646,22 @@ export default function ManageOrdersScreen() {
                   const name = buyerDisplayName(order);
                   const usernameLabel = buyerUsernameLabel(order);
                   const busy = updatingId === order.id;
+                  const isPickup = order.delivery_method === 'pickup';
+                  const created = new Date(order.created_at);
+                  const timeLabel = Number.isNaN(created.getTime())
+                    ? '—'
+                    : timeHourFormatter.format(created);
                   return (
                     <View key={order.id} style={styles.orderCard}>
                       <View style={styles.orderRowHeader}>
                         {order.buyer?.avatar_url ? (
-                          <Image source={{ uri: order.buyer.avatar_url }} style={styles.avatarSmImg} contentFit="cover" />
+                          <Image
+                            source={{ uri: order.buyer.avatar_url }}
+                            style={[styles.avatarSmImg, styles.avatarRingActive]}
+                            contentFit="cover"
+                          />
                         ) : (
-                          <View style={styles.avatarSm}>
+                          <View style={[styles.avatarSm, styles.avatarRingActive]}>
                             <Text style={styles.avatarSmText}>{initialsFromName(name)}</Text>
                           </View>
                         )}
@@ -642,6 +672,20 @@ export default function ManageOrdersScreen() {
                               {usernameLabel}
                             </Text>
                           ) : null}
+                          <View style={styles.activeOrderTimeMeta}>
+                            <Ionicons name="time-outline" size={14} color={BUTTON} />
+                            <Text style={styles.activeOrderTimeMetaText}>Order · {timeLabel}</Text>
+                          </View>
+                        </View>
+                        <View style={styles.readyFulfillmentPill}>
+                          <Ionicons
+                            name={isPickup ? 'storefront-outline' : 'bicycle-outline'}
+                            size={13}
+                            color={METRIC_LABEL}
+                          />
+                          <Text style={styles.readyFulfillmentPillText}>
+                            {isPickup ? 'Pickup' : 'Delivery'}
+                          </Text>
                         </View>
                       </View>
                       <Text style={styles.statusLine}>{activeStatusLabel(order.status)}</Text>
@@ -684,19 +728,27 @@ export default function ManageOrdersScreen() {
 
           {!showConfiguredEmpty && !initialLoading && orderTab === 'ready' ? (
             <>
-              <View style={styles.metricsBento}>
-                <View style={styles.metricTile}>
-                  <View style={styles.metricLabelBlock}>
-                    <Text style={styles.metricLabelText}>Waiting Pickup</Text>
-                  </View>
-                  <View style={styles.metricValueRow}>
-                    <Text style={styles.metricValueNum}>{padMetric(readyOrders.length)}</Text>
-                    <Ionicons name="trending-up" size={14} color={METRIC_ACCENT} />
-                  </View>
+              <View style={styles.readySummaryCard}>
+                <View style={styles.readySummaryIconCircle}>
+                  <Ionicons name="bag-check-outline" size={26} color={HIST_GREEN_BADGE_TEXT} />
+                </View>
+                <View style={styles.readySummaryCenter}>
+                  <Text style={styles.readySummaryTitle}>Handover queue</Text>
+                  <Text style={styles.readySummarySubtitle}>
+                    {readyOrders.length === 0
+                      ? 'When you mark an order ready, it appears here.'
+                      : 'Tap below when the buyer has picked up or received their order.'}
+                  </Text>
+                </View>
+                <View style={styles.readySummaryCountBadge}>
+                  <Text style={styles.readySummaryCount}>{padMetric(readyOrders.length)}</Text>
                 </View>
               </View>
 
-              <Text style={styles.sectionHeading}>Ready for handover</Text>
+              <View style={styles.readyQueueIntro}>
+                <Text style={styles.readyQueueKicker}>Up next</Text>
+                <Text style={styles.readyQueueHeadline}>Ready for pickup</Text>
+              </View>
 
               {loading && orders.length > 0 ? (
                 <View style={styles.inlineLoading}>
@@ -705,11 +757,13 @@ export default function ManageOrdersScreen() {
               ) : null}
 
               {readyOrders.length === 0 ? (
-                <View style={styles.activePlaceholder}>
-                  <Ionicons name="checkmark-done-outline" size={40} color={METRIC_ACCENT} />
+                <View style={styles.readyEmptyWrap}>
+                  <View style={styles.readyEmptyIconCircle}>
+                    <Ionicons name="checkmark-done-outline" size={34} color={HIST_GREEN_BADGE_TEXT} />
+                  </View>
                   <Text style={styles.activePlaceholderTitle}>All caught up</Text>
                   <Text style={styles.activePlaceholderBody}>
-                    When an order is ready for pickup, it will appear here.
+                    Orders you mark as ready will show up here until they are picked up or delivered.
                   </Text>
                 </View>
               ) : (
@@ -717,7 +771,7 @@ export default function ManageOrdersScreen() {
                   const name = buyerDisplayName(order);
                   const usernameLabel = buyerUsernameLabel(order);
                   const busy = updatingId === order.id;
-                  const showTimeOnly = order.delivery_method === 'pickup';
+                  const isPickup = order.delivery_method === 'pickup';
                   const created = new Date(order.created_at);
                   const timeLabel = Number.isNaN(created.getTime())
                     ? '—'
@@ -725,46 +779,44 @@ export default function ManageOrdersScreen() {
 
                   return (
                     <View key={order.id} style={styles.orderCard}>
-                      {showTimeOnly ? (
-                        <View style={[styles.orderTopRow, styles.orderTopRowTimeOnly]}>
-                          <View style={styles.timeBadge}>
-                            <Text style={styles.timeBadgeText}>{timeLabel}</Text>
+                      <View style={styles.orderRowHeader}>
+                        {order.buyer?.avatar_url ? (
+                          <Image
+                            source={{ uri: order.buyer.avatar_url }}
+                            style={[styles.avatarSmImg, styles.avatarRingReady]}
+                            contentFit="cover"
+                          />
+                        ) : (
+                          <View style={[styles.avatarSm, styles.avatarRingReady]}>
+                            <Text style={styles.avatarSmText}>{initialsFromName(name)}</Text>
                           </View>
-                        </View>
-                      ) : (
-                        <View style={styles.orderRowHeader}>
-                          {order.buyer?.avatar_url ? (
-                            <Image
-                              source={{ uri: order.buyer.avatar_url }}
-                              style={styles.avatarSmImg}
-                              contentFit="cover"
-                            />
-                          ) : (
-                            <View style={styles.avatarSm}>
-                              <Text style={styles.avatarSmText}>{initialsFromName(name)}</Text>
-                            </View>
-                          )}
-                          <View style={styles.orderHeaderText}>
-                            <Text style={styles.customerNameFlat}>{name}</Text>
-                            {usernameLabel ? (
-                              <Text style={styles.histBuyerUsername} numberOfLines={1}>
-                                {usernameLabel}
-                              </Text>
-                            ) : null}
-                          </View>
-                        </View>
-                      )}
-                      {!showTimeOnly ? null : (
-                        <View style={styles.orderPickupNameBlock}>
-                          <Text style={styles.customerName}>{name}</Text>
+                        )}
+                        <View style={styles.orderHeaderText}>
+                          <Text style={styles.customerNameFlat}>{name}</Text>
                           {usernameLabel ? (
                             <Text style={styles.histBuyerUsername} numberOfLines={1}>
                               {usernameLabel}
                             </Text>
                           ) : null}
+                          {isPickup ? (
+                            <View style={styles.readyOrderTimeMeta}>
+                              <Ionicons name="time-outline" size={14} color={HIST_GREEN_BADGE_TEXT} />
+                              <Text style={styles.readyOrderTimeMetaText}>Order · {timeLabel}</Text>
+                            </View>
+                          ) : null}
                         </View>
-                      )}
-                      <Text style={styles.statusLine}>{readyStatusLine()}</Text>
+                        <View style={styles.readyFulfillmentPill}>
+                          <Ionicons
+                            name={isPickup ? 'storefront-outline' : 'bicycle-outline'}
+                            size={13}
+                            color={METRIC_LABEL}
+                          />
+                          <Text style={styles.readyFulfillmentPillText}>
+                            {isPickup ? 'Pickup' : 'Delivery'}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.statusLineReady}>{readyStatusLine(order)}</Text>
                       <Text style={styles.orderId}>Order #{order.order_number}</Text>
 
                       <View style={styles.lineItems}>
@@ -1302,55 +1354,201 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 280,
   },
-  metricsBento: {
+  activeSummaryCard: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: 11,
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    backgroundColor: '#FFF5F4',
+    borderWidth: 1,
+    borderColor: 'rgba(198, 40, 40, 0.16)',
     alignSelf: 'stretch',
-    minHeight: 118,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#301010',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
   },
-  metricTile: {
+  activeSummaryIconCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: 'rgba(198, 40, 40, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeSummaryCenter: {
     flex: 1,
     minWidth: 0,
-    backgroundColor: BENTO_BG,
-    borderWidth: 1,
-    borderColor: BENTO_BORDER,
-    borderRadius: 12,
-    padding: 20,
-    justifyContent: 'space-between',
-    gap: 16,
+    gap: 4,
   },
-  metricLabelBlock: {
-    paddingBottom: 8,
+  activeSummaryTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: INK,
+    letterSpacing: -0.2,
   },
-  metricLabelText: {
-    fontFamily: Platform.select({ ios: 'PlusJakartaSans-Regular', default: 'System' }),
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: METRIC_LABEL,
-    fontWeight: '400',
-  },
-  metricValueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
-  },
-  metricValueNum: {
-    fontFamily: Platform.select({ ios: 'PlusJakartaSans-Bold', default: 'System' }),
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: '700',
-    color: METRIC_INK,
-  },
-  sectionHeading: {
+  activeSummarySubtitle: {
     fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.65,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: MUTED,
+  },
+  activeSummaryCountBadge: {
+    minWidth: 48,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: CARD,
+    borderWidth: 1,
+    borderColor: 'rgba(198, 40, 40, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  activeSummaryCount: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: BUTTON,
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  activeQueueIntro: {
+    gap: 4,
+    marginTop: 2,
+    marginBottom: 2,
+  },
+  activeQueueKicker: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
     textTransform: 'uppercase',
     color: MUTED,
-    marginTop: 4,
+  },
+  activeQueueHeadline: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: INK,
+    letterSpacing: -0.1,
+  },
+  activeEmptyWrap: {
+    alignItems: 'center',
+    paddingVertical: 36,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  activeEmptyIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 24,
+    backgroundColor: 'rgba(198, 40, 40, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  readySummaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    backgroundColor: '#EEF6F0',
+    borderWidth: 1,
+    borderColor: 'rgba(21, 128, 61, 0.18)',
+    alignSelf: 'stretch',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#1a3d28',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  readySummaryIconCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: 'rgba(21, 128, 61, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  readySummaryCenter: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  readySummaryTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: INK,
+    letterSpacing: -0.2,
+  },
+  readySummarySubtitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: MUTED,
+  },
+  readySummaryCountBadge: {
+    minWidth: 48,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: CARD,
+    borderWidth: 1,
+    borderColor: 'rgba(21, 128, 61, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  readySummaryCount: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: HIST_GREEN_BADGE_TEXT,
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  readyQueueIntro: {
+    gap: 4,
+    marginTop: 2,
+    marginBottom: 2,
+  },
+  readyQueueKicker: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: MUTED,
+  },
+  readyQueueHeadline: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: INK,
+    letterSpacing: -0.1,
+  },
+  readyEmptyWrap: {
+    alignItems: 'center',
+    paddingVertical: 36,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  readyEmptyIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 24,
+    backgroundColor: 'rgba(21, 128, 61, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
   },
   orderCard: {
     backgroundColor: CARD,
@@ -1365,31 +1563,44 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  orderTopRow: {
+  activeOrderTimeMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: -4,
+    gap: 5,
+    marginTop: 4,
   },
-  orderTopRowTimeOnly: {
-    justifyContent: 'flex-end',
-  },
-  timeBadge: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: 'rgba(198, 40, 40, 0.1)',
-  },
-  timeBadgeText: {
+  activeOrderTimeMetaText: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
     color: BUTTON,
   },
-  customerName: {
-    fontSize: 18,
+  readyOrderTimeMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 4,
+  },
+  readyOrderTimeMetaText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: HIST_GREEN_BADGE_TEXT,
+  },
+  readyFulfillmentPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+    borderRadius: 999,
+    backgroundColor: 'rgba(88, 66, 58, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(88, 66, 58, 0.1)',
+  },
+  readyFulfillmentPillText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: INK,
+    letterSpacing: 0.2,
+    color: METRIC_LABEL,
   },
   customerNameFlat: {
     fontSize: 17,
@@ -1401,6 +1612,11 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: BUTTON,
   },
+  statusLineReady: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: HIST_GREEN_BADGE_TEXT,
+  },
   orderId: {
     fontSize: 13,
     fontWeight: '600',
@@ -1408,7 +1624,7 @@ const styles = StyleSheet.create({
   },
   orderRowHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 14,
   },
   avatarSm: {
@@ -1425,6 +1641,15 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     backgroundColor: 'rgba(198, 40, 40, 0.08)',
   },
+  /** Ring on avatar only — state cue without tinting the whole card */
+  avatarRingActive: {
+    borderWidth: 2,
+    borderColor: BUTTON,
+  },
+  avatarRingReady: {
+    borderWidth: 2,
+    borderColor: HIST_GREEN_BADGE_TEXT,
+  },
   avatarSmText: {
     fontSize: 15,
     fontWeight: '800',
@@ -1433,9 +1658,6 @@ const styles = StyleSheet.create({
   orderHeaderText: {
     flex: 1,
     justifyContent: 'center',
-    gap: 2,
-  },
-  orderPickupNameBlock: {
     gap: 2,
   },
   lineItems: {
