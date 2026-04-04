@@ -102,6 +102,12 @@ function buyerDisplayName(order: Order): string {
   return 'Buyer';
 }
 
+function buyerUsernameLabel(order: Order): string | null {
+  const u = order.buyer?.username?.trim();
+  if (!u) return null;
+  return u.startsWith('@') ? u : `@${u}`;
+}
+
 function initialsFromName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
@@ -617,6 +623,7 @@ export default function ManageOrdersScreen() {
               ) : (
                 activeOrders.map((order) => {
                   const name = buyerDisplayName(order);
+                  const usernameLabel = buyerUsernameLabel(order);
                   const busy = updatingId === order.id;
                   return (
                     <View key={order.id} style={styles.orderCard}>
@@ -630,6 +637,11 @@ export default function ManageOrdersScreen() {
                         )}
                         <View style={styles.orderHeaderText}>
                           <Text style={styles.customerNameFlat}>{name}</Text>
+                          {usernameLabel ? (
+                            <Text style={styles.histBuyerUsername} numberOfLines={1}>
+                              {usernameLabel}
+                            </Text>
+                          ) : null}
                         </View>
                       </View>
                       <Text style={styles.statusLine}>{activeStatusLabel(order.status)}</Text>
@@ -703,6 +715,7 @@ export default function ManageOrdersScreen() {
               ) : (
                 readyOrders.map((order) => {
                   const name = buyerDisplayName(order);
+                  const usernameLabel = buyerUsernameLabel(order);
                   const busy = updatingId === order.id;
                   const showTimeOnly = order.delivery_method === 'pickup';
                   const created = new Date(order.created_at);
@@ -733,10 +746,24 @@ export default function ManageOrdersScreen() {
                           )}
                           <View style={styles.orderHeaderText}>
                             <Text style={styles.customerNameFlat}>{name}</Text>
+                            {usernameLabel ? (
+                              <Text style={styles.histBuyerUsername} numberOfLines={1}>
+                                {usernameLabel}
+                              </Text>
+                            ) : null}
                           </View>
                         </View>
                       )}
-                      {!showTimeOnly ? null : <Text style={styles.customerName}>{name}</Text>}
+                      {!showTimeOnly ? null : (
+                        <View style={styles.orderPickupNameBlock}>
+                          <Text style={styles.customerName}>{name}</Text>
+                          {usernameLabel ? (
+                            <Text style={styles.histBuyerUsername} numberOfLines={1}>
+                              {usernameLabel}
+                            </Text>
+                          ) : null}
+                        </View>
+                      )}
                       <Text style={styles.statusLine}>{readyStatusLine()}</Text>
                       <Text style={styles.orderId}>Order #{order.order_number}</Text>
 
@@ -954,6 +981,7 @@ export default function ManageOrdersScreen() {
                 ) : (
                   filteredHistoryOrders.map((order) => {
                     const name = buyerDisplayName(order);
+                    const usernameLabel = buyerUsernameLabel(order);
                     const meta = historyStatusMeta(order);
                     const dt = new Date(order.created_at);
                     const metaStr = Number.isNaN(dt.getTime()) ? '' : dateTimeFormatter.format(dt);
@@ -986,9 +1014,16 @@ export default function ManageOrdersScreen() {
                             )}
                             <View style={styles.histOrderBody}>
                               <View style={styles.histNameRow}>
-                                <Text style={styles.histNameText} numberOfLines={2}>
-                                  {name}
-                                </Text>
+                                <View style={styles.histNameBlock}>
+                                  <Text style={styles.histNameText} numberOfLines={2}>
+                                    {name}
+                                  </Text>
+                                  {usernameLabel ? (
+                                    <Text style={styles.histBuyerUsername} numberOfLines={1}>
+                                      {usernameLabel}
+                                    </Text>
+                                  ) : null}
+                                </View>
                                 {meta.variant === 'green' ? (
                                   <View style={styles.histBadgeGreen}>
                                     <Text style={styles.histBadgeGreenText}>{meta.label}</Text>
@@ -1398,6 +1433,10 @@ const styles = StyleSheet.create({
   orderHeaderText: {
     flex: 1,
     justifyContent: 'center',
+    gap: 2,
+  },
+  orderPickupNameBlock: {
+    gap: 2,
   },
   lineItems: {
     gap: 14,
@@ -1863,15 +1902,23 @@ const styles = StyleSheet.create({
     gap: 8,
     flexWrap: 'wrap',
   },
-  histNameText: {
+  histNameBlock: {
     flex: 1,
-    flexShrink: 1,
     minWidth: 0,
+    gap: 2,
+  },
+  histNameText: {
     fontFamily: Platform.select({ ios: 'PlusJakartaSans-Bold', default: 'System' }),
     fontSize: 17,
     lineHeight: 24,
     fontWeight: '700',
     color: HIST_INK,
+  },
+  histBuyerUsername: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: HIST_BODY_MUTED,
   },
   histBadgeGreen: {
     paddingVertical: 4,
