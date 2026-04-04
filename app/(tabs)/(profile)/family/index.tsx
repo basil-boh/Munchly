@@ -1,22 +1,22 @@
-import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-  type ViewStyle,
+    ActivityIndicator,
+    Alert,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TextInput,
+    View,
+    type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -25,17 +25,17 @@ import { PrimaryButton, Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  createFamily,
-  ensureUserProfile,
-  fetchAttendees,
-  fetchDishes,
-  fetchListings,
-  fetchMembers,
-  fetchMyFamilies,
-  fetchReactions,
-  getOrCreateMenuNight,
-  requireAuthedUserId,
-  setAttendees,
+    createFamily,
+    ensureUserProfile,
+    fetchAttendees,
+    fetchDishes,
+    fetchListings,
+    fetchMembers,
+    fetchMyFamilies,
+    fetchReactions,
+    getOrCreateMenuNight,
+    requireAuthedUserId,
+    setAttendees,
 } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import { recommendedDishesForAttendees } from '@/lib/recommendations';
@@ -265,7 +265,7 @@ export default function FamilyHomeScreen() {
 
   if (!configured) {
     return (
-      <Screen variant="market" safeAreaEdges={['bottom']} bg={MEAL_PLANNER_PAGE_BG}>
+      <Screen variant="market" safeAreaEdges={['bottom']} bg={ui.marketLightBg}>
         <View style={{ paddingHorizontal: 20, paddingTop: Math.max(insets.top, 12) }}>
           <ConfigBanner />
         </View>
@@ -275,7 +275,7 @@ export default function FamilyHomeScreen() {
 
   if (!user) {
     return (
-      <Screen variant="market" safeAreaEdges={['bottom']} bg={MEAL_PLANNER_PAGE_BG}>
+      <Screen variant="market" safeAreaEdges={['bottom']} bg={ui.marketLightBg}>
         <View style={[styles.centered, { padding: 20, paddingTop: Math.max(insets.top, 16) }]}>
           <Text style={styles.bodyText}>Sign in to plan meals and sync tastes for your household.</Text>
           <PrimaryButton onPress={() => router.push('/login')}>Sign in</PrimaryButton>
@@ -286,7 +286,7 @@ export default function FamilyHomeScreen() {
 
   if (loading) {
     return (
-      <Screen variant="market" safeAreaEdges={['bottom']} bg={MEAL_PLANNER_PAGE_BG}>
+      <Screen variant="market" safeAreaEdges={['bottom']} bg={ui.marketLightBg}>
         <View style={styles.loaderWrap}>
           <ActivityIndicator size="large" color={c.rust} />
         </View>
@@ -295,15 +295,17 @@ export default function FamilyHomeScreen() {
   }
 
   return (
-    <Screen variant="market" safeAreaEdges={['bottom']} bg={MEAL_PLANNER_PAGE_BG}>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingHorizontal: 24, paddingBottom: scrollBottomPad, flexGrow: 1 },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
+    <Screen variant="market" safeAreaEdges={['bottom']} bg={ui.marketLightBg}>
+      <View style={styles.mealPlannerScrollShell}>
+        <View style={styles.mealPlannerOverscrollTop} pointerEvents="none" />
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingHorizontal: 24, paddingBottom: scrollBottomPad, flexGrow: 1 },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
         <LinearGradient
           colors={MEAL_PLANNER_HERO_GRADIENT}
           start={{ x: 0, y: 0 }}
@@ -491,6 +493,7 @@ export default function FamilyHomeScreen() {
         ) : null}
         </View>
       </ScrollView>
+      </View>
     </Screen>
   );
 }
@@ -586,11 +589,26 @@ function MarketplaceDishCard({ listing, onPress }: { listing: Listing; onPress: 
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: MEAL_PLANNER_PAGE_BG },
+  mealPlannerScrollShell: {
+    flex: 1,
+    backgroundColor: ui.marketLightBg,
+  },
+  /** Top rubber-band only; shell fill is market light for bottom overscroll + safe area. */
+  mealPlannerOverscrollTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 320,
+    backgroundColor: MEAL_PLANNER_PAGE_BG,
+    zIndex: 0,
+  },
+  scroll: { flex: 1, zIndex: 1, backgroundColor: 'transparent' },
   scrollContent: {
     maxWidth: 1280,
     width: '100%',
     alignSelf: 'center',
+    backgroundColor: ui.marketLightBg,
   },
   bodyBelowHero: {
     backgroundColor: ui.marketLightBg,
