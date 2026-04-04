@@ -1,22 +1,22 @@
-import * as Haptics from 'expo-haptics';
 import { Box, HStack, Spinner, Text, VStack } from '@gluestack-ui/themed';
+import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, FlatList, Platform } from 'react-native';
 
 import { screenEdgesForTabs } from '@/constants/Navigation';
 
-import { BackLink, GhostDangerButton, PrimaryButton, Screen, MutedText } from '@/components/ui';
+import { BackLink, GhostDangerButton, MutedText, PrimaryButton, Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  addFamilyMember,
-  createFamily,
-  deleteFamilyMember,
-  ensureUserProfile,
-  fetchMembers,
-  fetchMyFamilies,
-  requireAuthedUserId,
+    addFamilyMember,
+    createFamily,
+    deleteFamilyMember,
+    ensureUserProfile,
+    fetchMembers,
+    fetchMyFamilies,
+    requireAuthedUserId,
 } from '@/lib/api';
 import { familyMemberFields } from '@/lib/prestoStyle';
 import type { FamilyMember } from '@/lib/types';

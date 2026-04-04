@@ -1,26 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type ViewStyle,
+    ActivityIndicator,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
+    type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchSellerOrders, updateOrderStatus, fetchSellerStats } from '@/lib/api';
+import { fetchSellerOrders, fetchSellerStats, updateOrderStatus } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Order, OrderStatus } from '@/lib/types';
 

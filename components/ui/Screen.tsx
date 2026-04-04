@@ -38,7 +38,7 @@ export function Screen({
   const insetPadding = useMemo(() => paddingForEdges(insets, safeAreaEdges), [insets, safeAreaEdges]);
 
   return (
-    <View style={[{ flex: 1 }, insetPadding]}>
+    <View style={[{ flex: 1, backgroundColor: background }, insetPadding]}>
       <Box flex={1} bg={background} {...rest}>
         {children}
       </Box>

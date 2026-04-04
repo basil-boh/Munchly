@@ -55,12 +55,9 @@ const c = {
   switchTrackOff: 'rgba(148, 163, 184, 0.45)',
 } as const;
 
-/** Solid cream — matches `MEAL_PLANNER_PAGE_BG` so the hero (title + nav) is one surface, not cream→white. */
-const MEAL_PLANNER_HERO_GRADIENT = [ui.marketHeroFrom, ui.marketHeroFrom] as const;
-/**
- * Screen + main scroll — matches hero top (`marketHeroFrom`) so iOS overscroll above the hero is not
- * a flat white band. Listing area still uses white/card surfaces like the marketplace list.
- */
+/** Same hero band as profile / marketplace (`marketHeroFrom` → `marketHeroTo`). */
+const MEAL_PLANNER_HERO_GRADIENT = [ui.marketHeroFrom, ui.marketHeroTo] as const;
+/** Root + ScrollView — matches top of header gradient (overscroll / bounce). */
 const MEAL_PLANNER_PAGE_BG = ui.marketHeroFrom;
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
@@ -303,7 +300,7 @@ export default function FamilyHomeScreen() {
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingHorizontal: 24, paddingBottom: scrollBottomPad },
+          { paddingHorizontal: 24, paddingBottom: scrollBottomPad, flexGrow: 1 },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
@@ -350,6 +347,7 @@ export default function FamilyHomeScreen() {
           </View>
         </LinearGradient>
 
+        <View style={styles.bodyBelowHero}>
         <View style={styles.homemadeToggle}>
           <View style={styles.homemadeToggleTextCol}>
             <Text style={styles.homemadeLabel}>Homemade</Text>
@@ -491,6 +489,7 @@ export default function FamilyHomeScreen() {
         {family ? (
           <Text style={styles.householdMeta}>Household: {family.name}</Text>
         ) : null}
+        </View>
       </ScrollView>
     </Screen>
   );
@@ -589,10 +588,17 @@ function MarketplaceDishCard({ listing, onPress }: { listing: Listing; onPress: 
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: MEAL_PLANNER_PAGE_BG },
   scrollContent: {
-    gap: 40,
     maxWidth: 1280,
     width: '100%',
     alignSelf: 'center',
+  },
+  bodyBelowHero: {
+    backgroundColor: ui.marketLightBg,
+    marginHorizontal: -24,
+    paddingHorizontal: 24,
+    paddingTop: 32,
+    gap: 40,
+    flexGrow: 1,
   },
   heroGradient: {
     marginHorizontal: -24,

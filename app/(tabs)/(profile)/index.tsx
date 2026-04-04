@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { GoogleColorLogo } from '@/components/icons/GoogleColorLogo';
 import { AppTextInput, PrimaryButton, Screen } from '@/components/ui';
@@ -46,7 +47,7 @@ const p = {
   sandDark: '#F8FAFC',
   editBadge: '#0D9488',
   orange: '#F26B38',
-  /** Activity & settings card — white / neutral border (matches marketplace surfaces) */
+  /** Activity card — white / neutral border (matches marketplace surfaces) */
   activityBg: ui.marketLightBg,
   activityBorder: ui.border,
   divider: ui.border,
@@ -56,12 +57,27 @@ const p = {
   iconSaved: '#2563EB',
 } as const;
 
-/**
- * Matches Meal Planner (`family/index.tsx`): hero top + Screen + ScrollView use the same cream so
- * iOS overscroll above the hero is not a white band.
- */
-const PROFILE_PAGE_BG = ui.marketHeroFrom;
-const PROFILE_HERO_GRADIENT = [ui.marketHeroFrom, ui.marketHeroFrom] as const;
+/** Same hero band as marketplace header (`marketplace/index.tsx`). */
+const PROFILE_HERO_GRADIENT = [ui.marketHeroFrom, ui.marketHeroTo] as const;
+/** Screen + scroll — same surface as shortcuts / activity card (`marketLightBg`). */
+const PROFILE_PAGE_BG = ui.marketLightBg;
+/** Full-bleed behind scroll: cream at top (status bar / overscroll) → white at bottom (matches shortcuts). */
+const PROFILE_SHELL_GRADIENT = [ui.marketHeroFrom, ui.marketLightBg] as const;
+
+function ProfileShell({ children }: { children: React.ReactNode }) {
+  return (
+    <View style={styles.profileShell}>
+      <LinearGradient
+        colors={PROFILE_SHELL_GRADIENT}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={StyleSheet.absoluteFillObject}
+        pointerEvents="none"
+      />
+      {children}
+    </View>
+  );
+}
 
 function avatarInitials(email: string | undefined, displayName: string | null): string {
   const n = displayName?.trim();
@@ -212,37 +228,40 @@ export default function ProfileScreen() {
     }
   }
 
-  const scrollBottomPad = Math.max(insets.bottom, 24) + 80;
+  const scrollBottomPad = tabScrollContentPaddingBottom(insets);
   const socialDisabled = googleBusy || appleBusy || authFormBusy;
   const formDisabled = authFormBusy || googleBusy || appleBusy;
 
   if (!configured) {
     return (
-      <Screen variant="market" safeAreaEdges={['bottom']} bg={PROFILE_PAGE_BG}>
-        <Box flex={1} justifyContent="center" px="$5" paddingTop={Math.max(insets.top, 12)}>
-          <ConfigBanner />
-        </Box>
+      <Screen variant="market" safeAreaEdges={[]} bg={PROFILE_PAGE_BG}>
+        <ProfileShell>
+          <Box flex={1} justifyContent="center" px="$5" paddingTop={Math.max(insets.top, 12)}>
+            <ConfigBanner />
+          </Box>
+        </ProfileShell>
       </Screen>
     );
   }
 
   if (!user) {
     return (
-      <Screen variant="market" safeAreaEdges={['bottom']} bg={PROFILE_PAGE_BG}>
-        <KeyboardAvoidingView
-          style={styles.guestKeyboardAvoid}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView
-            style={styles.guestScroll}
-            contentContainerStyle={[
-              styles.guestScrollContent,
-              {
-                paddingTop: Math.max(insets.top, 16),
-                paddingBottom: Math.max(insets.bottom, 32),
-              },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}>
+      <Screen variant="market" safeAreaEdges={[]} bg={PROFILE_PAGE_BG}>
+        <ProfileShell>
+          <KeyboardAvoidingView
+            style={styles.guestKeyboardAvoid}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <ScrollView
+              style={styles.guestScroll}
+              contentContainerStyle={[
+                styles.guestScrollContent,
+                {
+                  paddingTop: Math.max(insets.top, 16),
+                  paddingBottom: tabScrollContentPaddingBottom(insets),
+                },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}>
             <Text style={styles.guestBrandMark}>Ember</Text>
             <Text style={styles.guestTagline}>
               Turn your passion into a curated business
@@ -332,17 +351,22 @@ export default function ProfileScreen() {
                 <Text style={styles.appleBtnText}>Continue with Apple</Text>
               </Pressable>
             </VStack>
-          </ScrollView>
-        </KeyboardAvoidingView>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </ProfileShell>
       </Screen>
     );
   }
 
   return (
-    <Screen variant="market" safeAreaEdges={['bottom']} bg={PROFILE_PAGE_BG}>
+    <Screen variant="market" safeAreaEdges={[]} bg={PROFILE_PAGE_BG}>
+      <ProfileShell>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, { paddingHorizontal: 24, paddingBottom: scrollBottomPad }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: 24, paddingBottom: scrollBottomPad, flexGrow: 1 },
+        ]}
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'never' : undefined}
         showsVerticalScrollIndicator={false}>
@@ -351,19 +375,6 @@ export default function ProfileScreen() {
           start={{ x: 0, y: 0 }}
           end={{ x: 0, y: 1 }}
           style={[styles.heroGradient, { paddingTop: insets.top + 6 }]}>
-          <View style={styles.headerRow}>
-            <View style={styles.headerSpacer} />
-            <Pressable
-              style={({ pressed }) => [styles.headerIconBtn, pressed && { opacity: 0.85 }]}
-              accessibilityRole="button"
-              accessibilityLabel="Settings"
-              onPress={() => {
-                void Haptics.selectionAsync();
-                /* UI only — wire later */
-              }}>
-              <Ionicons name="settings-outline" size={26} color={p.orange} />
-            </Pressable>
-          </View>
           <View style={styles.heroBlock}>
             <Text style={styles.heroBrandMark}>Ember</Text>
             <Text style={styles.heroSubtitle}>
@@ -372,97 +383,100 @@ export default function ProfileScreen() {
           </View>
         </LinearGradient>
 
-        <View style={styles.profileIdentityRow}>
-          <View style={styles.avatarWrap}>
-            <Pressable onPress={() => void handleAvatarPress()} accessibilityRole="button" accessibilityLabel="Profile photo">
-              <View style={styles.avatarRing}>
-                {avatarUrl ? (
-                  <Image source={{ uri: avatarUrl }} style={styles.avatarImg} contentFit="cover" />
-                ) : (
-                  <View style={styles.avatarPlaceholder}>
-                    <Text style={styles.avatarInitials}>{initials}</Text>
-                  </View>
-                )}
-                {avatarUploading ? (
-                  <View style={styles.avatarLoading}>
-                    <ActivityIndicator color="#fff" />
-                  </View>
-                ) : null}
+        <View style={styles.bodyBelowHero}>
+          <View style={styles.profileIdentityRow}>
+            <View style={styles.avatarWrap}>
+              <Pressable onPress={() => void handleAvatarPress()} accessibilityRole="button" accessibilityLabel="Profile photo">
+                <View style={styles.avatarRing}>
+                  {avatarUrl ? (
+                    <Image source={{ uri: avatarUrl }} style={styles.avatarImg} contentFit="cover" />
+                  ) : (
+                    <View style={styles.avatarPlaceholder}>
+                      <Text style={styles.avatarInitials}>{initials}</Text>
+                    </View>
+                  )}
+                  {avatarUploading ? (
+                    <View style={styles.avatarLoading}>
+                      <ActivityIndicator color="#fff" />
+                    </View>
+                  ) : null}
+                </View>
+              </Pressable>
+              <View style={styles.editBadge} pointerEvents="none">
+                <Ionicons name="pencil" size={12} color="#FFFFFF" />
               </View>
-            </Pressable>
-            <View style={styles.editBadge} pointerEvents="none">
-              <Ionicons name="pencil" size={12} color="#FFFFFF" />
+            </View>
+            <View style={styles.profileTitleBlock}>
+              <Text style={styles.profileName} numberOfLines={2}>
+                {displayName}
+              </Text>
+              {user?.email ? (
+                <Text style={styles.profileEmail} numberOfLines={1}>
+                  {user.email}
+                </Text>
+              ) : null}
             </View>
           </View>
-          <View style={styles.profileTitleBlock}>
-            <Text style={styles.profileName} numberOfLines={2}>
-              {displayName}
-            </Text>
-            {user?.email ? (
-              <Text style={styles.profileEmail} numberOfLines={1}>
-                {user.email}
-              </Text>
-            ) : null}
-          </View>
-        </View>
 
-        <View style={styles.activitySection}>
-          <Text style={styles.activityHeading}>Shortcuts</Text>
-          <View style={styles.activityCard}>
-            <ActivityRow
-              iconBg="rgba(242, 107, 56, 0.1)"
-              iconColor={p.orange}
-              icon="calendar-outline"
-              title="Meal Planner"
-              subtitle="Family hub, menus, and who's at the table"
-              onPress={goFamilyHub}
-            />
-            <ActivityRow
-              iconBg="rgba(242, 107, 56, 0.1)"
-              iconColor={p.orange}
-              icon="receipt-outline"
-              title="Order History"
-              subtitle={
-                pastOrderCount === null
-                  ? 'Past purchases'
-                  : pastOrderCount === 0
-                    ? 'No past orders yet'
-                    : `${pastOrderCount} past order${pastOrderCount === 1 ? '' : 's'}`
-              }
-              onPress={() => {
-                void Haptics.selectionAsync();
-                router.push('/order-history');
-              }}
-            />
-            <ActivityRow
-              iconBg={p.iconSavedBg}
-              iconColor={p.iconSaved}
-              icon="heart-outline"
-              title="Saved listings"
-              subtitle="Dishes you saved from the marketplace"
-              onPress={() => {
-                void Haptics.selectionAsync();
-                router.push('/saved-listings');
-              }}
-            />
-            <View style={styles.activityDivider} />
-            <Pressable
-              style={styles.signOutRow}
-              onPress={() => {
-                void signOut();
-                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Sign out">
-              <View style={[styles.activityIconWrap, { backgroundColor: 'rgba(220, 38, 38, 0.1)' }]}>
-                <Ionicons name="log-out-outline" size={18} color={p.danger} />
-              </View>
-              <Text style={styles.signOutText}>Sign Out</Text>
-              <Ionicons name="chevron-forward" size={14} color={p.chevron} style={styles.rowChevron} />
-            </Pressable>
+          <View style={styles.activitySection}>
+            <Text style={styles.activityHeading}>Shortcuts</Text>
+            <View style={styles.activityCard}>
+              <ActivityRow
+                iconBg="rgba(242, 107, 56, 0.1)"
+                iconColor={p.orange}
+                icon="calendar-outline"
+                title="Meal Planner"
+                subtitle="Family hub, menus, and who's at the table"
+                onPress={goFamilyHub}
+              />
+              <ActivityRow
+                iconBg="rgba(242, 107, 56, 0.1)"
+                iconColor={p.orange}
+                icon="receipt-outline"
+                title="Order History"
+                subtitle={
+                  pastOrderCount === null
+                    ? 'Past purchases'
+                    : pastOrderCount === 0
+                      ? 'No past orders yet'
+                      : `${pastOrderCount} past order${pastOrderCount === 1 ? '' : 's'}`
+                }
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  router.push('/order-history');
+                }}
+              />
+              <ActivityRow
+                iconBg={p.iconSavedBg}
+                iconColor={p.iconSaved}
+                icon="heart-outline"
+                title="Saved listings"
+                subtitle="Dishes you saved from the marketplace"
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  router.push('/saved-listings');
+                }}
+              />
+              <View style={styles.activityDivider} />
+              <Pressable
+                style={styles.signOutRow}
+                onPress={() => {
+                  void signOut();
+                  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Sign out">
+                <View style={[styles.activityIconWrap, { backgroundColor: 'rgba(220, 38, 38, 0.1)' }]}>
+                  <Ionicons name="log-out-outline" size={18} color={p.danger} />
+                </View>
+                <Text style={styles.signOutText}>Sign Out</Text>
+                <Ionicons name="chevron-forward" size={14} color={p.chevron} style={styles.rowChevron} />
+              </Pressable>
+            </View>
           </View>
         </View>
       </ScrollView>
+      </ProfileShell>
     </Screen>
   );
 }
@@ -497,15 +511,25 @@ function ActivityRow({
 }
 
 const styles = StyleSheet.create({
+  profileShell: {
+    flex: 1,
+  },
   scroll: {
     flex: 1,
-    backgroundColor: PROFILE_PAGE_BG,
+    backgroundColor: 'transparent',
   },
   scrollContent: {
-    gap: 32,
     maxWidth: 672,
     width: '100%',
     alignSelf: 'center',
+  },
+  bodyBelowHero: {
+    backgroundColor: ui.marketLightBg,
+    marginHorizontal: -24,
+    paddingHorizontal: 24,
+    paddingTop: 32,
+    gap: 32,
+    flexGrow: 1,
   },
   heroGradient: {
     marginHorizontal: -24,
@@ -513,22 +537,6 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     borderBottomLeftRadius: 20,
     borderBottomRightRadius: 20,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-  },
-  headerSpacer: {
-    flex: 1,
-  },
-  headerIconBtn: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 22,
   },
   heroBlock: { gap: 10, width: '100%', marginTop: 4 },
   heroBrandMark: {
@@ -736,9 +744,11 @@ const styles = StyleSheet.create({
   },
   guestKeyboardAvoid: {
     flex: 1,
+    backgroundColor: 'transparent',
   },
   guestScroll: {
     flex: 1,
+    backgroundColor: 'transparent',
   },
   guestScrollContent: {
     paddingHorizontal: 24,

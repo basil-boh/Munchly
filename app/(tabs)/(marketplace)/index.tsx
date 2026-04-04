@@ -7,15 +7,15 @@ import * as Location from 'expo-location';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
-  FlatList,
-  Modal,
-  Platform,
-  Pressable as RNPressable,
-  RefreshControl,
-  StyleSheet,
-  TextInput,
-  View,
+    Alert,
+    FlatList,
+    Modal,
+    Platform,
+    Pressable as RNPressable,
+    RefreshControl,
+    StyleSheet,
+    TextInput,
+    View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,14 +26,14 @@ import { ErrorText, Screen, ScreenSubtitle, ScreenTitle } from '@/components/ui'
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  ensureUserProfile,
-  fetchListings,
-  fetchMyProfile,
-  fetchSavedListingIds,
-  fetchTrendingListingIds,
-  formatSupabaseError,
-  saveListing,
-  unsaveListing,
+    ensureUserProfile,
+    fetchListings,
+    fetchMyProfile,
+    fetchSavedListingIds,
+    fetchTrendingListingIds,
+    formatSupabaseError,
+    saveListing,
+    unsaveListing,
 } from '@/lib/api';
 import { haversineKm } from '@/lib/distance';
 import { isSupabaseConfigured } from '@/lib/env';

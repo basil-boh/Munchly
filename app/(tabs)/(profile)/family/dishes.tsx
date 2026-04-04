@@ -1,46 +1,46 @@
-import * as Haptics from 'expo-haptics';
-import * as ImagePicker from 'expo-image-picker';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type ViewStyle,
+    ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
+    type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PencilIcon, TrashIcon } from '@/components/icons/DishCardIcons';
-import { OutlineButton, PrimaryButton, Screen, MutedText } from '@/components/ui';
+import { MutedText, OutlineButton, PrimaryButton, Screen } from '@/components/ui';
 import { AppTextArea, AppTextInput } from '@/components/ui/Fields';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  addFamilyDish,
-  createFamily,
-  deleteFamilyDish,
-  deleteReaction,
-  ensureUserProfile,
-  fetchDishes,
-  fetchMembers,
-  fetchMyFamilies,
-  fetchReactions,
-  requireAuthedUserId,
-  updateFamilyDish,
-  uploadFamilyDishImage,
-  upsertReaction,
+    addFamilyDish,
+    createFamily,
+    deleteFamilyDish,
+    deleteReaction,
+    ensureUserProfile,
+    fetchDishes,
+    fetchMembers,
+    fetchMyFamilies,
+    fetchReactions,
+    requireAuthedUserId,
+    updateFamilyDish,
+    uploadFamilyDishImage,
+    upsertReaction,
 } from '@/lib/api';
 import { familyDishFields } from '@/lib/prestoStyle';
 import type { DishReaction, FamilyDish, FamilyMember } from '@/lib/types';

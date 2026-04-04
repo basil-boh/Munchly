@@ -1,29 +1,29 @@
 import { Ionicons } from '@expo/vector-icons';
-import * as Location from 'expo-location';
-import type { ImageRef } from 'expo-image';
-import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Box, HStack, Pressable, ScrollView, Spinner, Text, VStack } from '@gluestack-ui/themed';
+import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import type { ImageRef } from 'expo-image';
+import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { InteractionManager, Keyboard, Platform, Pressable as RNPressable, StyleSheet, Text as RNText, View } from 'react-native';
+import { InteractionManager, Keyboard, Platform, Pressable as RNPressable, Text as RNText, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ListingMapDetailSheet } from '@/components/ListingMapDetailSheet';
 import { ListingMapPinImageLoader } from '@/components/ListingMapPinImageLoader';
+import { MutedText, PrimaryButton, Screen, SectionLabel } from '@/components/ui';
 import { AppTextInput } from '@/components/ui/Fields';
-import { PrimaryButton, Screen, MutedText, SectionLabel } from '@/components/ui';
-import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { ui } from '@/components/ui/theme';
+import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { fetchListingMapPins } from '@/lib/api';
 import { fetchDrivingRoute, type LatLng } from '@/lib/drivingRoute';
 import { googleDirectionsApiKey, googlePlacesApiKey, isSupabaseConfigured } from '@/lib/env';
-import type { ListingMapPin } from '@/lib/types';
 import {
-  fetchPlaceLatLng,
-  fetchPlacePredictions,
-  newPlacesSessionToken,
-  type PlacePrediction,
+    fetchPlaceLatLng,
+    fetchPlacePredictions,
+    newPlacesSessionToken,
+    type PlacePrediction,
 } from '@/lib/placesAutocomplete';
+import type { ListingMapPin } from '@/lib/types';
 
 /** Default map center (Singapore) when no pins yet. */
 const DEFAULT_COORDS = { latitude: 1.3521, longitude: 103.8198 };
@@ -376,7 +376,7 @@ export default function LocationTabScreen() {
   }
 
   const navigationCard = (
-    <VStack space="md" px="$1">
+    <VStack space="md" width="100%">
       {listingPins.length > 0 && Platform.OS !== 'web' ? (
         <MutedText fontSize="$xs" lineHeight="$sm">
           {listingPins.length} dish{listingPins.length === 1 ? '' : 'es'} on the map (store location set).
@@ -439,7 +439,15 @@ export default function LocationTabScreen() {
           {navError}
         </MutedText>
       ) : null}
-      <PrimaryButton loading={navigating} onPress={() => void handleNavigate()}>
+      <PrimaryButton
+        loading={navigating}
+        onPress={() => void handleNavigate()}
+        borderRadius="$full"
+        size="md"
+        minHeight={52}
+        py="$3.5"
+        px="$6"
+        w="$full">
         Show route
       </PrimaryButton>
       {permission !== Location.PermissionStatus.GRANTED && permission !== null ? (
@@ -509,7 +517,10 @@ export default function LocationTabScreen() {
   const mapNavCardContent = (
     <>
       {navExpanded ? (
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.navCardScrollContent}>
           {navigationCard}
         </ScrollView>
       ) : (
@@ -650,7 +661,7 @@ export default function LocationTabScreen() {
             colorScheme="light"
             tintColor="#ffffff"
             style={[styles.navCardGlass, { top: insets.top + 8 }]}>
-            <Box px="$3" py="$3" bg="transparent">
+            <Box px="$3" pt="$3" pb="$4" bg="transparent">
               {mapNavCardContent}
             </Box>
           </GlassView>
@@ -664,7 +675,8 @@ export default function LocationTabScreen() {
             bg={ui.screenBg}
             opacity={0.97}
             px="$3"
-            py="$3"
+            pt="$3"
+            pb="$4"
             borderRadius="$xl"
             borderWidth={1}
             borderColor={ui.border}>
@@ -701,6 +713,11 @@ const styles = StyleSheet.create({
     maxHeight: '55%',
     borderRadius: 16,
     overflow: 'hidden',
+  },
+  /** Space below last control so pill CTA isn’t clipped by card + overflow:hidden */
+  navCardScrollContent: {
+    paddingBottom: 20,
+    flexGrow: 1,
   },
   cancelNavBtn: {
     position: 'absolute',

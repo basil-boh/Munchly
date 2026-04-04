@@ -1,21 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as WebBrowser from 'expo-web-browser';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type ViewStyle,
+    ActivityIndicator,
+    Alert,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
+    type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,10 +24,10 @@ import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart, type CartItem } from '@/contexts/CartContext';
 import {
-  createOrder,
-  fetchStoreByOwnerId,
-  requireAuthedUserId,
-  ensureUserProfile,
+    createOrder,
+    ensureUserProfile,
+    fetchStoreByOwnerId,
+    requireAuthedUserId,
 } from '@/lib/api';
 import { isStripeConfigured } from '@/lib/env';
 import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';

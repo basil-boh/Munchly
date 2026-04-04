@@ -1,26 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useIsFocused } from '@react-navigation/native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
-  type ComponentProps,
-  type ReactNode,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useState,
+    type ComponentProps,
+    type ReactNode,
+    useCallback,
+    useLayoutEffect,
+    useMemo,
+    useState,
 } from 'react';
 import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type ViewStyle,
+    ActivityIndicator,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
+    type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -28,11 +28,11 @@ import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  fetchMyActiveListings,
-  fetchMyProfile,
-  fetchSellerDashboardPayoutStats,
-  fetchSellerListingPurchaseCounts,
-  fetchSellerOrders,
+    fetchMyActiveListings,
+    fetchMyProfile,
+    fetchSellerDashboardPayoutStats,
+    fetchSellerListingPurchaseCounts,
+    fetchSellerOrders,
 } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing, Order } from '@/lib/types';

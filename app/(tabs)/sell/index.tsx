@@ -27,6 +27,7 @@ import {
   Screen,
   MutedText,
 } from '@/components/ui';
+import { ui } from '@/components/ui/theme';
 import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -68,6 +69,8 @@ const HERO_ASPECT = 342 / 149.63;
 const CATEGORIES = ['Meals', 'Bakes', 'Snacks', 'Drinks', 'Other'] as const;
 
 const SELL_HERO_IMAGE = require('../../../assets/images/sell_hero.png');
+/** Matches dark top of hero art — iOS scroll bounce above the image. */
+const SELL_HERO_OVERSCROLL_BG = '#000000';
 
 function formatSgd(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
@@ -534,6 +537,7 @@ export default function SellScreen() {
 
       <ScrollView
         flex={1}
+        style={styles.scrollRoot}
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
         contentContainerStyle={styles.scrollContent}>
@@ -878,9 +882,15 @@ export default function SellScreen() {
 }
 
 const styles = StyleSheet.create({
+  scrollRoot: {
+    flex: 1,
+    backgroundColor: SELL_HERO_OVERSCROLL_BG,
+  },
   scrollContent: {
     paddingBottom: 48,
     alignItems: 'stretch',
+    flexGrow: 1,
+    backgroundColor: ui.marketLightBg,
   },
   scrollInner: {
     paddingHorizontal: 16,
