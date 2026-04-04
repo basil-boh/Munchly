@@ -27,7 +27,6 @@ import type { Listing } from '@/lib/types';
 /** Design: hero height / screen width (matches listing detail screen). */
 export const LISTING_DETAIL_HERO_HEIGHT_RATIO = 487.5 / 390;
 
-const ADD_TO_CART = '#F26B38';
 const TOAST_SUCCESS = '#22C55E';
 
 const GLASS_CHROME_SIZE = 44;
@@ -280,19 +279,19 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={saved ? 'Unsave listing' : 'Save listing'}
-              style={styles.heartBtn}
+              style={({ pressed }) => [styles.iconHit, pressed && styles.iconHitPressed]}
               hitSlop={8}
               onPress={() => void toggleSave()}>
-              <Ionicons name={saved ? 'heart' : 'heart-outline'} size={20} color={saved ? '#F26B38' : ui.listingAccent} />
+              <Ionicons name={saved ? 'heart' : 'heart-outline'} size={22} color={saved ? ui.listingStar : ui.listingAccent} />
             </Pressable>
             {onGetDirections ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Get directions to store"
-                style={({ pressed }) => [styles.directionsIconBtn, pressed && { opacity: 0.5 }]}
+                style={({ pressed }) => [styles.iconHit, pressed && styles.iconHitPressed]}
                 hitSlop={8}
                 onPress={onGetDirections}>
-                <Ionicons name="navigate-outline" size={20} color={ui.listingAccent} />
+                <Ionicons name="navigate-outline" size={22} color={ui.listingAccent} />
               </Pressable>
             ) : null}
           </View>
@@ -306,7 +305,7 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
           </View>
           <View style={styles.starsRow}>
             {[0, 1, 2, 3, 4].map((i) => (
-              <Ionicons key={i} name="star" size={14} color={ui.listingStar} style={{ opacity: 0.4 }} />
+              <Ionicons key={i} name="star" size={15} color={ui.marketCardStar} />
             ))}
           </View>
           <Text style={styles.reviewHint}>Reviews coming soon</Text>
@@ -315,7 +314,7 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
         <Text style={styles.price}>{formatListingPrice(listing.price_cents)}</Text>
 
         <Pressable
-          style={styles.addToCartBtn}
+          style={({ pressed }) => [styles.addToCartBtn, pressed && styles.addToCartBtnPressed]}
           accessibilityRole="button"
           accessibilityLabel="Add to cart"
           onPress={addToCart}>
@@ -323,7 +322,7 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
           <Text style={styles.addToCartText}>Add to cart</Text>
         </Pressable>
 
-        <View style={styles.sellerCard}>
+        <View style={styles.sellerRow}>
           {listing.seller?.avatar_url ? (
             <Image source={{ uri: listing.seller.avatar_url }} style={styles.sellerAvatar} contentFit="cover" />
           ) : (
@@ -343,15 +342,13 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
           <Text style={styles.descriptionMuted}>No description provided.</Text>
         )}
 
-        <View style={styles.divider} />
-
-        <View style={styles.metaRow}>
-          <View style={styles.metaItem}>
-            <Ionicons name="location-outline" size={14} color={ui.listingAccent} />
+        <View style={styles.metaBlock}>
+          <View style={styles.metaLine}>
+            <Ionicons name="location-outline" size={17} color={ui.listingAccent} style={styles.metaIcon} />
             <Text style={styles.metaText}>Pickup in your area</Text>
           </View>
-          <View style={styles.metaItem}>
-            <Ionicons name="time-outline" size={14} color={ui.listingAccent} />
+          <View style={styles.metaLine}>
+            <Ionicons name="time-outline" size={17} color={ui.listingAccent} style={styles.metaIcon} />
             <Text style={styles.metaText}>Made fresh to order</Text>
           </View>
         </View>
@@ -363,7 +360,11 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
 
 export function ListingDetailLoading({ heroHeight }: { heroHeight: number }) {
   return (
-    <View style={[styles.heroWrap, { height: heroHeight, justifyContent: 'center', alignItems: 'center' }]}>
+    <View
+      style={[
+        styles.heroWrap,
+        { height: heroHeight, justifyContent: 'center', alignItems: 'center', backgroundColor: ui.listingHeroBg },
+      ]}>
       <ActivityIndicator size="large" color={ui.listingAccent} />
     </View>
   );
@@ -396,18 +397,22 @@ const styles = StyleSheet.create({
   heroWrap: {
     width: '100%',
     position: 'relative',
+    overflow: 'hidden',
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
   },
   panel: {
+    marginTop: -14,
     paddingHorizontal: 24,
-    paddingTop: 32,
-    paddingBottom: 8,
+    paddingTop: 20,
+    paddingBottom: 12,
     backgroundColor: 'transparent',
   },
   panelTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 8,
+    marginBottom: 12,
   },
   categoryPill: {
     backgroundColor: ui.listingCategoryPillBg,
@@ -429,38 +434,34 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     fontWeight: '800',
     color: ui.listingTitle,
-    marginBottom: 12,
+    marginBottom: 14,
+    letterSpacing: -0.4,
   },
   actionCol: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
-  heartBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  iconHit: {
+    padding: 8,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  directionsIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
+  iconHitPressed: {
+    opacity: 0.65,
   },
   ratingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 24,
+    gap: 10,
+    marginBottom: 18,
   },
   ratingBadge: {
     backgroundColor: ui.listingAccent,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-    borderRadius: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: 8,
   },
   ratingBadgeText: {
     fontSize: 12,
@@ -471,31 +472,47 @@ const styles = StyleSheet.create({
   starsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
   },
   reviewHint: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: ui.listingBody,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: ui.textMuted,
+    flexShrink: 1,
   },
   price: {
-    fontSize: 36,
+    fontSize: 34,
     lineHeight: 40,
     fontWeight: '800',
-    letterSpacing: -1.8,
-    color: ui.listingAccent,
-    marginBottom: 16,
+    letterSpacing: -1.2,
+    color: ui.listingPrice,
+    marginBottom: 18,
   },
   addToCartBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: ADD_TO_CART,
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    marginBottom: 32,
+    gap: 10,
+    backgroundColor: ui.listingCta,
+    borderRadius: 14,
+    paddingVertical: 15,
+    paddingHorizontal: 22,
+    marginBottom: 28,
+    ...Platform.select({
+      ios: {
+        shadowColor: ui.listingCta,
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.28,
+        shadowRadius: 12,
+      },
+      android: { elevation: 4 },
+      default: {},
+    }),
+  },
+  addToCartBtnPressed: {
+    opacity: 0.92,
+    transform: [{ scale: 0.99 }],
   },
   addToCartText: {
     fontSize: 16,
@@ -503,14 +520,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  sellerCard: {
+  sellerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    gap: 16,
-    backgroundColor: ui.listingSellerCardBg,
-    borderRadius: 12,
-    marginBottom: 32,
+    gap: 14,
+    paddingTop: 22,
+    marginTop: 8,
+    marginBottom: 22,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: ui.listingDivider,
   },
   sellerAvatar: {
     width: 48,
@@ -534,53 +552,45 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   sellerName: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 21,
     fontWeight: '700',
     color: ui.listingTitle,
   },
   sellerSub: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
     color: ui.listingBody,
     marginTop: 2,
   },
   description: {
-    fontSize: 14,
-    lineHeight: 23,
+    fontSize: 15,
+    lineHeight: 24,
     color: ui.listingBody,
-    marginBottom: 16,
+    marginBottom: 20,
   },
   descriptionMuted: {
-    fontSize: 14,
-    lineHeight: 23,
+    fontSize: 15,
+    lineHeight: 24,
     color: ui.textMuted,
     fontStyle: 'italic',
-    marginBottom: 16,
+    marginBottom: 20,
   },
-  divider: {
-    borderTopWidth: 1,
-    borderTopColor: ui.listingDivider,
-    paddingTop: 17,
-    marginBottom: 0,
+  metaBlock: {
+    gap: 12,
+    paddingTop: 4,
   },
-  metaRow: {
+  metaLine: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'flex-start',
-    gap: 16,
-    flexWrap: 'wrap',
+    gap: 10,
   },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flex: 1,
-    minWidth: '42%',
+  metaIcon: {
+    marginTop: 2,
   },
   metaText: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '500',
     color: ui.listingBody,
     flex: 1,
@@ -682,7 +692,7 @@ const toastStyles = StyleSheet.create({
   primaryBtn: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: ADD_TO_CART,
+    backgroundColor: ui.listingCta,
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 14,

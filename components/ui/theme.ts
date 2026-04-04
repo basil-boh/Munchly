@@ -29,15 +29,19 @@ export const ui = {
   marketSearchBg: '#F4F3F2',
   marketSearchIcon: '#797B7A',
   marketSearchPlaceholder: 'rgba(93, 96, 95, 0.6)',
-  /** Listing detail screen (Figma) */
-  listingHeroBg: '#F8EBE7',
-  listingAccent: '#A93702',
-  listingAccentSoft: '#FFB59C',
-  listingTitle: '#201A18',
-  listingBody: '#58423A',
-  listingCategoryPillBg: '#DDE1D5',
-  listingCategoryPillText: '#5F645A',
-  listingSellerCardBg: '#FEF1ED',
-  listingStar: '#F26B38',
-  listingDivider: 'rgba(224, 192, 181, 0.15)',
+  /** Listing detail — neutral stone surfaces + amber accent (less peach / rust) */
+  listingHeroBg: '#EFEEEC',
+  listingAccent: '#B45309',
+  listingAccentSoft: '#FFFFFF',
+  listingTitle: '#1C1917',
+  listingBody: '#57534E',
+  listingCategoryPillBg: '#E7E5E4',
+  listingCategoryPillText: '#44403C',
+  listingSellerCardBg: '#FAFAF9',
+  listingStar: '#D97706',
+  listingDivider: 'rgba(28, 25, 23, 0.08)',
+  /** Primary CTA on listing detail (add to cart) */
+  listingCta: '#EA580C',
+  /** Listing detail main + “More from” price (original rust; icons use listingAccent) */
+  listingPrice: '#A93702',
 } as const;

@@ -356,6 +356,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     fontWeight: '700',
-    color: ui.listingAccent,
+    color: ui.listingPrice,
   },
 });
