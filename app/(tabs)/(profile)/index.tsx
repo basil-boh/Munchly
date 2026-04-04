@@ -17,6 +17,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,7 +28,15 @@ import { GoogleColorLogo } from '@/components/icons/GoogleColorLogo';
 import { AppTextInput, PrimaryButton, Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchBuyerPastOrdersCount, fetchMyProfile, uploadProfileAvatar } from '@/lib/api';
+import {
+  fetchBuyerPastOrdersCount,
+  fetchMyProfile,
+  updateMyDisplayName,
+  updateMyUsername,
+  uploadProfileAvatar,
+  usernameFormatError,
+  normalizeUsername,
+} from '@/lib/api';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -45,7 +54,8 @@ const p = {
   body: '#475569',
   sand: '#E2E8F0',
   sandDark: '#F8FAFC',
-  editBadge: '#0D9488',
+  /** Avatar photo edit badge — Ember orange (matches `ui.accent` / brand) */
+  editBadge: ui.accent,
   orange: '#F26B38',
   /** Activity card — white / neutral border (matches marketplace surfaces) */
   activityBg: ui.marketLightBg,
@@ -53,7 +63,8 @@ const p = {
   divider: ui.border,
   chevron: '#94A3B8',
   danger: '#DC2626',
-  iconSavedBg: 'rgba(59, 130, 246, 0.1)',
+  /** Same as `seller-dashboard` `ACCENT` — deep red for inline field edit icons */
+  sellerFieldEdit: '#C62828',
   iconSaved: '#2563EB',
 } as const;
 
@@ -61,14 +72,15 @@ const p = {
 const PROFILE_HERO_GRADIENT = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 /** Screen + scroll — same surface as shortcuts / activity card (`marketLightBg`). */
 const PROFILE_PAGE_BG = ui.marketLightBg;
-/** Full-bleed behind scroll: cream at top (status bar / overscroll) → white at bottom (matches shortcuts). */
-const PROFILE_SHELL_GRADIENT = [ui.marketHeroFrom, ui.marketLightBg] as const;
+/** Full-bleed behind scroll: cream at top → solid white for lower half (tab bar / home indicator strip). */
+const PROFILE_SHELL_GRADIENT = [ui.marketHeroFrom, ui.marketLightBg, ui.marketLightBg] as const;
 
 function ProfileShell({ children }: { children: React.ReactNode }) {
   return (
     <View style={styles.profileShell}>
       <LinearGradient
         colors={PROFILE_SHELL_GRADIENT}
+        locations={[0, 0.38, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
         style={StyleSheet.absoluteFillObject}
@@ -96,7 +108,13 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { user, configured, signOut, signIn, signUp, signInWithGoogle, signInWithApple } = useAuth();
   const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
+  const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [editingField, setEditingField] = useState<null | 'displayName' | 'username'>(null);
+  const [draftDisplayName, setDraftDisplayName] = useState('');
+  const [draftUsername, setDraftUsername] = useState('');
+  const [profileFieldError, setProfileFieldError] = useState<string | null>(null);
+  const [savingProfileField, setSavingProfileField] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [pastOrderCount, setPastOrderCount] = useState<number | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
@@ -112,6 +130,7 @@ export default function ProfileScreen() {
     try {
       const prof = await fetchMyProfile(user.id);
       setProfileDisplayName(prof.display_name);
+      setProfileUsername(prof.username);
       setAvatarUrl(prof.avatar_url);
     } catch {
       // ignore
@@ -146,7 +165,64 @@ export default function ProfileScreen() {
     [user?.email, profileDisplayName]
   );
 
-  const displayName = profileDisplayName?.trim() || user?.email?.split('@')[0] || 'You';
+  const emailLine = user?.email?.trim() || '—';
+
+  function beginEditDisplayName() {
+    void Haptics.selectionAsync();
+    setProfileFieldError(null);
+    setDraftDisplayName(profileDisplayName?.trim() ?? '');
+    setEditingField('displayName');
+  }
+
+  function beginEditUsername() {
+    void Haptics.selectionAsync();
+    setProfileFieldError(null);
+    setDraftUsername(profileUsername?.trim() ?? '');
+    setEditingField('username');
+  }
+
+  function cancelProfileEdit() {
+    setEditingField(null);
+    setProfileFieldError(null);
+  }
+
+  async function saveDisplayNameEdit() {
+    if (!user || !configured) return;
+    setSavingProfileField(true);
+    setProfileFieldError(null);
+    try {
+      await updateMyDisplayName(user.id, draftDisplayName);
+      await refreshProfile();
+      setEditingField(null);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      Alert.alert('Could not save', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setSavingProfileField(false);
+    }
+  }
+
+  async function saveUsernameEdit() {
+    if (!user || !configured) return;
+    const normalized = normalizeUsername(draftUsername);
+    const fmt = usernameFormatError(normalized);
+    if (fmt) {
+      setProfileFieldError(fmt);
+      return;
+    }
+    setSavingProfileField(true);
+    setProfileFieldError(null);
+    try {
+      await updateMyUsername(user.id, draftUsername);
+      await refreshProfile();
+      setEditingField(null);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      Alert.alert('Could not save', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setSavingProfileField(false);
+    }
+  }
 
   async function handleAvatarPress() {
     if (!user || !configured) {
@@ -384,95 +460,237 @@ export default function ProfileScreen() {
         </LinearGradient>
 
         <View style={styles.bodyBelowHero}>
-          <View style={styles.profileIdentityRow}>
-            <View style={styles.avatarWrap}>
-              <Pressable onPress={() => void handleAvatarPress()} accessibilityRole="button" accessibilityLabel="Profile photo">
-                <View style={styles.avatarRing}>
-                  {avatarUrl ? (
-                    <Image source={{ uri: avatarUrl }} style={styles.avatarImg} contentFit="cover" />
-                  ) : (
-                    <View style={styles.avatarPlaceholder}>
-                      <Text style={styles.avatarInitials}>{initials}</Text>
-                    </View>
-                  )}
-                  {avatarUploading ? (
-                    <View style={styles.avatarLoading}>
-                      <ActivityIndicator color="#fff" />
-                    </View>
-                  ) : null}
+          <View style={styles.profileAccountSection}>
+            <View style={styles.profileAvatarSection}>
+              <View style={styles.avatarWrap}>
+                <Pressable onPress={() => void handleAvatarPress()} accessibilityRole="button" accessibilityLabel="Profile photo">
+                  <View style={styles.avatarRing}>
+                    {avatarUrl ? (
+                      <Image source={{ uri: avatarUrl }} style={styles.avatarImg} contentFit="cover" />
+                    ) : (
+                      <View style={styles.avatarPlaceholder}>
+                        <Text style={styles.avatarInitials}>{initials}</Text>
+                      </View>
+                    )}
+                    {avatarUploading ? (
+                      <View style={styles.avatarLoading}>
+                        <ActivityIndicator color="#fff" />
+                      </View>
+                    ) : null}
+                  </View>
+                </Pressable>
+                <View style={styles.editBadge} pointerEvents="none">
+                  <Ionicons name="pencil" size={12} color="#FFFFFF" />
                 </View>
-              </Pressable>
-              <View style={styles.editBadge} pointerEvents="none">
-                <Ionicons name="pencil" size={12} color="#FFFFFF" />
               </View>
+              <Text style={styles.profilePhotoHint}>Tap to update photo</Text>
             </View>
-            <View style={styles.profileTitleBlock}>
-              <Text style={styles.profileName} numberOfLines={2}>
-                {displayName}
-              </Text>
-              {user?.email ? (
-                <Text style={styles.profileEmail} numberOfLines={1}>
-                  {user.email}
-                </Text>
-              ) : null}
+
+            <View style={styles.profileFieldsCard}>
+              <View style={styles.profileCardHead}>
+                <Text style={styles.profileCardHeadTitle}>Account</Text>
+                <Text style={styles.profileCardHeadSubtitle}>Name, username, and email</Text>
+              </View>
+
+              <View style={styles.profileFieldRow}>
+                <View style={styles.profileFieldIconPlain}>
+                  <Ionicons name="person-outline" size={20} color={p.orange} />
+                </View>
+                <View style={styles.profileFieldMain}>
+                  <View style={styles.profileFieldHeaderRow}>
+                    <Text style={styles.profileFieldLabelTop}>Display name</Text>
+                    {editingField !== 'displayName' ? (
+                      <Pressable
+                        onPress={beginEditDisplayName}
+                        hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel="Edit display name"
+                        style={({ pressed }) => [styles.profileEditIconPlain, pressed && { opacity: 0.7 }]}>
+                        <Ionicons name="create-outline" size={18} color={p.sellerFieldEdit} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  {editingField === 'displayName' ? (
+                    <View style={styles.profileEditBlock}>
+                      <TextInput
+                        value={draftDisplayName}
+                        onChangeText={setDraftDisplayName}
+                        placeholder="Your name"
+                        placeholderTextColor={`${p.body}99`}
+                        style={styles.profileInput}
+                        editable={!savingProfileField}
+                        autoCapitalize="words"
+                        autoCorrect
+                      />
+                      <Text style={styles.profileFieldHint}>Shown to sellers and in the app.</Text>
+                      <View style={styles.profileEditActions}>
+                        <Pressable
+                          onPress={cancelProfileEdit}
+                          disabled={savingProfileField}
+                          style={({ pressed }) => [styles.profileEditBtnSecondary, pressed && { opacity: 0.8 }]}>
+                          <Text style={styles.profileEditBtnSecondaryText}>Cancel</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => void saveDisplayNameEdit()}
+                          disabled={savingProfileField}
+                          style={({ pressed }) => [styles.profileEditBtnPrimary, pressed && { opacity: 0.9 }]}>
+                          {savingProfileField ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <Text style={styles.profileEditBtnPrimaryText}>Save</Text>
+                          )}
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    <Text style={styles.profileFieldValueLarge} numberOfLines={2}>
+                      {profileDisplayName?.trim() || 'Not set'}
+                    </Text>
+                  )}
+                </View>
+              </View>
+
+              <View style={styles.profileFieldDividerFull} />
+
+              <View style={styles.profileFieldRow}>
+                <View style={styles.profileFieldIconPlain}>
+                  <Ionicons name="at-outline" size={22} color={p.orange} />
+                </View>
+                <View style={styles.profileFieldMain}>
+                  <View style={styles.profileFieldHeaderRow}>
+                    <Text style={styles.profileFieldLabelTop}>Username</Text>
+                    {editingField !== 'username' ? (
+                      <Pressable
+                        onPress={beginEditUsername}
+                        hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel="Edit username"
+                        style={({ pressed }) => [styles.profileEditIconPlain, pressed && { opacity: 0.7 }]}>
+                        <Ionicons name="create-outline" size={18} color={p.sellerFieldEdit} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  {editingField === 'username' ? (
+                    <View style={styles.profileEditBlock}>
+                      <View style={styles.profileUsernameInputRow}>
+                        <Text style={styles.profileUsernameAt}>@</Text>
+                        <TextInput
+                          value={draftUsername}
+                          onChangeText={(t) => {
+                            setDraftUsername(t);
+                            setProfileFieldError(null);
+                          }}
+                          placeholder="your_handle"
+                          placeholderTextColor={`${p.body}99`}
+                          style={[styles.profileInput, styles.profileUsernameInput]}
+                          editable={!savingProfileField}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          autoComplete="off"
+                        />
+                      </View>
+                      <Text style={styles.profileFieldHint}>
+                        3–30 characters: lowercase letters, numbers, underscores. Leave empty to remove.
+                      </Text>
+                      {profileFieldError ? <Text style={styles.profileFieldErrorText}>{profileFieldError}</Text> : null}
+                      <View style={styles.profileEditActions}>
+                        <Pressable
+                          onPress={cancelProfileEdit}
+                          disabled={savingProfileField}
+                          style={({ pressed }) => [styles.profileEditBtnSecondary, pressed && { opacity: 0.8 }]}>
+                          <Text style={styles.profileEditBtnSecondaryText}>Cancel</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => void saveUsernameEdit()}
+                          disabled={savingProfileField}
+                          style={({ pressed }) => [styles.profileEditBtnPrimary, pressed && { opacity: 0.9 }]}>
+                          {savingProfileField ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <Text style={styles.profileEditBtnPrimaryText}>Save</Text>
+                          )}
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    <Text style={styles.profileFieldValueLarge} numberOfLines={1}>
+                      {profileUsername?.trim() ? `@${profileUsername.trim()}` : 'Not set'}
+                    </Text>
+                  )}
+                </View>
+              </View>
+
+              <View style={styles.profileFieldDividerFull} />
+
+              <View style={[styles.profileFieldRow, styles.profileFieldRowLast]}>
+                <View style={styles.profileFieldIconPlain}>
+                  <Ionicons name="mail-outline" size={20} color={p.body} />
+                </View>
+                <View style={styles.profileFieldMain}>
+                  <View style={styles.profileFieldHeaderRow}>
+                    <Text style={styles.profileFieldLabelTop}>Email</Text>
+                    <View style={styles.profileLockedPill}>
+                      <Ionicons name="lock-closed-outline" size={12} color={p.body} />
+                      <Text style={styles.profileLockedPillText}>Read only</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.profileFieldValueLarge} numberOfLines={2}>
+                    {emailLine}
+                  </Text>
+                  <Text style={styles.profileFieldHint}>From your sign-in provider.</Text>
+                </View>
+              </View>
             </View>
           </View>
 
-          <View style={styles.activitySection}>
-            <Text style={styles.activityHeading}>Shortcuts</Text>
-            <View style={styles.activityCard}>
-              <ActivityRow
-                iconBg="rgba(242, 107, 56, 0.1)"
-                iconColor={p.orange}
-                icon="calendar-outline"
-                title="Meal Planner"
-                subtitle="Family hub, menus, and who's at the table"
-                onPress={goFamilyHub}
-              />
-              <ActivityRow
-                iconBg="rgba(242, 107, 56, 0.1)"
-                iconColor={p.orange}
-                icon="receipt-outline"
-                title="Order History"
-                subtitle={
-                  pastOrderCount === null
-                    ? 'Past purchases'
-                    : pastOrderCount === 0
-                      ? 'No past orders yet'
-                      : `${pastOrderCount} past order${pastOrderCount === 1 ? '' : 's'}`
-                }
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  router.push('/order-history');
-                }}
-              />
-              <ActivityRow
-                iconBg={p.iconSavedBg}
-                iconColor={p.iconSaved}
-                icon="heart-outline"
-                title="Saved listings"
-                subtitle="Dishes you saved from the marketplace"
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  router.push('/saved-listings');
-                }}
-              />
-              <View style={styles.activityDivider} />
-              <Pressable
-                style={styles.signOutRow}
-                onPress={() => {
-                  void signOut();
-                  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Sign out">
-                <View style={[styles.activityIconWrap, { backgroundColor: 'rgba(220, 38, 38, 0.1)' }]}>
-                  <Ionicons name="log-out-outline" size={18} color={p.danger} />
-                </View>
-                <Text style={styles.signOutText}>Sign Out</Text>
-                <Ionicons name="chevron-forward" size={14} color={p.chevron} style={styles.rowChevron} />
-              </Pressable>
-            </View>
+          <View style={styles.profileLinksSection}>
+            <ActivityRow
+              iconColor={p.orange}
+              icon="calendar-outline"
+              title="Meal Planner"
+              subtitle="Family hub, menus, and who's at the table"
+              onPress={goFamilyHub}
+            />
+            <ActivityRow
+              iconColor={p.orange}
+              icon="receipt-outline"
+              title="Order History"
+              subtitle={
+                pastOrderCount === null
+                  ? 'Past purchases'
+                  : pastOrderCount === 0
+                    ? 'No past orders yet'
+                    : `${pastOrderCount} past order${pastOrderCount === 1 ? '' : 's'}`
+              }
+              onPress={() => {
+                void Haptics.selectionAsync();
+                router.push('/order-history');
+              }}
+            />
+            <ActivityRow
+              iconColor={p.iconSaved}
+              icon="heart-outline"
+              title="Saved listings"
+              subtitle="Dishes you saved from the marketplace"
+              onPress={() => {
+                void Haptics.selectionAsync();
+                router.push('/saved-listings');
+              }}
+            />
+            <Pressable
+              style={styles.signOutRow}
+              onPress={() => {
+                void signOut();
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Sign out">
+              <View style={styles.activityIconPlain}>
+                <Ionicons name="log-out-outline" size={18} color={p.danger} />
+              </View>
+              <Text style={styles.signOutText}>Sign Out</Text>
+              <Ionicons name="chevron-forward" size={14} color={p.chevron} style={styles.rowChevron} />
+            </Pressable>
           </View>
         </View>
       </ScrollView>
@@ -482,14 +700,12 @@ export default function ProfileScreen() {
 }
 
 function ActivityRow({
-  iconBg,
   iconColor,
   icon,
   title,
   subtitle,
   onPress,
 }: {
-  iconBg: string;
   iconColor: string;
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
@@ -498,7 +714,7 @@ function ActivityRow({
 }) {
   return (
     <Pressable style={styles.activityRow} onPress={onPress} accessibilityRole="button">
-      <View style={[styles.activityIconWrap, { backgroundColor: iconBg }]}>
+      <View style={styles.activityIconPlain}>
         <Ionicons name={icon} size={20} color={iconColor} />
       </View>
       <View style={styles.activityTextCol}>
@@ -513,6 +729,7 @@ function ActivityRow({
 const styles = StyleSheet.create({
   profileShell: {
     flex: 1,
+    backgroundColor: ui.marketLightBg,
   },
   scroll: {
     flex: 1,
@@ -570,11 +787,20 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     maxWidth: 360,
   },
-  profileIdentityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 20,
+  profileAccountSection: {
     width: '100%',
+    gap: 20,
+  },
+  profileAvatarSection: {
+    alignItems: 'center',
+    width: '100%',
+  },
+  profilePhotoHint: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: p.body,
+    opacity: 0.65,
+    marginTop: 10,
   },
   avatarWrap: {
     width: 96,
@@ -636,56 +862,195 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
   },
-  profileTitleBlock: {
-    flex: 1,
-    minWidth: 0,
-    gap: 6,
-    justifyContent: 'center',
-  },
-  profileName: {
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '700',
-    color: p.ink,
-  },
-  profileEmail: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '500',
-    color: p.body,
-    opacity: 0.85,
-  },
-  activitySection: {
-    gap: 16,
+  profileFieldsCard: {
     width: '100%',
-  },
-  activityHeading: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '700',
-    letterSpacing: 1.4,
-    textTransform: 'uppercase',
-    color: p.body,
-    opacity: 0.85,
-    paddingHorizontal: 4,
-  },
-  activityCard: {
     backgroundColor: p.activityBg,
     borderWidth: 1,
     borderColor: p.activityBorder,
     borderRadius: 20,
-    padding: 8,
-    gap: 0,
+    overflow: 'hidden',
     ...Platform.select({
       ios: {
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.07,
+        shadowRadius: 12,
       },
-      android: { elevation: 2 },
+      android: { elevation: 3 },
       default: {},
     }),
+  },
+  profileCardHead: {
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: p.divider,
+  },
+  profileCardHeadTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    color: p.ink,
+  },
+  profileCardHeadSubtitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+    color: p.body,
+    opacity: 0.8,
+    marginTop: 4,
+  },
+  profileFieldRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+  },
+  profileFieldRowLast: {
+    paddingBottom: 18,
+  },
+  /** Leading field icons — no tinted badge (align with 42px column / dividers) */
+  profileFieldIconPlain: {
+    width: 42,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    marginTop: 2,
+    paddingTop: 2,
+  },
+  profileFieldMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  profileFieldDividerFull: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: p.divider,
+    marginLeft: 72,
+  },
+  profileFieldHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  /** Display name / username edit — icon only (no tinted badge); matches seller dashboard red */
+  profileEditIconPlain: {
+    padding: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileLockedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: 'rgba(15, 23, 42, 0.05)',
+  },
+  profileLockedPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: p.body,
+    opacity: 0.65,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  profileFieldLabelTop: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: p.body,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    opacity: 0.75,
+  },
+  profileFieldValueLarge: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+    color: p.ink,
+  },
+  profileFieldHint: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: p.body,
+    opacity: 0.75,
+    marginTop: 8,
+  },
+  profileFieldErrorText: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: p.danger,
+    marginTop: 6,
+    fontWeight: '600',
+  },
+  profileEditBlock: {
+    gap: 0,
+  },
+  profileInput: {
+    borderWidth: 1,
+    borderColor: p.sand,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: Platform.OS === 'ios' ? 12 : 10,
+    fontSize: 16,
+    lineHeight: 22,
+    color: p.ink,
+    backgroundColor: p.sandDark,
+  },
+  profileUsernameInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  profileUsernameAt: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: p.body,
+    marginRight: 2,
+    paddingBottom: 2,
+  },
+  profileUsernameInput: {
+    flex: 1,
+    minWidth: 0,
+  },
+  profileEditActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 14,
+  },
+  profileEditBtnSecondary: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: p.activityBorder,
+    backgroundColor: p.activityBg,
+  },
+  profileEditBtnSecondaryText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: p.body,
+  },
+  profileEditBtnPrimary: {
+    minWidth: 88,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    backgroundColor: p.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileEditBtnPrimaryText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  profileLinksSection: {
+    width: '100%',
+    gap: 4,
   },
   activityRow: {
     flexDirection: 'row',
@@ -694,10 +1059,9 @@ const styles = StyleSheet.create({
     gap: 16,
     borderRadius: 16,
   },
-  activityIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
+  /** Link row leading icon — no tinted badge */
+  activityIconPlain: {
+    width: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -718,17 +1082,11 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: p.body,
   },
-  activityDivider: {
-    height: 1,
-    backgroundColor: p.divider,
-    marginHorizontal: 8,
-    marginVertical: 4,
-  },
   signOutRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 20,
+    paddingVertical: 16,
     gap: 16,
     borderRadius: 16,
   },

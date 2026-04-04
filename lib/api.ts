@@ -410,6 +410,15 @@ export async function fetchMyProfile(userId: string): Promise<{
   };
 }
 
+export async function updateMyDisplayName(userId: string, raw: string): Promise<void> {
+  const trimmed = raw.trim();
+  const { error } = await supabase
+    .from('profiles')
+    .update({ display_name: trimmed.length > 0 ? trimmed : null })
+    .eq('id', userId);
+  if (error) throw error;
+}
+
 const USERNAME_RE = /^[a-z0-9_]{3,30}$/;
 
 /** Lowercase trimmed handle for storage and uniqueness checks. */
