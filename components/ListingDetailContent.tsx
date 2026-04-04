@@ -305,7 +305,7 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
           </View>
           <View style={styles.starsRow}>
             {[0, 1, 2, 3, 4].map((i) => (
-              <Ionicons key={i} name="star" size={15} color={ui.marketCardStar} />
+              <Ionicons key={i} name="star" size={17} color={ui.marketCardStar} />
             ))}
           </View>
           <Text style={styles.reviewHint}>Reviews coming soon</Text>
@@ -454,25 +454,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 12,
     marginBottom: 18,
   },
   ratingBadge: {
-    backgroundColor: ui.listingAccent,
-    paddingVertical: 4,
-    paddingHorizontal: 9,
-    borderRadius: 8,
+    backgroundColor: ui.listingPrice,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+    borderRadius: 10,
   },
   ratingBadgeText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    color: ui.listingAccentSoft,
+    fontSize: 15,
+    lineHeight: 18,
+    fontWeight: '800',
+    color: ui.accentText,
   },
   starsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
   },
   reviewHint: {
     fontSize: 13,

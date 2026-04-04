@@ -19,14 +19,11 @@ import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { useCart, type CartItem } from '@/contexts/CartContext';
 
-const PAGE_BG = '#FFF8F6';
 const INK = '#201A18';
 const BODY = '#58423A';
 const ACCENT = '#A93702';
-const APP_ORANGE = ui.listingStar;
-const SUMMARY_BG = '#F8EBE7';
-const CARD_SOFT = '#FEF1ED';
-const BORDER_SOFT = 'rgba(224, 192, 181, 0.2)';
+const CARD_BORDER = 'rgba(32, 26, 24, 0.08)';
+const THUMB_BG = '#F3F2F0';
 
 const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 
@@ -99,7 +96,7 @@ function QuantityControl({
         accessibilityRole="button"
         accessibilityLabel="Decrease quantity"
         style={({ pressed }) => [styles.qtyBtn, pressed && styles.qtyBtnPressed]}>
-        <Ionicons name="remove" size={16} color={ACCENT} />
+        <Ionicons name="remove" size={16} color={ui.listingAccent} />
       </Pressable>
       <Text style={styles.qtyValue}>{quantity}</Text>
       <Pressable
@@ -107,7 +104,7 @@ function QuantityControl({
         accessibilityRole="button"
         accessibilityLabel="Increase quantity"
         style={({ pressed }) => [styles.qtyBtn, pressed && styles.qtyBtnPressed]}>
-        <Ionicons name="add" size={16} color={ACCENT} />
+        <Ionicons name="add" size={16} color={ui.listingAccent} />
       </Pressable>
     </View>
   );
@@ -118,15 +115,17 @@ function CartItemRow({
   onIncrease,
   onDecrease,
   onRemove,
+  isLastInGroup,
 }: {
   item: CartItem;
   onIncrease: () => void;
   onDecrease: () => void;
   onRemove: () => void;
+  isLastInGroup?: boolean;
 }) {
   const lineTotal = item.priceCents * item.quantity;
   return (
-    <View style={styles.itemRow}>
+    <View style={[styles.itemRow, !isLastInGroup && styles.itemRowDivider]}>
       {item.imageUrl ? (
         <Image source={{ uri: item.imageUrl }} style={styles.itemThumb} contentFit="cover" />
       ) : (
@@ -151,7 +150,7 @@ function CartItemRow({
             accessibilityLabel="Remove item"
             hitSlop={8}
             style={styles.removeBtn}>
-            <Ionicons name="trash-outline" size={16} color="#B45309" />
+            <Ionicons name="trash-outline" size={17} color={ui.danger} />
           </Pressable>
         </View>
       </View>
@@ -218,52 +217,46 @@ export default function CartScreen() {
   );
 
   return (
-    <Screen variant="market" safeAreaEdges={['bottom']}>
-      <LinearGradient
-        colors={MARKET_HERO_GRADIENT_COLORS}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
-        style={[styles.gradientFill, { paddingTop: insets.top }]}>
-        <View
+    <Screen variant="market" bg={ui.marketLightBg} safeAreaEdges={['bottom']}>
+      <View style={styles.pageRoot}>
+        <LinearGradient
+          colors={MARKET_HERO_GRADIENT_COLORS}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
           style={[
-            styles.topNav,
+            styles.heroBand,
             {
+              paddingTop: insets.top + 6,
               paddingLeft: Math.max(insets.left, 8),
               paddingRight: Math.max(insets.right, 8),
             },
           ]}>
-          <View style={[styles.topNavSide, { zIndex: 1 }]}>
-            <BackButtonChrome style={styles.glassBackButton}>
-              <Pressable
-                onPress={onBackFallback}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-                hitSlop={12}
-                style={styles.backHit}>
-                <Ionicons name="chevron-back" size={26} color={ui.listingAccent} />
-              </Pressable>
-            </BackButtonChrome>
+          <View style={styles.topNav}>
+            <View style={[styles.topNavSide, { zIndex: 1 }]}>
+              <BackButtonChrome style={styles.glassBackButton}>
+                <Pressable
+                  onPress={onBackFallback}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back"
+                  hitSlop={12}
+                  style={styles.backHit}>
+                  <Ionicons name="chevron-back" size={26} color={ui.listingAccent} />
+                </Pressable>
+              </BackButtonChrome>
+            </View>
+            <Text
+              style={[
+                styles.topNavTitle,
+                { zIndex: 1, fontSize: 18, letterSpacing: -0.2, fontWeight: '700' },
+              ]}
+              numberOfLines={1}>
+              Cart{itemCount > 0 ? ` (${itemCount})` : ''}
+            </Text>
+            <View style={[styles.topNavSide, { zIndex: 1 }]} />
           </View>
-          <Text
-            style={[
-              styles.topNavTitle,
-              { zIndex: 1, fontSize: 20, letterSpacing: 0.5, fontWeight: '800' },
-            ]}
-            numberOfLines={1}>
-            Cart{itemCount > 0 ? ` (${itemCount})` : ''}
-          </Text>
-          <View style={[styles.topNavSide, { zIndex: 1 }]} />
-        </View>
+        </LinearGradient>
 
         <View style={styles.pageWrap}>
-          <LinearGradient
-            colors={['rgba(254, 241, 237, 0)', 'rgba(254, 241, 237, 0.5)']}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={styles.rightDecoration}
-            pointerEvents="none"
-          />
-
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={[
@@ -280,7 +273,7 @@ export default function CartScreen() {
                 </View>
                 <View style={styles.emptyCard}>
                   <View style={styles.emptyHero}>
-                    <Ionicons name="cart-outline" size={40} color={ACCENT} />
+                    <Ionicons name="cart-outline" size={40} color={ui.listingAccent} />
                     <Text style={styles.emptyTitle}>Your cart is empty</Text>
                     <Text style={styles.emptySub}>
                       Browse local makers and tap Add to cart on a listing you love.
@@ -307,17 +300,18 @@ export default function CartScreen() {
                   <View key={group.sellerId} style={styles.summaryCard}>
                     {hasMultipleSellers && (
                       <View style={styles.sellerHeader}>
-                        <Ionicons name="storefront-outline" size={16} color={ACCENT} />
+                        <Ionicons name="storefront-outline" size={16} color={ui.listingAccent} />
                         <Text style={styles.sellerHeaderText}>
                           {group.storeName ?? group.sellerName ?? 'Seller'}
                         </Text>
                       </View>
                     )}
 
-                    {group.items.map((item) => (
+                    {group.items.map((item, idx) => (
                       <CartItemRow
                         key={item.listingId}
                         item={item}
+                        isLastInGroup={idx === group.items.length - 1}
                         onIncrease={() => handleIncrease(item.listingId, item.quantity)}
                         onDecrease={() => handleDecrease(item.listingId, item.quantity)}
                         onRemove={() => removeItem(item.listingId)}
@@ -345,7 +339,7 @@ export default function CartScreen() {
                   </Text>
                   {hasMultipleSellers && (
                     <View style={styles.noteBox}>
-                      <Ionicons name="information-circle-outline" size={18} color={ACCENT} />
+                      <Ionicons name="information-circle-outline" size={18} color={ui.listingAccent} />
                       <Text style={styles.noteText}>
                         Items from different sellers will be processed as separate orders.
                       </Text>
@@ -358,19 +352,29 @@ export default function CartScreen() {
             )}
           </ScrollView>
         </View>
-      </LinearGradient>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  gradientFill: { flex: 1 },
+  pageRoot: {
+    flex: 1,
+    backgroundColor: ui.marketLightBg,
+  },
+  heroBand: {
+    paddingBottom: 8,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    zIndex: 1,
+  },
   topNav: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'transparent',
-    paddingVertical: 6,
+    paddingVertical: 4,
     gap: 4,
+    minHeight: 44,
   },
   topNavSide: {
     width: GLASS_BACK_SIZE,
@@ -405,34 +409,46 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  pageWrap: { flex: 1, backgroundColor: PAGE_BG, overflow: 'hidden' },
-  rightDecoration: {
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    bottom: 0,
-    width: 130,
-    zIndex: 0,
+  pageWrap: { flex: 1, backgroundColor: ui.marketLightBg },
+  scroll: { flex: 1 },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    gap: 16,
+    maxWidth: 520,
+    alignSelf: 'center',
+    width: '100%',
   },
-  scroll: { flex: 1, zIndex: 1 },
-  scrollContent: { paddingHorizontal: 24, paddingTop: 24, gap: 24 },
-  introBlock: { gap: 8 },
-  subtitle: { fontSize: 16, lineHeight: 24, fontWeight: '400', color: BODY },
+  introBlock: { marginBottom: 2 },
+  subtitle: { fontSize: 15, lineHeight: 22, fontWeight: '400', color: BODY, maxWidth: 420 },
 
   // ── Seller group card ──
   summaryCard: {
-    backgroundColor: SUMMARY_BG,
-    borderRadius: 16,
-    padding: 24,
-    gap: 20,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 18,
+    gap: 18,
+    borderWidth: 1,
+    borderColor: CARD_BORDER,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#201A18',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 12,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
   },
   sellerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: BORDER_SOFT,
+    paddingBottom: 12,
+    marginBottom: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: ui.border,
   },
   sellerHeaderText: {
     fontSize: 16,
@@ -447,15 +463,21 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: 'flex-start',
   },
+  itemRowDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: ui.border,
+    paddingBottom: 16,
+    marginBottom: 16,
+  },
   itemThumb: {
-    width: 64,
-    height: 64,
-    borderRadius: 8,
-    backgroundColor: CARD_SOFT,
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    backgroundColor: THUMB_BG,
   },
   itemThumbPlaceholder: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: BORDER_SOFT,
+    borderColor: ui.border,
   },
   itemBody: { flex: 1, minWidth: 0, gap: 4 },
   itemTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: INK },
@@ -469,15 +491,19 @@ const styles = StyleSheet.create({
   lineTotal: {
     fontSize: 15,
     lineHeight: 20,
-    fontWeight: '700',
-    color: ACCENT,
+    fontWeight: '800',
+    color: ui.listingPrice,
     marginTop: 2,
+    minWidth: 72,
+    textAlign: 'right',
   },
   removeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#FDE68A',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ui.surface2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: ui.border,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -487,27 +513,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 0,
-    borderRadius: 8,
+    borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(169, 55, 2, 0.2)',
+    borderColor: ui.border,
   },
   qtyBtn: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
   },
-  qtyBtnPressed: { backgroundColor: CARD_SOFT },
+  qtyBtnPressed: { backgroundColor: ui.surface2 },
   qtyValue: {
-    minWidth: 28,
+    minWidth: 32,
     textAlign: 'center',
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: INK,
-    backgroundColor: CARD_SOFT,
-    paddingVertical: 6,
+    backgroundColor: ui.surface,
+    paddingVertical: 7,
   },
 
   // ── Group subtotal ──
@@ -515,9 +541,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: BORDER_SOFT,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: ui.border,
   },
   groupSubtotalLabel: {
     fontSize: 14,
@@ -528,53 +554,67 @@ const styles = StyleSheet.create({
   groupSubtotalValue: {
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: '700',
-    color: INK,
+    fontWeight: '800',
+    color: ui.listingPrice,
   },
 
   // ── Cart total ──
   totalCard: {
-    backgroundColor: SUMMARY_BG,
-    borderRadius: 16,
-    padding: 24,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 18,
     gap: 12,
+    borderWidth: 1,
+    borderColor: CARD_BORDER,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#201A18',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.05,
+        shadowRadius: 12,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
   },
   subtotalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  subtotalLabel: { fontSize: 18, lineHeight: 26, fontWeight: '700', color: INK },
-  subtotalValue: { fontSize: 18, lineHeight: 26, fontWeight: '800', color: INK },
-  hint: { fontSize: 14, lineHeight: 20, color: BODY },
+  subtotalLabel: { fontSize: 17, lineHeight: 24, fontWeight: '700', color: INK },
+  subtotalValue: { fontSize: 20, lineHeight: 26, fontWeight: '800', color: ui.listingPrice },
+  hint: { fontSize: 13, lineHeight: 19, color: BODY, opacity: 0.95 },
   noteBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 12,
-    padding: 16,
-    backgroundColor: CARD_SOFT,
+    gap: 10,
+    padding: 14,
+    backgroundColor: ui.surface2,
     borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: ui.border,
   },
   noteText: { flex: 1, fontSize: 12, lineHeight: 20, color: BODY },
 
   // ── Checkout CTA ──
   ctaOuter: {
     alignSelf: 'stretch',
-    borderRadius: 16,
+    borderRadius: 14,
     overflow: 'hidden',
     ...Platform.select({
       ios: {
-        shadowColor: APP_ORANGE,
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.35,
-        shadowRadius: 20,
+        shadowColor: ui.listingCta,
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.28,
+        shadowRadius: 16,
       },
-      android: { elevation: 8 },
+      android: { elevation: 6 },
     }),
   },
   ctaOuterPressed: { opacity: 0.94, transform: [{ scale: 0.985 }] },
   ctaInner: {
-    backgroundColor: APP_ORANGE,
+    backgroundColor: ui.listingCta,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -610,14 +650,26 @@ const styles = StyleSheet.create({
 
   // ── Empty state ──
   emptyCard: {
-    backgroundColor: SUMMARY_BG,
-    borderRadius: 16,
-    padding: 32,
-    gap: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 28,
+    gap: 18,
     alignItems: 'stretch',
     width: '100%',
+    borderWidth: 1,
+    borderColor: CARD_BORDER,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#201A18',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.04,
+        shadowRadius: 14,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
   },
-  emptyHero: { alignItems: 'center', gap: 12, width: '100%' },
+  emptyHero: { alignItems: 'center', gap: 14, width: '100%' },
   emptyTitle: {
     fontSize: 18,
     lineHeight: 24,

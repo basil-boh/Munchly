@@ -128,35 +128,93 @@ export default function ListingDetailScreen() {
 
   if (loading) {
     return (
-      <Screen variant="market" safeAreaEdges={['bottom']}>
-        <LinearGradient
-          colors={MARKET_HERO_GRADIENT_COLORS}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-          style={[styles.gradientFill, { paddingTop: insets.top }]}>
-          <View style={styles.centered}>
-            <ActivityIndicator size="large" color={ui.listingAccent} />
+      <Screen variant="market" bg={ui.marketLightBg} safeAreaEdges={['bottom']}>
+        <View style={styles.pageRoot}>
+          <LinearGradient
+            colors={MARKET_HERO_GRADIENT_COLORS}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={[
+              styles.heroBand,
+              {
+                paddingTop: insets.top + 6,
+                paddingLeft: Math.max(insets.left, 8),
+                paddingRight: Math.max(insets.right, 8),
+              },
+            ]}>
+            <View style={styles.topNav}>
+              <View style={[styles.topNavSide, { zIndex: 1 }]}>
+                <BackButtonChrome style={styles.glassBackButton}>
+                  <Pressable
+                    onPress={onBackFallback}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back"
+                    hitSlop={12}
+                    style={styles.backHit}>
+                    <Ionicons name="chevron-back" size={26} color={ui.listingAccent} />
+                  </Pressable>
+                </BackButtonChrome>
+              </View>
+              <Text style={[styles.topNavTitle, { zIndex: 1, fontSize: 20, letterSpacing: 0.5, fontWeight: '800' }]}>
+                Ember
+              </Text>
+              <View style={[styles.topNavSide, { zIndex: 1 }]} />
+            </View>
+          </LinearGradient>
+          <View style={styles.pageWrap}>
+            <View style={styles.centered}>
+              <ActivityIndicator size="large" color={ui.listingAccent} />
+            </View>
           </View>
-        </LinearGradient>
+        </View>
       </Screen>
     );
   }
 
   if (!listing) {
     return (
-      <Screen variant="market" safeAreaEdges={['bottom']}>
-        <LinearGradient
-          colors={MARKET_HERO_GRADIENT_COLORS}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-          style={[styles.gradientFill, { paddingTop: insets.top }]}>
-          <View style={[styles.centered, { paddingHorizontal: 24 }]}>
-            <Text style={styles.errorText}>{error ?? 'Listing not found.'}</Text>
-            <Pressable onPress={onBackFallback} accessibilityRole="button">
-              <Text style={styles.errorLink}>Go back</Text>
-            </Pressable>
+      <Screen variant="market" bg={ui.marketLightBg} safeAreaEdges={['bottom']}>
+        <View style={styles.pageRoot}>
+          <LinearGradient
+            colors={MARKET_HERO_GRADIENT_COLORS}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={[
+              styles.heroBand,
+              {
+                paddingTop: insets.top + 6,
+                paddingLeft: Math.max(insets.left, 8),
+                paddingRight: Math.max(insets.right, 8),
+              },
+            ]}>
+            <View style={styles.topNav}>
+              <View style={[styles.topNavSide, { zIndex: 1 }]}>
+                <BackButtonChrome style={styles.glassBackButton}>
+                  <Pressable
+                    onPress={onBackFallback}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back"
+                    hitSlop={12}
+                    style={styles.backHit}>
+                    <Ionicons name="chevron-back" size={26} color={ui.listingAccent} />
+                  </Pressable>
+                </BackButtonChrome>
+              </View>
+              <Text style={[styles.topNavTitle, { zIndex: 1, fontSize: 20, letterSpacing: 0.5, fontWeight: '800' }]}>
+                Ember
+              </Text>
+              <View style={[styles.topNavSide, { zIndex: 1 }]} />
+            </View>
+          </LinearGradient>
+          <View style={styles.pageWrap}>
+            <View style={[styles.centered, { paddingHorizontal: 24 }]}>
+              <Text style={styles.errorText}>{error ?? 'Listing not found.'}</Text>
+              <Pressable onPress={onBackFallback} accessibilityRole="button">
+                <Text style={styles.errorLink}>Go back</Text>
+              </Pressable>
+            </View>
           </View>
-        </LinearGradient>
+        </View>
       </Screen>
     );
   }
@@ -164,25 +222,21 @@ export default function ListingDetailScreen() {
   const relatedCellW = (winW - 24 * 2 - 24) / 2;
 
   return (
-    <Screen variant="market" safeAreaEdges={['bottom']}>
-      <LinearGradient
-        colors={MARKET_HERO_GRADIENT_COLORS}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
-        style={[styles.gradientFill, { paddingTop: insets.top }]}>
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          bounces>
-          <View
-            style={[
-              styles.topNav,
-              {
-                paddingLeft: Math.max(insets.left, 8),
-                paddingRight: Math.max(insets.right, 8),
-              },
-            ]}>
+    <Screen variant="market" bg={ui.marketLightBg} safeAreaEdges={['bottom']}>
+      <View style={styles.pageRoot}>
+        <LinearGradient
+          colors={MARKET_HERO_GRADIENT_COLORS}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[
+            styles.heroBand,
+            {
+              paddingTop: insets.top + 6,
+              paddingLeft: Math.max(insets.left, 8),
+              paddingRight: Math.max(insets.right, 8),
+            },
+          ]}>
+          <View style={styles.topNav}>
             <View style={[styles.topNavSide, { zIndex: 1 }]}>
               <BackButtonChrome style={styles.glassBackButton}>
                 <Pressable
@@ -209,55 +263,75 @@ export default function ListingDetailScreen() {
             </Text>
             <View style={[styles.topNavSide, { zIndex: 1 }]} />
           </View>
+        </LinearGradient>
 
-          <ListingDetailContent listing={listing} variant="screen" heroHeight={heroHeight} onAddedToCart={showCartToast} />
+        <View style={styles.pageWrap}>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 32) }}
+            showsVerticalScrollIndicator={false}
+            bounces>
+            <ListingDetailContent listing={listing} variant="screen" heroHeight={heroHeight} onAddedToCart={showCartToast} />
 
-          {relatedListings.length > 0 ? (
-            <View style={styles.relatedSection}>
-              <View style={styles.relatedHeadingWrap}>
-                <Text style={styles.relatedHeading}>{moreFromHeading(listing)}</Text>
+            {relatedListings.length > 0 ? (
+              <View style={styles.relatedSection}>
+                <View style={styles.relatedHeadingWrap}>
+                  <Text style={styles.relatedHeading}>{moreFromHeading(listing)}</Text>
+                </View>
+                <View style={styles.relatedGrid}>
+                  {relatedListings.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open ${item.title}`}
+                      onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })}
+                      style={{ width: relatedCellW }}>
+                      <View style={styles.relatedImageWrap}>
+                        <Image
+                          source={{ uri: item.image_url }}
+                          style={StyleSheet.absoluteFillObject}
+                          contentFit="cover"
+                        />
+                      </View>
+                      <Text style={styles.relatedItemTitle} numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.relatedItemPrice}>{formatListingPrice(item.price_cents)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
-              <View style={styles.relatedGrid}>
-                {relatedListings.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Open ${item.title}`}
-                    onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })}
-                    style={{ width: relatedCellW }}>
-                    <View style={styles.relatedImageWrap}>
-                      <Image
-                        source={{ uri: item.image_url }}
-                        style={StyleSheet.absoluteFillObject}
-                        contentFit="cover"
-                      />
-                    </View>
-                    <Text style={styles.relatedItemTitle} numberOfLines={2}>
-                      {item.title}
-                    </Text>
-                    <Text style={styles.relatedItemPrice}>{formatListingPrice(item.price_cents)}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          ) : null}
-        </ScrollView>
-        {toastElement}
-      </LinearGradient>
+            ) : null}
+          </ScrollView>
+          {toastElement}
+        </View>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  gradientFill: {
+  pageRoot: {
     flex: 1,
+    backgroundColor: ui.marketLightBg,
+  },
+  heroBand: {
+    paddingBottom: 8,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    zIndex: 1,
+  },
+  pageWrap: {
+    flex: 1,
+    backgroundColor: ui.marketLightBg,
   },
   topNav: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'transparent',
-    paddingVertical: 6,
+    paddingVertical: 4,
     gap: 4,
+    minHeight: 44,
   },
   topNavSide: {
     width: GLASS_BACK_SIZE,
@@ -275,10 +349,6 @@ const styles = StyleSheet.create({
   },
   scroll: {
     flex: 1,
-    backgroundColor: 'transparent',
-  },
-  scrollContent: {
-    paddingBottom: 32,
   },
   glassBackButton: {
     width: GLASS_BACK_SIZE,
