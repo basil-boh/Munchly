@@ -1206,39 +1206,74 @@ export async function fetchTrendingListingIds(
     .sort((a, b) => b.total_purchased - a.total_purchased);
 }
 
+/** YYYY-MM-DD in the runtime local timezone (matches chart “calendar days” including today). */
+function localDateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 /**
- * Daily revenue for a seller over the past `days` days (completed / picked-up orders).
+ * Daily revenue and units sold for a seller over the past `days` calendar days including today
+ * (completed / picked-up orders).
+ * Units = sum of `order_items.quantity` per order, rolled up by order `created_at` local date.
  * Returns one entry per calendar day, filling gaps with 0.
  */
 export async function fetchSellerDailyRevenue(
   sellerId: string,
   days: number,
-): Promise<{ date: string; revenueCents: number }[]> {
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+): Promise<{ date: string; revenueCents: number; unitsSold: number }[]> {
+  const end = new Date();
+  const windowStart = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (days - 1));
+  windowStart.setHours(0, 0, 0, 0);
+  const since = windowStart.toISOString();
 
-  const { data, error } = await supabase
+  const { data: orders, error } = await supabase
     .from('orders')
-    .select('created_at, total_cents')
+    .select('id, created_at, total_cents')
     .eq('seller_id', sellerId)
     .in('status', ['completed', 'picked_up'])
     .gte('created_at', since)
     .order('created_at', { ascending: true });
   if (error) throw error;
 
-  const dailyMap = new Map<string, number>();
-  for (const row of data ?? []) {
-    const date = new Date(row.created_at as string).toISOString().slice(0, 10);
-    const cents = (row.total_cents as number) ?? 0;
-    dailyMap.set(date, (dailyMap.get(date) ?? 0) + cents);
+  const orderIds = (orders ?? []).map((o) => o.id as string);
+  const unitsByOrderId = new Map<string, number>();
+  if (orderIds.length > 0) {
+    const { data: items, error: itemsErr } = await supabase
+      .from('order_items')
+      .select('order_id, quantity')
+      .in('order_id', orderIds);
+    if (itemsErr) throw itemsErr;
+    for (const item of items ?? []) {
+      const oid = item.order_id as string;
+      const qty = (item.quantity as number) ?? 1;
+      unitsByOrderId.set(oid, (unitsByOrderId.get(oid) ?? 0) + qty);
+    }
   }
 
-  const result: { date: string; revenueCents: number }[] = [];
+  const dailyRevenue = new Map<string, number>();
+  const dailyUnits = new Map<string, number>();
+  for (const row of orders ?? []) {
+    const date = localDateKey(new Date(row.created_at as string));
+    const cents = (row.total_cents as number) ?? 0;
+    const oid = row.id as string;
+    const units = unitsByOrderId.get(oid) ?? 0;
+    dailyRevenue.set(date, (dailyRevenue.get(date) ?? 0) + cents);
+    dailyUnits.set(date, (dailyUnits.get(date) ?? 0) + units);
+  }
+
+  const result: { date: string; revenueCents: number; unitsSold: number }[] = [];
   const now = new Date();
   for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().slice(0, 10);
-    result.push({ date: dateStr, revenueCents: dailyMap.get(dateStr) ?? 0 });
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const dateStr = localDateKey(d);
+    result.push({
+      date: dateStr,
+      revenueCents: dailyRevenue.get(dateStr) ?? 0,
+      unitsSold: dailyUnits.get(dateStr) ?? 0,
+    });
   }
 
   return result;

@@ -14,7 +14,6 @@ export default function SellStackLayout() {
         <Stack.Screen name="active-listings" />
         <Stack.Screen name="edit-listing/[id]" />
         <Stack.Screen name="seller-dashboard" />
-        <Stack.Screen name="seller-analytics" />
         <Stack.Screen name="manage-orders" />
       </Stack>
     );
@@ -27,7 +26,6 @@ export default function SellStackLayout() {
       <Stack.Screen name="active-listings" options={{ headerShown: false }} />
       <Stack.Screen name="edit-listing/[id]" options={{ title: 'Edit listing' }} />
       <Stack.Screen name="seller-dashboard" options={{ headerShown: false }} />
-      <Stack.Screen name="seller-analytics" options={{ headerShown: false }} />
       <Stack.Screen name="manage-orders" options={{ headerShown: false }} />
     </Stack>
   );

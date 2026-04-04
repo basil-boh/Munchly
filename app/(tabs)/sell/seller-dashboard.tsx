@@ -7,6 +7,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import {
     type ReactNode,
     useCallback,
+    useEffect,
     useLayoutEffect,
     useMemo,
     useState,
@@ -18,22 +19,27 @@ import {
     ScrollView,
     StyleSheet,
     Text,
+    useWindowDimensions,
     View,
     type ViewStyle,
 } from 'react-native';
+import { LineChart } from 'react-native-gifted-charts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
+import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import {
     fetchMyActiveListings,
     fetchMyProfile,
     fetchMyStore,
+    fetchSellerDailyRevenue,
     fetchSellerDashboardPayoutStats,
     fetchSellerListingPurchaseCounts,
     fetchSellerOrders,
 } from '@/lib/api';
+import { bucketDailySales, type ChartBar } from '@/lib/sellerDailyChartBuckets';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing, Order, Store } from '@/lib/types';
 
@@ -99,6 +105,16 @@ function profileInitial(email: string | undefined, name: string | null): string 
 
 const BUYER_AVATAR_SIZE = 40;
 
+const CHART_H = 200;
+const LIST_MAX_W = 672;
+
+/** Illustrative only — same sample as analytics until location analytics ship. */
+const LOCATIONS = [
+  { name: 'Tampines', pct: '45%', fill: 0.45, color: ACCENT },
+  { name: 'Yishun', pct: '32%', fill: 0.32, color: '#E85D4C' },
+  { name: 'Hougang', pct: '23%', fill: 0.23, color: '#9A3412' },
+] as const;
+
 function buyerAvatarInitial(order: Order): string {
   const b = order.buyer;
   const from = b?.display_name?.trim() || b?.username?.trim() || '';
@@ -108,6 +124,7 @@ function buyerAvatarInitial(order: Order): string {
 export default function SellerDashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const isFocused = useIsFocused();
   const { user } = useAuth();
   const [listings, setListings] = useState<Listing[]>([]);
@@ -126,6 +143,9 @@ export default function SellerDashboardScreen() {
   } | null>(null);
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [listingSoldCounts, setListingSoldCounts] = useState<Map<string, number>>(new Map());
+  const [chartPeriod, setChartPeriod] = useState<7 | 30 | 90>(30);
+  const [chartBars, setChartBars] = useState<ChartBar[]>([]);
+  const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
@@ -178,6 +198,28 @@ export default function SellerDashboardScreen() {
     }, [load])
   );
 
+  useEffect(() => {
+    if (!user?.id || !isSupabaseConfigured) {
+      setChartBars([]);
+      return;
+    }
+    let cancelled = false;
+    fetchSellerDailyRevenue(user.id, chartPeriod)
+      .then((daily) => {
+        if (!cancelled) setChartBars(bucketDailySales(daily));
+      })
+      .catch(() => {
+        if (!cancelled) setChartBars([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, chartPeriod]);
+
+  useEffect(() => {
+    setSelectedBarIndex(null);
+  }, [chartPeriod]);
+
   const onBackFallback = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)/sell' as const);
@@ -197,8 +239,34 @@ export default function SellerDashboardScreen() {
       .slice(0, 3);
   }, [listings, listingSoldCounts]);
 
+  const chartTotalPeriod = useMemo(
+    () => chartBars.reduce((s, b) => s + b.revenueCents, 0),
+    [chartBars],
+  );
 
-  const bottomPad = Math.max(insets.bottom, 28);
+  const lineData = useMemo(
+    () =>
+      chartBars.map((b) => ({
+        value: Math.round((b.revenueCents / 100) * 100) / 100,
+        label: b.label,
+      })),
+    [chartBars],
+  );
+
+  const chartMaxDollars = useMemo(() => {
+    const m = Math.max(...chartBars.map((b) => b.revenueCents / 100), 0);
+    if (m <= 0) return 1;
+    const padded = m * 1.15;
+    return Math.ceil(padded * 20) / 20;
+  }, [chartBars]);
+
+  const chartStepValue = useMemo(() => chartMaxDollars / 4, [chartMaxDollars]);
+
+  const chartWidth = Math.max(260, Math.min(windowWidth - 80, LIST_MAX_W - 80));
+
+  const selectedBar = selectedBarIndex != null ? chartBars[selectedBarIndex] : null;
+
+  const bottomPad = tabScrollContentPaddingBottom(insets);
 
   return (
     <Screen variant="market" safeAreaEdges={['bottom']}>
@@ -283,14 +351,6 @@ export default function SellerDashboardScreen() {
                     <Text style={styles.actionPillText}>Orders</Text>
                   </Pressable>
                 </View>
-                <Pressable
-                  style={({ pressed }) => [styles.actionWide, pressed && styles.actionPressed]}
-                  onPress={() => router.push('/sell/seller-analytics')}
-                  accessibilityRole="button">
-                  <Ionicons name="bar-chart-outline" size={18} color={ACCENT} />
-                  <Text style={styles.actionWideText}>View analytics</Text>
-                  <Ionicons name="chevron-forward" size={18} color="rgba(198, 40, 40, 0.45)" style={styles.actionWideChevron} />
-                </Pressable>
 
                 <Text style={[styles.sectionKicker, styles.sectionKickerSpaced]}>Overview</Text>
                 <View style={styles.metricsGrid}>
@@ -340,6 +400,127 @@ export default function SellerDashboardScreen() {
                     <Text style={styles.metricTileValueSm}>{stats != null ? String(stats.activeListings) : '—'}</Text>
                     <Text style={styles.metricTileStable}>{stats != null ? 'Live on marketplace' : ' '}</Text>
                   </View>
+                </View>
+
+                <View style={styles.chartCard}>
+                  <View style={styles.chartHeader}>
+                    <View style={styles.chartHeaderText}>
+                      <Text style={styles.chartTitle}>Sales over time</Text>
+                      <Text style={styles.chartSub}>
+                        Revenue in the last {chartPeriod} days
+                        {chartTotalPeriod > 0 ? ` · ${formatSgd(chartTotalPeriod)}` : ''}
+                      </Text>
+                    </View>
+                    <View style={styles.pillRow}>
+                      {([7, 30, 90] as const).map((p) => (
+                        <Pressable
+                          key={p}
+                          style={({ pressed }) => [
+                            chartPeriod === p ? styles.pillActive : styles.pillMuted,
+                            pressed && { opacity: 0.88 },
+                          ]}
+                          onPress={() => setChartPeriod(p)}>
+                          <Text style={chartPeriod === p ? styles.pillActiveText : styles.pillMutedText}>
+                            {p}d
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+
+                  {chartTotalPeriod === 0 ? (
+                    <View style={styles.chartEmpty}>
+                      <Ionicons name="analytics-outline" size={36} color={ui.borderStrong} />
+                      <Text style={styles.chartEmptyTitle}>No revenue in this window</Text>
+                      <Text style={styles.chartEmptyBody}>
+                        When orders come in, daily totals will appear here.
+                      </Text>
+                    </View>
+                  ) : lineData.length === 0 ? null : (
+                    <>
+                      <View style={[styles.lineChartClip, { width: chartWidth }]}>
+                        <LineChart
+                          data={lineData}
+                          width={chartWidth}
+                          height={CHART_H}
+                          parentWidth={chartWidth}
+                          maxValue={chartMaxDollars}
+                          noOfSections={4}
+                          stepValue={chartStepValue}
+                          mostNegativeValue={0}
+                          yAxisOffset={0}
+                          onlyPositive
+                          extrapolateMissingValues={false}
+                          adjustToWidth
+                          curved={false}
+                          isAnimated
+                          animationDuration={600}
+                          color={ACCENT}
+                          thickness={2.5}
+                          dataPointsColor={ACCENT}
+                          dataPointsRadius={5}
+                          focusedDataPointColor="#EF4444"
+                          focusedDataPointRadius={7}
+                          focusEnabled
+                          textColor1={MUTED}
+                          textFontSize1={10}
+                          textShiftY={-4}
+                          xAxisColor={ui.border}
+                          yAxisColor={ui.border}
+                          yAxisThickness={0}
+                          xAxisThickness={1}
+                          rulesColor={ui.border}
+                          rulesType="solid"
+                          hideRules={false}
+                          yAxisTextStyle={styles.chartAxisText}
+                          xAxisLabelTextStyle={styles.chartXLabel}
+                          yAxisLabelWidth={44}
+                          initialSpacing={8}
+                          endSpacing={8}
+                          overflowTop={18}
+                          overflowBottom={4}
+                          disableScroll
+                          nestedScrollEnabled
+                          yAxisLabelPrefix="$"
+                          formatYLabel={(y) => {
+                            const n = Number(y);
+                            if (Number.isNaN(n)) return y;
+                            if (n < 0) return '0';
+                            if (n >= 1000) return `${Math.round(n)}`;
+                            return n % 1 === 0 ? String(n) : n.toFixed(1);
+                          }}
+                          onPress={(_item: unknown, index: number) => setSelectedBarIndex(index)}
+                          pointerConfig={{
+                            pointerStripColor: 'rgba(198, 40, 40, 0.3)',
+                            pointerStripWidth: 2,
+                            pointerStripUptoDataPoint: true,
+                          }}
+                          areaChart
+                          startFillColor="rgba(198, 40, 40, 0.2)"
+                          endFillColor="rgba(198, 40, 40, 0.02)"
+                          startOpacity={0.35}
+                          endOpacity={0.02}
+                        />
+                      </View>
+                      <View style={styles.chartDetail}>
+                        {selectedBar == null ? (
+                          <Text style={styles.chartDetailHint}>
+                            Tap the chart or a point to see units sold in that period.
+                          </Text>
+                        ) : (
+                          <Text style={styles.chartDetailText}>
+                            <Text style={styles.chartDetailStrong}>
+                              {selectedBar.unitsSold} {selectedBar.unitsSold === 1 ? 'unit' : 'units'} sold
+                            </Text>
+                            <Text style={styles.chartDetailMuted}>
+                              {' '}
+                              · {formatSgd(selectedBar.revenueCents)} · {selectedBar.label}
+                            </Text>
+                          </Text>
+                        )}
+                      </View>
+                    </>
+                  )}
                 </View>
 
                 <View style={styles.sectionHead}>
@@ -393,6 +574,56 @@ export default function SellerDashboardScreen() {
                     })}
                   </View>
                 )}
+
+                <Text style={[styles.sectionKicker, styles.sectionKickerSpaced]}>Preview</Text>
+                <Text style={styles.sectionTitleSmall}>Insights</Text>
+                <Text style={styles.previewDisclaimer}>
+                  Sample visuals below — detailed location & cohort analytics are on the roadmap.
+                </Text>
+
+                <View style={styles.trafficCard}>
+                  <View style={styles.previewBadgeRow}>
+                    <Text style={styles.trafficCardTitle}>Top locations</Text>
+                    <View style={styles.samplePill}>
+                      <Text style={styles.samplePillText}>Sample</Text>
+                    </View>
+                  </View>
+                  <View style={styles.locList}>
+                    {LOCATIONS.map((loc) => (
+                      <View key={loc.name} style={styles.locRow}>
+                        <View style={styles.locHead}>
+                          <Text style={styles.locName}>{loc.name}</Text>
+                          <Text style={styles.locPct}>{loc.pct}</Text>
+                        </View>
+                        <View style={styles.track}>
+                          <View
+                            style={[
+                              styles.trackFill,
+                              { width: `${loc.fill * 100}%`, backgroundColor: loc.color },
+                            ]}
+                          />
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+
+                <View style={styles.comingCard}>
+                  <View style={styles.comingTextCol}>
+                    <View style={styles.comingTitleRow}>
+                      <Text style={styles.comingTitle}>Customer snapshot</Text>
+                      <View style={styles.soonPill}>
+                        <Text style={styles.soonPillText}>Soon</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.comingBody}>
+                      Demographics, repeat buyers, and weekend trends will land here.
+                    </Text>
+                  </View>
+                  <View style={styles.comingIconWrap}>
+                    <Ionicons name="people-outline" size={22} color={ACCENT} />
+                  </View>
+                </View>
 
                 <Text style={styles.sectionKickerSmall}>Activity</Text>
                 <Text style={[styles.sectionTitle, styles.sectionTitleTight]}>Recent orders</Text>
@@ -587,7 +818,7 @@ const styles = StyleSheet.create({
   actionRow: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 10,
+    marginBottom: 26,
   },
   actionPressed: {
     opacity: 0.88,
@@ -626,28 +857,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: ACCENT,
-  },
-  actionWide: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    gap: 8,
-    backgroundColor: ui.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(32, 26, 24, 0.08)',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 26,
-  },
-  actionWideText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: INK,
-  },
-  actionWideChevron: {
-    marginLeft: 'auto',
   },
   metricsGrid: {
     flexDirection: 'row',
@@ -721,6 +930,266 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: MUTED,
   },
+  chartCard: {
+    backgroundColor: CARD,
+    borderRadius: 18,
+    padding: 20,
+    marginBottom: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(32, 26, 24, 0.07)',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+      },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  chartHeader: {
+    gap: 14,
+    marginBottom: 8,
+  },
+  chartHeaderText: {
+    gap: 4,
+  },
+  chartTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    color: INK,
+  },
+  chartSub: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: MUTED,
+  },
+  pillRow: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  pillMuted: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 9999,
+    backgroundColor: ui.surface2,
+    borderWidth: 1,
+    borderColor: ui.border,
+  },
+  pillMutedText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  pillActive: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 9999,
+    backgroundColor: ACCENT,
+  },
+  pillActiveText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  chartEmpty: {
+    alignItems: 'center',
+    paddingVertical: 28,
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  chartEmptyTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: INK,
+    textAlign: 'center',
+  },
+  chartEmptyBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '500',
+    color: MUTED,
+    textAlign: 'center',
+  },
+  lineChartClip: {
+    marginTop: 8,
+    alignSelf: 'center',
+    overflow: 'hidden',
+    borderRadius: 12,
+  },
+  chartAxisText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: MUTED,
+  },
+  chartXLabel: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  chartDetail: {
+    marginTop: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  chartDetailHint: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: MUTED,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  chartDetailText: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  chartDetailStrong: {
+    fontWeight: '800',
+    color: INK,
+  },
+  chartDetailMuted: {
+    fontWeight: '600',
+    color: MUTED,
+  },
+  sectionTitleSmall: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: INK,
+    letterSpacing: -0.4,
+    marginBottom: 6,
+  },
+  previewDisclaimer: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: '500',
+    color: MUTED,
+    marginBottom: 16,
+  },
+  trafficCard: {
+    backgroundColor: CARD,
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(32, 26, 24, 0.07)',
+    borderStyle: 'dashed',
+  },
+  previewBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+    gap: 8,
+  },
+  trafficCardTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: INK,
+  },
+  samplePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: ui.accentMuted,
+  },
+  samplePillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    color: ui.accent,
+    textTransform: 'uppercase',
+  },
+  locList: {
+    gap: 14,
+  },
+  locRow: {
+    gap: 8,
+  },
+  locHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  locName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: INK,
+  },
+  locPct: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: MUTED,
+  },
+  track: {
+    height: 8,
+    borderRadius: 9999,
+    backgroundColor: ui.surface2,
+    overflow: 'hidden',
+  },
+  trackFill: {
+    height: '100%',
+    borderRadius: 9999,
+  },
+  comingCard: {
+    backgroundColor: CARD,
+    borderRadius: 16,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: ui.border,
+  },
+  comingTextCol: {
+    flex: 1,
+    gap: 6,
+  },
+  comingTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  comingTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: INK,
+  },
+  soonPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: ui.surface2,
+  },
+  soonPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: MUTED,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  comingBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '500',
+    color: MUTED,
+  },
+  comingIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: 'rgba(198, 40, 40, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -791,8 +1260,8 @@ const styles = StyleSheet.create({
   },
   rankBadge: {
     position: 'absolute',
-    bottom: 4,
-    left: 4,
+    top: -4,
+    left: -4,
     minWidth: 22,
     height: 22,
     paddingHorizontal: 6,
@@ -800,9 +1269,11 @@ const styles = StyleSheet.create({
     backgroundColor: ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
   rankBadgeText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
     color: '#FFFFFF',
   },
