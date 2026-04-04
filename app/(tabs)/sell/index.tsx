@@ -1,11 +1,11 @@
-import * as Haptics from 'expo-haptics';
-import * as ImagePicker from 'expo-image-picker';
-import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Box, ScrollView, Text, VStack } from '@gluestack-ui/themed';
+import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -23,9 +23,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { StoreLocationField } from '@/components/StoreLocationField';
 import {
+  MutedText,
   PrimaryButton,
   Screen,
-  MutedText,
 } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
@@ -40,7 +40,7 @@ import {
   updateStoreStripeAccountId,
   uploadListingImage,
 } from '@/lib/api';
-import { googlePlacesApiKey, isSupabaseConfigured, isStripeConfigured } from '@/lib/env';
+import { googlePlacesApiKey, isStripeConfigured, isSupabaseConfigured } from '@/lib/env';
 import { listingFields } from '@/lib/prestoStyle';
 import {
   createStripeAccount,
@@ -535,12 +535,14 @@ export default function SellScreen() {
         </View>
       </Modal>
 
-      <ScrollView
-        flex={1}
-        style={styles.scrollRoot}
-        keyboardShouldPersistTaps="handled"
-        contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
-        contentContainerStyle={styles.scrollContent}>
+      <View style={styles.sellScrollShell}>
+        <View style={styles.sellOverscrollTop} pointerEvents="none" />
+        <ScrollView
+          flex={1}
+          style={styles.scrollRoot}
+          keyboardShouldPersistTaps="handled"
+          contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
+          contentContainerStyle={styles.scrollContent}>
         {/* Hero — full screen width, extends into top safe area */}
         <View
           style={[
@@ -877,14 +879,30 @@ export default function SellScreen() {
         ) : null}
         </View>
       </ScrollView>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  sellScrollShell: {
+    flex: 1,
+    backgroundColor: ui.marketLightBg,
+  },
+  /** Dark band for top rubber-band only; shell fill is marketLightBg for bottom overscroll. */
+  sellOverscrollTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 320,
+    backgroundColor: SELL_HERO_OVERSCROLL_BG,
+    zIndex: 0,
+  },
   scrollRoot: {
     flex: 1,
-    backgroundColor: SELL_HERO_OVERSCROLL_BG,
+    zIndex: 1,
+    backgroundColor: 'transparent',
   },
   scrollContent: {
     paddingBottom: 48,
