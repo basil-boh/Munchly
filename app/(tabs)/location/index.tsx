@@ -13,7 +13,7 @@ import { ListingMapPinImageLoader } from '@/components/ListingMapPinImageLoader'
 import { MutedText, PrimaryButton, Screen, SectionLabel } from '@/components/ui';
 import { AppTextInput } from '@/components/ui/Fields';
 import { ui } from '@/components/ui/theme';
-import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
+import { screenEdgesForIosHeaderlessTabRoot, TAB_BAR_SCROLL_END_PADDING } from '@/constants/Navigation';
 import { fetchListingMapPins } from '@/lib/api';
 import { fetchDrivingRoute, type LatLng } from '@/lib/drivingRoute';
 import { googleDirectionsApiKey, googlePlacesApiKey, isSupabaseConfigured } from '@/lib/env';
@@ -499,7 +499,7 @@ export default function LocationTabScreen() {
 
   if (!expoMaps) {
     return (
-      <Screen variant="market" safeAreaEdges={['bottom']} flex={1}>
+      <Screen variant="market" safeAreaEdges={[]} flex={1}>
         <Box flex={1} alignItems="center" justifyContent="center">
           <Spinner size="large" color={ui.accent} />
           <MutedText mt="$3" fontSize="$sm">
@@ -598,8 +598,8 @@ export default function LocationTabScreen() {
       : [];
 
   return (
-    <Screen variant="market" safeAreaEdges={['bottom']} flex={1}>
-      <View style={styles.fill}>
+    <Screen variant="market" safeAreaEdges={[]} flex={1}>
+      <View style={styles.mapFill}>
         {listingPins.map((p) => (
           <ListingMapPinImageLoader
             key={p.id}
@@ -686,7 +686,11 @@ export default function LocationTabScreen() {
 
         {routePoints && routePoints.length > 0 ? (
           <RNPressable
-            style={({ pressed }) => [styles.cancelNavBtn, pressed && styles.cancelNavBtnPressed]}
+            style={({ pressed }) => [
+              styles.cancelNavBtn,
+              { bottom: TAB_BAR_SCROLL_END_PADDING + insets.bottom },
+              pressed && styles.cancelNavBtnPressed,
+            ]}
             accessibilityRole="button"
             accessibilityLabel="Cancel navigation"
             onPress={cancelNavigation}>
@@ -706,6 +710,10 @@ const styles = StyleSheet.create({
   fill: {
     flex: 1,
   },
+  /** Full-bleed under status bar + tab bar; overlays use insets. */
+  mapFill: {
+    ...StyleSheet.absoluteFillObject,
+  },
   navCardGlass: {
     position: 'absolute',
     left: 12,
@@ -721,7 +729,6 @@ const styles = StyleSheet.create({
   },
   cancelNavBtn: {
     position: 'absolute',
-    bottom: 32,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
