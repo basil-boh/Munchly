@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -67,6 +67,32 @@ function MealPlannerBackChrome({ children, style }: { children: ReactNode; style
   if (native) {
     return (
       <GlassView glassEffectStyle="regular" isInteractive style={style}>
+        {children}
+      </GlassView>
+    );
+  }
+  return <View style={[style, styles.backGlassFallback]}>{children}</View>;
+}
+
+/** Add control: native liquid glass (clear) when supported, else regular glass / fallback. */
+function MealPlannerAddGlassBadge({ children, style }: { children: ReactNode; style?: ViewStyle | ViewStyle[] }) {
+  const liquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const nativeGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
+  if (liquidGlass) {
+    return (
+      <GlassView
+        glassEffectStyle="clear"
+        isInteractive
+        colorScheme="light"
+        tintColor="rgba(255,255,255,0.4)"
+        style={style}>
+        {children}
+      </GlassView>
+    );
+  }
+  if (nativeGlass) {
+    return (
+      <GlassView glassEffectStyle="regular" isInteractive colorScheme="light" tintColor="#ffffff" style={style}>
         {children}
       </GlassView>
     );
@@ -328,16 +354,18 @@ export default function FamilyHomeScreen() {
               Ember
             </Text>
             <View style={styles.headerNavSide}>
-              <Pressable
-                style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.85 }]}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  router.push('/family/dishes');
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Add dish">
-                <Ionicons name="add-circle-outline" size={28} color={c.rust} />
-              </Pressable>
+              <MealPlannerAddGlassBadge style={styles.glassAddButton}>
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    router.push('/family/dishes');
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add dish"
+                  style={({ pressed }) => [styles.backHit, pressed && { opacity: 0.88 }]}>
+                  <Ionicons name="add" size={26} color={c.rust} />
+                </Pressable>
+              </MealPlannerAddGlassBadge>
             </View>
           </View>
 
@@ -651,6 +679,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  glassAddButton: {
+    width: GLASS_BACK_SIZE,
+    height: GLASS_BACK_SIZE,
+    borderRadius: GLASS_BACK_RADIUS,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   backGlassFallback: {
     backgroundColor: 'rgba(255, 255, 255, 0.82)',
     borderWidth: StyleSheet.hairlineWidth,
@@ -673,13 +709,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     textAlign: 'center',
-  },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 22,
   },
   heroBlock: { gap: 8, width: '100%' },
   heroTitle: {
