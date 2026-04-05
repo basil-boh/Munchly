@@ -25,9 +25,16 @@ import {
 } from '@/components/ListingDetailContent';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
-import { fetchListingById, fetchListingsBySeller } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+    fetchListingById,
+    fetchListingRatingStats,
+    fetchListingReviews,
+    fetchListingsBySeller,
+    hasUserPurchasedListing,
+} from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
-import type { Listing } from '@/lib/types';
+import type { Listing, Review } from '@/lib/types';
 
 const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 
@@ -65,6 +72,7 @@ function BackButtonChrome({
 export default function ListingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
   const heroHeight = winW * LISTING_DETAIL_HERO_HEIGHT_RATIO;
@@ -75,6 +83,42 @@ export default function ListingDetailScreen() {
   const [relatedListings, setRelatedListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [ratingStats, setRatingStats] = useState<{ avg_rating: number | null; review_count: number } | null>(null);
+  const [purchased, setPurchased] = useState(false);
+
+  const loadReviews = useCallback(async () => {
+    if (!id || !isSupabaseConfigured) return;
+    try {
+      const [revs, stats] = await Promise.all([
+        fetchListingReviews(id),
+        fetchListingRatingStats(id),
+      ]);
+      setReviews(revs);
+      setRatingStats(stats);
+    } catch {
+      setReviews([]);
+      setRatingStats(null);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (!id || !user?.id || !isSupabaseConfigured) {
+      setPurchased(false);
+      return;
+    }
+    let cancelled = false;
+    void hasUserPurchasedListing(user.id, id).then((v) => {
+      if (!cancelled) setPurchased(v);
+    }).catch(() => {
+      if (!cancelled) setPurchased(false);
+    });
+    return () => { cancelled = true; };
+  }, [id, user?.id]);
+
+  useEffect(() => {
+    void loadReviews();
+  }, [loadReviews]);
 
   const load = useCallback(async () => {
     if (!id || !isSupabaseConfigured) {
@@ -271,7 +315,16 @@ export default function ListingDetailScreen() {
             contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 32) }}
             showsVerticalScrollIndicator={false}
             bounces>
-            <ListingDetailContent listing={listing} variant="screen" heroHeight={heroHeight} onAddedToCart={showCartToast} />
+            <ListingDetailContent
+              listing={listing}
+              variant="screen"
+              heroHeight={heroHeight}
+              onAddedToCart={showCartToast}
+              reviews={reviews}
+              ratingStats={ratingStats}
+              hasPurchased={purchased}
+              onReviewChanged={loadReviews}
+            />
 
             {relatedListings.length > 0 ? (
               <View style={styles.relatedSection}>

@@ -27,6 +27,7 @@ import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
     ensureUserProfile,
+    fetchAllListingRatingStats,
     fetchListings,
     fetchMyProfile,
     fetchSavedListingIds,
@@ -296,8 +297,16 @@ export default function MarketplaceScreen() {
     }
     setError(null);
     try {
-      const rows = await fetchListings();
-      setListings(rows);
+      const [rows, ratingMap] = await Promise.all([
+        fetchListings(),
+        fetchAllListingRatingStats(),
+      ]);
+      const merged = rows.map((l) => {
+        const stats = ratingMap.get(l.id);
+        if (stats) return { ...l, avg_rating: stats.avg_rating, review_count: stats.review_count };
+        return l;
+      });
+      setListings(merged);
     } catch (e) {
       if (__DEV__) console.error('[Marketplace] fetchListings failed', e);
       setError(formatSupabaseError(e, 'Failed to load listings'));

@@ -22,6 +22,9 @@ export type Listing = {
   listing_type: ListingType;
   created_at: string;
   pickup_slots?: PickupSlot[];
+  /** Aggregate review stats; populated by marketplace fetch helpers. */
+  avg_rating?: number | null;
+  review_count?: number | null;
   seller?: {
     display_name: string | null;
     avatar_url: string | null;
@@ -33,6 +36,20 @@ export type Listing = {
       location_lat: number | null;
       location_lng: number | null;
     } | null;
+  } | null;
+};
+
+export type Review = {
+  id: string;
+  listing_id: string;
+  reviewer_id: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+  updated_at: string;
+  reviewer?: {
+    display_name: string | null;
+    avatar_url: string | null;
   } | null;
 };
 

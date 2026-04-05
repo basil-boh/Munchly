@@ -207,7 +207,9 @@ export function ListingCard({
             <HStack alignItems="center" space="xs">
               <Ionicons name="star" size={14} color={ui.marketCardStar} />
               <Text color={ui.marketCardTitle} fontSize={14} lineHeight={20} fontWeight="$bold">
-                New
+                {listing.avg_rating != null && listing.review_count != null && listing.review_count > 0
+                  ? `${listing.avg_rating.toFixed(1)} (${listing.review_count})`
+                  : 'New'}
               </Text>
             </HStack>
             <Box width={4} height={4} borderRadius={2} bg={ui.marketCardDot} />

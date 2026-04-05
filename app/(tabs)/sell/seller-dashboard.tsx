@@ -34,6 +34,7 @@ import {
   fetchMyActiveListings,
   fetchMyProfile,
   fetchMyStore,
+  fetchSellerAverageRating,
   fetchSellerDailyRevenue,
   fetchSellerDashboardPayoutStats,
   fetchSellerListingPurchaseCounts,
@@ -146,6 +147,7 @@ export default function SellerDashboardScreen() {
   const [chartPeriod, setChartPeriod] = useState<7 | 30 | 90>(30);
   const [chartBars, setChartBars] = useState<ChartBar[]>([]);
   const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
+  const [storeRating, setStoreRating] = useState<{ avg_rating: number | null; review_count: number } | null>(null);
 
   const load = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
@@ -156,18 +158,20 @@ export default function SellerDashboardScreen() {
       setStats(null);
       setRecentOrders([]);
       setListingSoldCounts(new Map());
+      setStoreRating(null);
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      const [rows, profile, store, sellerStats, orders, soldCounts] = await Promise.all([
+      const [rows, profile, store, sellerStats, orders, soldCounts, rating] = await Promise.all([
         fetchMyActiveListings(user.id),
         fetchMyProfile(user.id),
         fetchMyStore(user.id),
         fetchSellerDashboardPayoutStats(user.id),
         fetchSellerOrders(user.id, { limit: 3 }),
         fetchSellerListingPurchaseCounts(user.id),
+        fetchSellerAverageRating(user.id),
       ]);
       setListings(rows);
       setDisplayName(profile.display_name?.trim() || null);
@@ -176,12 +180,14 @@ export default function SellerDashboardScreen() {
       setStats(sellerStats);
       setRecentOrders(orders);
       setListingSoldCounts(soldCounts);
+      setStoreRating(rating);
     } catch {
       setListings([]);
       setMyStore(null);
       setStats(null);
       setRecentOrders([]);
       setListingSoldCounts(new Map());
+      setStoreRating(null);
     } finally {
       setLoading(false);
     }
@@ -399,6 +405,22 @@ export default function SellerDashboardScreen() {
                     </View>
                     <Text style={styles.metricTileValueSm}>{stats != null ? String(stats.activeListings) : '—'}</Text>
                     <Text style={styles.metricTileStable}>{stats != null ? 'Live on marketplace' : ' '}</Text>
+                  </View>
+                  <View style={styles.metricTile}>
+                    <View style={styles.metricTileHead}>
+                      <View style={styles.metricIconBg}>
+                        <Ionicons name="star-outline" size={16} color={ACCENT} />
+                      </View>
+                      <Text style={styles.metricTileLabel}>Store rating</Text>
+                    </View>
+                    <Text style={styles.metricTileValueSm}>
+                      {storeRating?.avg_rating != null ? storeRating.avg_rating.toFixed(1) : '—'}
+                    </Text>
+                    <Text style={styles.metricTileStable}>
+                      {storeRating != null && storeRating.review_count > 0
+                        ? `${storeRating.review_count} ${storeRating.review_count === 1 ? 'review' : 'reviews'}`
+                        : storeRating != null ? 'No reviews yet' : ' '}
+                    </Text>
                   </View>
                 </View>
 

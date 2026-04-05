@@ -20,7 +20,7 @@ import { PrimaryButton, Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { deactivateListing, fetchMyActiveListings } from '@/lib/api';
+import { deactivateListing, fetchAllListingRatingStats, fetchMyActiveListings } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing } from '@/lib/types';
 
@@ -48,8 +48,16 @@ export default function ActiveListingsScreen() {
       }
       if (opts?.showFullScreenLoader !== false) setLoading(true);
       try {
-        const rows = await fetchMyActiveListings(user.id);
-        setListings(rows);
+        const [rows, ratingMap] = await Promise.all([
+          fetchMyActiveListings(user.id),
+          fetchAllListingRatingStats(),
+        ]);
+        const merged = rows.map((l) => {
+          const stats = ratingMap.get(l.id);
+          if (stats) return { ...l, avg_rating: stats.avg_rating, review_count: stats.review_count };
+          return l;
+        });
+        setListings(merged);
       } catch {
         setListings([]);
       } finally {
@@ -65,8 +73,16 @@ export default function ActiveListingsScreen() {
     if (!user?.id || !isSupabaseConfigured) return;
     setRefreshing(true);
     try {
-      const rows = await fetchMyActiveListings(user.id);
-      setListings(rows);
+      const [rows, ratingMap] = await Promise.all([
+        fetchMyActiveListings(user.id),
+        fetchAllListingRatingStats(),
+      ]);
+      const merged = rows.map((l) => {
+        const stats = ratingMap.get(l.id);
+        if (stats) return { ...l, avg_rating: stats.avg_rating, review_count: stats.review_count };
+        return l;
+      });
+      setListings(merged);
     } catch {
       setListings([]);
     } finally {
@@ -212,7 +228,17 @@ export default function ActiveListingsScreen() {
                       <Text style={styles.cardTitle} numberOfLines={2}>
                         {item.title}
                       </Text>
-                      <Text style={styles.cardPrice}>{formatPrice(item.price_cents)}</Text>
+                      <View style={styles.cardPriceRow}>
+                        <Text style={styles.cardPrice}>{formatPrice(item.price_cents)}</Text>
+                        {item.avg_rating != null && item.review_count != null && item.review_count > 0 ? (
+                          <View style={styles.ratingInline}>
+                            <Ionicons name="star" size={13} color={ui.marketCardStar} />
+                            <Text style={styles.ratingInlineText}>
+                              {item.avg_rating.toFixed(1)} ({item.review_count})
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
                     </View>
                     <Ionicons
                       name="chevron-forward"
@@ -418,11 +444,26 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
     color: ui.marketCardTitle,
   },
+  cardPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 2,
+  },
   cardPrice: {
     fontSize: 16,
     fontWeight: '800',
     color: ui.marketCardPrice,
-    marginTop: 2,
+  },
+  ratingInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  ratingInlineText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ui.marketCardTitle,
   },
   cardActions: {
     flexDirection: 'row',

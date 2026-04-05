@@ -12,6 +12,7 @@ import {
     Pressable,
     StyleSheet,
     Text,
+    TextInput,
     View,
     type ViewStyle,
 } from 'react-native';
@@ -22,7 +23,7 @@ import { useCart } from '@/contexts/CartContext';
 import { ensureUserProfile, isListingSaved, saveListing, unsaveListing } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import { marketplaceSellerInitial, marketplaceSellerLabel } from '@/lib/marketplaceSeller';
-import type { Listing } from '@/lib/types';
+import type { Listing, Review } from '@/lib/types';
 
 /** Design: hero height / screen width (matches listing detail screen). */
 export const LISTING_DETAIL_HERO_HEIGHT_RATIO = 487.5 / 390;
@@ -198,16 +199,88 @@ type Props = {
   onAddedToCart?: (data: CartToastData) => void;
   /** Fires when user taps "Get Directions" — caller draws the route on the in-app map. */
   onGetDirections?: () => void;
+  reviews?: Review[];
+  ratingStats?: { avg_rating: number | null; review_count: number } | null;
+  /** Whether the current user has purchased this listing (gates review form). */
+  hasPurchased?: boolean;
+  /** Called after a review is submitted or deleted so the parent can reload. */
+  onReviewChanged?: () => void;
 };
 
 /**
  * Shared listing body: hero + main panel (matches marketplace listing detail, without “more from seller”).
  */
-export function ListingDetailContent({ listing, variant, heroHeight, onCloseSheet, onAddedToCart, onGetDirections }: Props) {
+export function ListingDetailContent({
+  listing,
+  variant,
+  heroHeight,
+  onCloseSheet,
+  onAddedToCart,
+  onGetDirections,
+  reviews,
+  ratingStats,
+  hasPurchased,
+  onReviewChanged,
+}: Props) {
   const router = useRouter();
   const { user } = useAuth();
   const { addItem, items: cartItems, itemCount } = useCart();
   const [saved, setSaved] = useState(false);
+
+  const [reviewFormVisible, setReviewFormVisible] = useState(false);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
+  const existingReview = reviews?.find((r) => r.reviewer_id === user?.id) ?? null;
+  const isOwnListing = user?.id === listing.seller_id;
+  const canReview = !isOwnListing && hasPurchased === true;
+
+  useEffect(() => {
+    if (existingReview) {
+      setReviewRating(existingReview.rating);
+      setReviewComment(existingReview.comment ?? '');
+    }
+  }, [existingReview?.id]);
+
+  const handleSubmitReview = useCallback(async () => {
+    if (!user?.id || reviewRating < 1) return;
+    setReviewSubmitting(true);
+    try {
+      const { submitListingReview } = await import('@/lib/api');
+      await submitListingReview(listing.id, user.id, reviewRating, reviewComment);
+      setReviewFormVisible(false);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      onReviewChanged?.();
+    } catch (e) {
+      Alert.alert('Could not submit review', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setReviewSubmitting(false);
+    }
+  }, [user?.id, listing.id, reviewRating, reviewComment, onReviewChanged]);
+
+  const handleDeleteReview = useCallback(async () => {
+    if (!existingReview) return;
+    Alert.alert('Delete your review?', 'This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const { deleteListingReview } = await import('@/lib/api');
+            await deleteListingReview(existingReview.id);
+            setReviewRating(0);
+            setReviewComment('');
+            setReviewFormVisible(false);
+            onReviewChanged?.();
+          } catch (e) {
+            Alert.alert('Could not delete', e instanceof Error ? e.message : 'Try again.');
+          }
+        },
+      },
+    ]);
+  }, [existingReview, onReviewChanged]);
 
   useEffect(() => {
     if (!user?.id || !listing?.id || !isSupabaseConfigured) return;
@@ -300,15 +373,35 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
         <Text style={styles.bodyTitle}>{listing.title}</Text>
 
         <View style={styles.ratingRow}>
-          <View style={styles.ratingBadge}>
-            <Text style={styles.ratingBadgeText}>5.0</Text>
-          </View>
-          <View style={styles.starsRow}>
-            {[0, 1, 2, 3, 4].map((i) => (
-              <Ionicons key={i} name="star" size={17} color={ui.marketCardStar} />
-            ))}
-          </View>
-          <Text style={styles.reviewHint}>Reviews coming soon</Text>
+          {ratingStats?.avg_rating != null && ratingStats.review_count > 0 ? (
+            <>
+              <View style={styles.ratingBadge}>
+                <Text style={styles.ratingBadgeText}>{ratingStats.avg_rating.toFixed(1)}</Text>
+              </View>
+              <View style={styles.starsRow}>
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <Ionicons
+                    key={i}
+                    name={i < Math.round(ratingStats.avg_rating!) ? 'star' : 'star-outline'}
+                    size={17}
+                    color={ui.marketCardStar}
+                  />
+                ))}
+              </View>
+              <Text style={styles.reviewHint}>
+                {ratingStats.review_count} {ratingStats.review_count === 1 ? 'review' : 'reviews'}
+              </Text>
+            </>
+          ) : (
+            <>
+              <View style={styles.starsRow}>
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <Ionicons key={i} name="star-outline" size={17} color={ui.marketCardStar} />
+                ))}
+              </View>
+              <Text style={styles.reviewHint}>No reviews yet</Text>
+            </>
+          )}
         </View>
 
         <Text
@@ -390,6 +483,146 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
             <Ionicons name="time-outline" size={17} color={ui.listingAccent} style={styles.metaIcon} />
             <Text style={styles.metaText}>Made fresh to order</Text>
           </View>
+        </View>
+
+        {/* ── Reviews Section ── */}
+        <View style={reviewStyles.section}>
+          <View style={reviewStyles.headerRow}>
+            <Text style={reviewStyles.heading}>Reviews</Text>
+            {!isOwnListing && user ? (
+              <Pressable
+                onPress={() => {
+                  if (!canReview) {
+                    Alert.alert(
+                      'Purchase required',
+                      'You need to purchase this item before you can write a review.',
+                    );
+                    return;
+                  }
+                  setReviewFormVisible((v) => !v);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={existingReview ? 'Edit your review' : 'Write a review'}
+                style={({ pressed }) => [
+                  reviewStyles.writeBtn,
+                  !canReview && reviewStyles.writeBtnDisabled,
+                  pressed && { opacity: 0.8 },
+                ]}>
+                <Ionicons name={existingReview ? 'create-outline' : 'add'} size={18} color="#FFFFFF" />
+                <Text style={reviewStyles.writeBtnText}>
+                  {existingReview ? 'Edit review' : 'Write a review'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {reviewFormVisible && canReview ? (
+            <View style={reviewStyles.form}>
+              <Text style={reviewStyles.formLabel}>Your rating</Text>
+              <View style={reviewStyles.starPicker}>
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <Pressable
+                    key={star}
+                    onPress={() => setReviewRating(star)}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Rate ${star} star${star > 1 ? 's' : ''}`}>
+                    <Ionicons
+                      name={star <= reviewRating ? 'star' : 'star-outline'}
+                      size={32}
+                      color={ui.marketCardStar}
+                    />
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={reviewStyles.formLabel}>Comment (optional)</Text>
+              <TextInput
+                value={reviewComment}
+                onChangeText={setReviewComment}
+                placeholder="Share your experience..."
+                placeholderTextColor={ui.textMuted}
+                multiline
+                style={reviewStyles.textInput}
+                maxLength={500}
+              />
+              <View style={reviewStyles.formActions}>
+                <Pressable
+                  onPress={handleSubmitReview}
+                  disabled={reviewRating < 1 || reviewSubmitting}
+                  style={({ pressed }) => [
+                    reviewStyles.submitBtn,
+                    (reviewRating < 1 || reviewSubmitting) && { opacity: 0.5 },
+                    pressed && { opacity: 0.85 },
+                  ]}
+                  accessibilityRole="button">
+                  {reviewSubmitting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={reviewStyles.submitBtnText}>
+                      {existingReview ? 'Update review' : 'Submit review'}
+                    </Text>
+                  )}
+                </Pressable>
+                {existingReview ? (
+                  <Pressable
+                    onPress={handleDeleteReview}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete your review"
+                    style={({ pressed }) => [reviewStyles.deleteBtn, pressed && { opacity: 0.8 }]}>
+                    <Ionicons name="trash-outline" size={16} color={ui.danger} />
+                    <Text style={reviewStyles.deleteBtnText}>Delete</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+
+          {reviews && reviews.length > 0 ? (
+            <View style={reviewStyles.list}>
+              {reviews.map((rev) => (
+                <View key={rev.id} style={reviewStyles.card}>
+                  <View style={reviewStyles.cardHeader}>
+                    {rev.reviewer?.avatar_url ? (
+                      <Image source={{ uri: rev.reviewer.avatar_url }} style={reviewStyles.avatar} contentFit="cover" />
+                    ) : (
+                      <View style={[reviewStyles.avatar, reviewStyles.avatarPlaceholder]}>
+                        <Text style={reviewStyles.avatarInitial}>
+                          {(rev.reviewer?.display_name?.[0] ?? '?').toUpperCase()}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={reviewStyles.cardHeaderText}>
+                      <Text style={reviewStyles.reviewerName} numberOfLines={1}>
+                        {rev.reviewer?.display_name?.trim() || 'Anonymous'}
+                      </Text>
+                      <View style={reviewStyles.cardStars}>
+                        {[0, 1, 2, 3, 4].map((i) => (
+                          <Ionicons
+                            key={i}
+                            name={i < rev.rating ? 'star' : 'star-outline'}
+                            size={13}
+                            color={ui.marketCardStar}
+                          />
+                        ))}
+                        <Text style={reviewStyles.dateText}>
+                          {new Date(rev.created_at).toLocaleDateString('en-SG', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                  {rev.comment ? (
+                    <Text style={reviewStyles.commentText}>{rev.comment}</Text>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          ) : !reviewFormVisible ? (
+            <Text style={reviewStyles.emptyText}>No reviews yet. Be the first!</Text>
+          ) : null}
         </View>
       </View>
 
@@ -808,4 +1041,185 @@ const toastStyles = StyleSheet.create({
   },
   secondaryBtnPressed: { opacity: 0.9, transform: [{ scale: 0.99 }] },
   secondaryBtnText: { fontSize: 15, lineHeight: 20, fontWeight: '800', color: ui.textMuted },
+});
+
+const reviewStyles = StyleSheet.create({
+  section: {
+    marginTop: 28,
+    paddingTop: 22,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: ui.listingDivider,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  heading: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: ui.listingTitle,
+    letterSpacing: -0.3,
+  },
+  writeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: ui.listingCta,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+  },
+  writeBtnDisabled: {
+    opacity: 0.45,
+  },
+  writeBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  gateHint: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: ui.textMuted,
+    fontStyle: 'italic',
+    marginBottom: 12,
+  },
+  form: {
+    backgroundColor: 'rgba(0, 0, 0, 0.03)',
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 18,
+    gap: 10,
+  },
+  formLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ui.listingTitle,
+  },
+  starPicker: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 4,
+  },
+  textInput: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
+    padding: 12,
+    fontSize: 14,
+    lineHeight: 20,
+    color: ui.listingTitle,
+    minHeight: 80,
+    textAlignVertical: 'top',
+  },
+  formActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  submitBtn: {
+    flex: 1,
+    backgroundColor: ui.listingCta,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submitBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  deleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(220, 38, 38, 0.2)',
+    backgroundColor: 'rgba(220, 38, 38, 0.06)',
+  },
+  deleteBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ui.danger,
+  },
+  list: {
+    gap: 12,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+    padding: 14,
+    gap: 10,
+    ...Platform.select({
+      ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4 },
+      android: { elevation: 1 },
+      default: {},
+    }),
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ui.surface2,
+  },
+  avatarPlaceholder: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: ui.border,
+  },
+  avatarInitial: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: ui.listingBody,
+  },
+  cardHeaderText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  reviewerName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: ui.listingTitle,
+  },
+  cardStars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  dateText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: ui.textMuted,
+    marginLeft: 6,
+  },
+  commentText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: ui.listingBody,
+    paddingLeft: 46,
+  },
+  emptyText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: ui.textMuted,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    paddingVertical: 16,
+  },
 });

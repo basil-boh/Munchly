@@ -16,6 +16,7 @@ import type {
   OrderItem,
   OrderStatus,
   PickupSlot,
+  Review,
   SavedListing,
   Store,
 } from '@/lib/types';
@@ -1446,4 +1447,176 @@ export async function fetchSellerListingPurchaseCounts(
   }
 
   return counts;
+}
+
+// ─── Reviews & Ratings ─────────────────────────────
+
+export async function fetchListingReviews(listingId: string): Promise<Review[]> {
+  const { data, error } = await supabase
+    .from('listing_reviews')
+    .select(`
+      *,
+      reviewer:profiles!listing_reviews_reviewer_id_fkey (
+        display_name,
+        avatar_url
+      )
+    `)
+    .eq('listing_id', listingId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => {
+    const { reviewer: rawReviewer, ...rest } = row as Record<string, unknown>;
+    let reviewer: Review['reviewer'] = null;
+    if (rawReviewer != null) {
+      const r = Array.isArray(rawReviewer) ? rawReviewer[0] : rawReviewer;
+      if (r && typeof r === 'object') {
+        const o = r as Record<string, unknown>;
+        reviewer = {
+          display_name: (o.display_name as string | null) ?? null,
+          avatar_url: (o.avatar_url as string | null) ?? null,
+        };
+      }
+    }
+    return { ...(rest as Omit<Review, 'reviewer'>), reviewer } as Review;
+  });
+}
+
+export async function submitListingReview(
+  listingId: string,
+  reviewerId: string,
+  rating: number,
+  comment?: string | null,
+): Promise<Review> {
+  const { data, error } = await supabase
+    .from('listing_reviews')
+    .upsert(
+      {
+        listing_id: listingId,
+        reviewer_id: reviewerId,
+        rating,
+        comment: comment?.trim() || null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'listing_id,reviewer_id' },
+    )
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Review;
+}
+
+export async function deleteListingReview(reviewId: string): Promise<void> {
+  const { error } = await supabase
+    .from('listing_reviews')
+    .delete()
+    .eq('id', reviewId);
+  if (error) throw error;
+}
+
+/**
+ * True when the user has at least one completed/picked-up order containing this listing.
+ */
+export async function hasUserPurchasedListing(
+  userId: string,
+  listingId: string,
+): Promise<boolean> {
+  const { data: orders, error: ordersErr } = await supabase
+    .from('orders')
+    .select('id')
+    .eq('buyer_id', userId)
+    .in('status', ['completed', 'picked_up']);
+  if (ordersErr) throw ordersErr;
+  const orderIds = (orders ?? []).map((o) => o.id as string);
+  if (orderIds.length === 0) return false;
+
+  const { data: items, error: itemsErr } = await supabase
+    .from('order_items')
+    .select('id')
+    .eq('listing_id', listingId)
+    .in('order_id', orderIds)
+    .limit(1);
+  if (itemsErr) throw itemsErr;
+  return (items ?? []).length > 0;
+}
+
+export async function fetchListingRatingStats(
+  listingId: string,
+): Promise<{ avg_rating: number | null; review_count: number }> {
+  const { data, error } = await supabase
+    .from('listing_reviews')
+    .select('rating')
+    .eq('listing_id', listingId);
+  if (error) throw error;
+  const rows = data ?? [];
+  if (rows.length === 0) return { avg_rating: null, review_count: 0 };
+  const sum = rows.reduce((s, r) => s + ((r.rating as number) ?? 0), 0);
+  return {
+    avg_rating: Math.round((sum / rows.length) * 10) / 10,
+    review_count: rows.length,
+  };
+}
+
+/**
+ * Aggregate avg_rating + review_count for every listing that has at least one review.
+ * Returns a map keyed by listing_id.
+ */
+export async function fetchAllListingRatingStats(): Promise<
+  Map<string, { avg_rating: number; review_count: number }>
+> {
+  const { data, error } = await supabase
+    .from('listing_reviews')
+    .select('listing_id, rating');
+  if (error) throw error;
+
+  const agg = new Map<string, { sum: number; count: number }>();
+  for (const row of data ?? []) {
+    const lid = row.listing_id as string;
+    const r = (row.rating as number) ?? 0;
+    const prev = agg.get(lid);
+    if (prev) {
+      prev.sum += r;
+      prev.count += 1;
+    } else {
+      agg.set(lid, { sum: r, count: 1 });
+    }
+  }
+
+  const result = new Map<string, { avg_rating: number; review_count: number }>();
+  for (const [lid, { sum, count }] of agg) {
+    result.set(lid, {
+      avg_rating: Math.round((sum / count) * 10) / 10,
+      review_count: count,
+    });
+  }
+  return result;
+}
+
+/**
+ * Overall average rating for a seller (across all their reviewed listings).
+ */
+export async function fetchSellerAverageRating(
+  sellerId: string,
+): Promise<{ avg_rating: number | null; review_count: number }> {
+  const { data: listings, error: listErr } = await supabase
+    .from('listings')
+    .select('id')
+    .eq('seller_id', sellerId);
+  if (listErr) throw listErr;
+
+  const listingIds = (listings ?? []).map((l) => l.id as string);
+  if (listingIds.length === 0) return { avg_rating: null, review_count: 0 };
+
+  const { data: reviews, error: revErr } = await supabase
+    .from('listing_reviews')
+    .select('rating')
+    .in('listing_id', listingIds);
+  if (revErr) throw revErr;
+
+  const rows = reviews ?? [];
+  if (rows.length === 0) return { avg_rating: null, review_count: 0 };
+  const sum = rows.reduce((s, r) => s + ((r.rating as number) ?? 0), 0);
+  return {
+    avg_rating: Math.round((sum / rows.length) * 10) / 10,
+    review_count: rows.length,
+  };
 }
