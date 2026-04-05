@@ -4,6 +4,12 @@ const config: ExpoConfig = {
   name: 'Ember',
   slug: 'ember',
   version: '1.0.0',
+  updates: {
+    url: 'https://u.expo.dev/4969ca48-dff7-4883-936d-500cf0e6b263',
+  },
+  runtimeVersion: {
+    policy: 'appVersion',
+  },
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: 'ember',
@@ -87,7 +93,9 @@ const config: ExpoConfig = {
   },
   extra: {
     eas: {
-      projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? '',
+      projectId:
+        process.env.EXPO_PUBLIC_EAS_PROJECT_ID ??
+        '4969ca48-dff7-4883-936d-500cf0e6b263',
     },
   },
 };
