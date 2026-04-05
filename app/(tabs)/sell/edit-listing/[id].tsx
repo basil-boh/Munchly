@@ -25,6 +25,7 @@ import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchListingById, updateListing, uploadListingImage } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import { parseOptionalListingQuantity } from '@/lib/listingQuantity';
 import {
   dateForEndTimePicker,
   formatHm,
@@ -59,6 +60,7 @@ export default function EditListingScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
+  const [quantity, setQuantity] = useState('');
   const [remoteImageUrl, setRemoteImageUrl] = useState<string | null>(null);
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
   const [mime, setMime] = useState('image/jpeg');
@@ -102,6 +104,7 @@ export default function EditListingScreen() {
       setTitle(row.title);
       setDescription(row.description ?? '');
       setPrice(centsToPriceInput(row.price_cents));
+      setQuantity(row.quantity != null ? String(row.quantity) : '');
       setRemoteImageUrl(row.image_url);
       setLocalImageUri(null);
       setListingType(row.listing_type ?? 'active');
@@ -148,6 +151,11 @@ export default function EditListingScreen() {
       Alert.alert('Check fields', 'Title and a valid price are required.');
       return;
     }
+    const qtyParsed = parseOptionalListingQuantity(quantity);
+    if (!qtyParsed.ok) {
+      Alert.alert('Quantity', qtyParsed.message);
+      return;
+    }
     if (listingType === 'preorder') {
       if (pickupSlots.length === 0) {
         Alert.alert('Pickup dates required', 'Add at least one pickup date for pre-order listings.');
@@ -176,6 +184,7 @@ export default function EditListingScreen() {
         price_cents: Math.round(priceNum * 100),
         image_url: imageUrl,
         listing_type: listingType,
+        quantity: qtyParsed.value,
         pickup_slots: listingType === 'preorder' ? pickupSlots : undefined,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -287,6 +296,16 @@ export default function EditListingScreen() {
             placeholderTextColor={sell.placeholder}
             style={styles.textInput}
             keyboardType="decimal-pad"
+          />
+
+          <Text style={[styles.fieldLabel, styles.fieldSpacer]}>Quantity (optional)</Text>
+          <TextInput
+            value={quantity}
+            onChangeText={setQuantity}
+            placeholder="Portions or units available — leave blank if open-ended"
+            placeholderTextColor={sell.placeholder}
+            style={styles.textInput}
+            keyboardType="number-pad"
           />
 
           <Text style={[styles.fieldLabel, styles.fieldSpacer]}>{listingFields.image.label}</Text>

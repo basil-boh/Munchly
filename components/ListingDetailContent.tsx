@@ -311,7 +311,22 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
           <Text style={styles.reviewHint}>Reviews coming soon</Text>
         </View>
 
-        <Text style={styles.price}>{formatListingPrice(listing.price_cents)}</Text>
+        <Text
+          style={[
+            styles.price,
+            listing.quantity == null ? styles.priceMbAfter : styles.priceMbBeforeQty,
+          ]}>
+          {formatListingPrice(listing.price_cents)}
+        </Text>
+        {listing.quantity != null ? (
+          <Text
+            style={[
+              styles.quantityAvailable,
+              listing.quantity === 0 && styles.quantitySoldOut,
+            ]}>
+            {listing.quantity === 0 ? 'Sold out' : `${listing.quantity} available`}
+          </Text>
+        ) : null}
 
         {listing.listing_type === 'preorder' && (
           <View style={styles.preorderSection}>
@@ -511,7 +526,21 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -1.2,
     color: ui.listingPrice,
+  },
+  priceMbAfter: {
     marginBottom: 18,
+  },
+  priceMbBeforeQty: {
+    marginBottom: 6,
+  },
+  quantityAvailable: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: ui.listingBody,
+    marginBottom: 18,
+  },
+  quantitySoldOut: {
+    color: ui.danger,
   },
   preorderSection: {
     marginBottom: 18,

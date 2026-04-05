@@ -51,6 +51,36 @@ export async function ensureUserProfile(userId: string, displayNameFallback: str
   if (error) throw error;
 }
 
+function coerceListingQuantity(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.floor(n);
+}
+
+export type ListingStockRow = {
+  id: string;
+  quantity: number | null;
+  is_available: boolean;
+  title: string;
+};
+
+/** Lightweight stock check for checkout (id, quantity, availability). */
+export async function fetchListingStockRows(listingIds: string[]): Promise<ListingStockRow[]> {
+  if (listingIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('listings')
+    .select('id, quantity, is_available, title')
+    .in('id', listingIds);
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    id: r.id as string,
+    quantity: coerceListingQuantity((r as { quantity?: unknown }).quantity),
+    is_available: (r as { is_available?: boolean }).is_available === true,
+    title: typeof (r as { title?: unknown }).title === 'string' ? (r as { title: string }).title : '',
+  }));
+}
+
 function normalizeListingSeller(row: Record<string, unknown>): Listing {
   const { seller: rawSeller, listing_pickup_slots: rawSlots, ...rest } = row;
   const pickup_slots: PickupSlot[] = Array.isArray(rawSlots) ? (rawSlots as PickupSlot[]) : [];
@@ -100,7 +130,8 @@ function normalizeListingSeller(row: Record<string, unknown>): Listing {
       };
     }
   }
-  return { ...(rest as Listing), seller, pickup_slots };
+  const base = { ...(rest as Listing), seller, pickup_slots };
+  return { ...base, quantity: coerceListingQuantity((row as Record<string, unknown>).quantity) };
 }
 
 /** PostgREST / Auth errors for UI; works when `instanceof Error` is false (e.g. some RN throws). */
@@ -217,6 +248,7 @@ export async function createListing(input: {
   seller_id: string;
   category?: string;
   listing_type?: ListingType;
+  quantity?: number | null;
   pickup_slots?: { pickup_date: string; start_time: string; end_time: string }[];
 }) {
   const { data, error } = await supabase
@@ -229,6 +261,7 @@ export async function createListing(input: {
       seller_id: input.seller_id,
       category: input.category || 'Meals',
       listing_type: input.listing_type || 'active',
+      quantity: input.quantity ?? null,
     })
     .select('*')
     .single();
@@ -268,6 +301,7 @@ export async function updateListing(
     price_cents: number;
     image_url: string;
     listing_type?: ListingType;
+    quantity?: number | null;
     pickup_slots?: { pickup_date: string; start_time: string; end_time: string }[];
   }
 ): Promise<Listing> {
@@ -278,6 +312,7 @@ export async function updateListing(
       description: input.description,
       price_cents: input.price_cents,
       image_url: input.image_url,
+      quantity: input.quantity ?? null,
       ...(input.listing_type ? { listing_type: input.listing_type } : {}),
     })
     .eq('id', listingId)
@@ -936,7 +971,21 @@ export async function createOrder(input: {
       image_url: item.image_url,
     }));
     const { error: itemErr } = await supabase.from('order_items').insert(itemRows);
-    if (itemErr) throw itemErr;
+    if (itemErr) {
+      const msg = formatSupabaseError(itemErr, '');
+      if (
+        msg.toLowerCase().includes('insufficient_stock') ||
+        (typeof itemErr === 'object' &&
+          itemErr &&
+          'message' in itemErr &&
+          String((itemErr as { message?: string }).message).includes('insufficient_stock'))
+      ) {
+        throw new Error(
+          'Not enough stock left for one or more items. Refresh your cart and try again.',
+        );
+      }
+      throw itemErr;
+    }
   }
 
   return order as Order;

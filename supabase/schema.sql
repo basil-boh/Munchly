@@ -40,6 +40,16 @@ CREATE TABLE public.family_menu_nights (
   CONSTRAINT family_menu_nights_family_id_fkey FOREIGN KEY (family_id) REFERENCES public.families(id),
   CONSTRAINT family_menu_nights_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id)
 );
+CREATE TABLE public.listing_pickup_slots (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  listing_id uuid NOT NULL,
+  pickup_date date NOT NULL,
+  start_time time without time zone NOT NULL,
+  end_time time without time zone NOT NULL,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT listing_pickup_slots_pkey PRIMARY KEY (id),
+  CONSTRAINT listing_pickup_slots_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES public.listings(id)
+);
 CREATE TABLE public.listings (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   seller_id uuid NOT NULL,
@@ -51,6 +61,8 @@ CREATE TABLE public.listings (
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
   category text NOT NULL DEFAULT 'Meals'::text,
+  listing_type text NOT NULL DEFAULT 'active'::text CHECK (listing_type = ANY (ARRAY['active'::text, 'preorder'::text])),
+  quantity integer CHECK (quantity IS NULL OR quantity >= 0),
   CONSTRAINT listings_pkey PRIMARY KEY (id),
   CONSTRAINT listings_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES public.profiles(id)
 );
@@ -96,6 +108,9 @@ CREATE TABLE public.orders (
   notes text,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  pickup_date date,
+  pickup_start_time time without time zone,
+  pickup_end_time time without time zone,
   CONSTRAINT orders_pkey PRIMARY KEY (id),
   CONSTRAINT orders_buyer_id_fkey FOREIGN KEY (buyer_id) REFERENCES public.profiles(id),
   CONSTRAINT orders_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES public.profiles(id)
@@ -141,6 +156,3 @@ CREATE TABLE public.stores (
   CONSTRAINT stores_pkey PRIMARY KEY (id),
   CONSTRAINT stores_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.profiles(id)
 );
-
--- Migration to add stripe_account_id to an existing stores table:
--- ALTER TABLE public.stores ADD COLUMN stripe_account_id text;

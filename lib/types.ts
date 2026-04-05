@@ -14,6 +14,8 @@ export type Listing = {
   title: string;
   description: string | null;
   price_cents: number;
+  /** Optional units/portion count shown to buyers; null = unset. */
+  quantity: number | null;
   image_url: string;
   category: string;
   is_available: boolean;

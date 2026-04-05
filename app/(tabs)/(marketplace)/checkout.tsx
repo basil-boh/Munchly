@@ -26,6 +26,7 @@ import { useCart, type CartItem } from '@/contexts/CartContext';
 import {
     createOrder,
     ensureUserProfile,
+    fetchListingStockRows,
     fetchPickupSlotsForListing,
     fetchStoreByOwnerId,
     requireAuthedUserId,
@@ -67,6 +68,32 @@ type SellerGroup = {
   items: CartItem[];
   subtotalCents: number;
 };
+
+type ListingStockSnapshot = { quantity: number | null; is_available: boolean; title: string };
+
+function checkoutStockBlockingMessage(
+  items: CartItem[],
+  stock: Record<string, ListingStockSnapshot | undefined>,
+  stockReady: boolean,
+): string | null {
+  if (!stockReady) return null;
+  for (const item of items) {
+    const s = stock[item.listingId];
+    if (!s) {
+      return `We could not verify stock for "${item.title}". Try again in a moment.`;
+    }
+    if (!s.is_available) {
+      return `"${item.title}" is no longer available. Remove it from your cart to continue.`;
+    }
+    if (s.quantity === 0) {
+      return `"${item.title}" is sold out. Remove it from your cart to continue.`;
+    }
+    if (s.quantity != null && item.quantity > s.quantity) {
+      return `Only ${s.quantity} left for "${item.title}". Reduce the quantity or remove it.`;
+    }
+  }
+  return null;
+}
 
 function groupBySeller(items: CartItem[]): SellerGroup[] {
   const map = new Map<string, SellerGroup>();
@@ -129,6 +156,47 @@ export default function CheckoutScreen() {
   const [preorderSlots, setPreorderSlots] = useState<Record<string, PickupSlot[]>>({});
   const [selectedSlots, setSelectedSlots] = useState<Record<string, string>>({});
 
+  const listingIdsKey = useMemo(
+    () => [...new Set(cartItems.map((i) => i.listingId))].sort().join(','),
+    [cartItems],
+  );
+  const [stockById, setStockById] = useState<Record<string, ListingStockSnapshot>>({});
+  const [stockFetchState, setStockFetchState] = useState<'idle' | 'loading' | 'ready' | 'error'>(
+    'idle',
+  );
+
+  useEffect(() => {
+    if (cartItems.length === 0) {
+      setStockById({});
+      setStockFetchState('ready');
+      return;
+    }
+    const ids = listingIdsKey ? listingIdsKey.split(',') : [];
+    if (ids.length === 0) {
+      setStockById({});
+      setStockFetchState('ready');
+      return;
+    }
+    let cancelled = false;
+    setStockFetchState('loading');
+    void fetchListingStockRows(ids)
+      .then((rows) => {
+        if (cancelled) return;
+        const m: Record<string, ListingStockSnapshot> = {};
+        for (const r of rows) {
+          m[r.id] = { quantity: r.quantity, is_available: r.is_available, title: r.title };
+        }
+        setStockById(m);
+        setStockFetchState('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setStockFetchState('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [listingIdsKey, cartItems.length]);
+
   useEffect(() => {
     if (preorderListingIds.length === 0) return;
     let cancelled = false;
@@ -150,6 +218,17 @@ export default function CheckoutScreen() {
     if (!hasPreorderItems) return true;
     return preorderListingIds.every((lid) => selectedSlots[lid]);
   }, [hasPreorderItems, preorderListingIds, selectedSlots]);
+
+  const stockReady = stockFetchState === 'ready';
+  const checkoutStockError = useMemo(() => {
+    if (stockFetchState === 'error') {
+      return 'Could not verify inventory. Check your connection and try again.';
+    }
+    return checkoutStockBlockingMessage(cartItems, stockById, stockReady);
+  }, [cartItems, stockById, stockFetchState, stockReady]);
+
+  const checkoutBlocked =
+    (cartItems.length > 0 && stockFetchState !== 'ready') || checkoutStockError != null;
 
   const totalShippingCents = 0;
   const subtotalCents = cartItems.reduce((s, i) => s + i.priceCents * i.quantity, 0);
@@ -179,6 +258,21 @@ export default function CheckoutScreen() {
 
     if (hasPreorderItems && !allPreorderSlotsSelected) {
       Alert.alert('Select pickup dates', 'Choose a pickup date for all pre-order items before placing your order.');
+      return;
+    }
+
+    if (cartItems.length > 0 && stockFetchState !== 'ready') {
+      Alert.alert(
+        'Inventory',
+        stockFetchState === 'error'
+          ? 'Could not verify inventory. Check your connection and try again.'
+          : 'Still loading inventory — try again in a moment.',
+      );
+      return;
+    }
+    const stockMsg = checkoutStockBlockingMessage(cartItems, stockById, true);
+    if (stockMsg) {
+      Alert.alert('Cannot place order', stockMsg);
       return;
     }
 
@@ -370,6 +464,8 @@ export default function CheckoutScreen() {
     allPreorderSlotsSelected,
     selectedSlots,
     preorderSlots,
+    stockFetchState,
+    stockById,
   ]);
 
   // ── Empty cart ──
@@ -637,15 +733,28 @@ export default function CheckoutScreen() {
                   </Text>
                 </View>
 
+                {checkoutStockError ? (
+                  <View style={styles.stockErrorBox}>
+                    <Ionicons name="alert-circle-outline" size={20} color={ui.danger} />
+                    <Text style={styles.stockErrorText}>{checkoutStockError}</Text>
+                  </View>
+                ) : null}
+
                 <Pressable
                   style={({ pressed }) => [
                     styles.ctaOuter,
-                    (placingOrder || authLoading || !allPreorderSlotsSelected) && styles.ctaDisabled,
+                    (placingOrder ||
+                      authLoading ||
+                      !allPreorderSlotsSelected ||
+                      checkoutBlocked) &&
+                      styles.ctaDisabled,
                     pressed && styles.ctaOuterPressed,
                   ]}
                   accessibilityRole="button"
                   onPress={() => void placeOrder()}
-                  disabled={placingOrder || authLoading || !allPreorderSlotsSelected}>
+                  disabled={
+                    placingOrder || authLoading || !allPreorderSlotsSelected || checkoutBlocked
+                  }>
                   <View style={styles.ctaInner}>
                     <Text style={styles.ctaText}>Place order</Text>
                     {placingOrder ? (
@@ -967,6 +1076,18 @@ const styles = StyleSheet.create({
     borderColor: ui.border,
   },
   noteText: { flex: 1, fontSize: 13, lineHeight: 20, color: ui.listingBody },
+  stockErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 14,
+    marginTop: 10,
+    backgroundColor: 'rgba(220, 38, 38, 0.08)',
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(220, 38, 38, 0.35)',
+  },
+  stockErrorText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600', color: ui.danger },
   ctaOuter: {
     alignSelf: 'stretch',
     borderRadius: 14,

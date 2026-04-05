@@ -47,6 +47,7 @@ import {
   uploadListingImage,
 } from '@/lib/api';
 import { googlePlacesApiKey, isStripeConfigured, isSupabaseConfigured } from '@/lib/env';
+import { parseOptionalListingQuantity } from '@/lib/listingQuantity';
 import {
   dateForEndTimePicker,
   formatHm,
@@ -163,6 +164,7 @@ export default function SellScreen() {
   const [title, setTitle] = useState('');
   const [productDescription, setProductDescription] = useState('');
   const [price, setPrice] = useState('');
+  const [quantity, setQuantity] = useState('');
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [mime, setMime] = useState('image/jpeg');
@@ -466,6 +468,11 @@ export default function SellScreen() {
       Alert.alert('Check fields', 'Product name and a valid price are required.');
       return;
     }
+    const qtyParsed = parseOptionalListingQuantity(quantity);
+    if (!qtyParsed.ok) {
+      Alert.alert('Quantity', qtyParsed.message);
+      return;
+    }
     if (listingType === 'preorder') {
       if (pickupSlots.length === 0) {
         Alert.alert('Pickup dates required', 'Add at least one pickup date for pre-order listings.');
@@ -495,6 +502,7 @@ export default function SellScreen() {
         seller_id: user.id,
         category,
         listing_type: listingType,
+        quantity: qtyParsed.value,
         pickup_slots: listingType === 'preorder' ? pickupSlots : undefined,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -505,6 +513,7 @@ export default function SellScreen() {
             setTitle('');
             setProductDescription('');
             setPrice('');
+            setQuantity('');
             setImageUri(null);
             setListingType('active');
             setPickupSlots([]);
@@ -1070,6 +1079,18 @@ export default function SellScreen() {
                     <Ionicons name="chevron-down" size={18} color={sell.placeholder} />
                   </Pressable>
                 </View>
+              </View>
+
+              <View style={styles.fieldBlock}>
+                <FieldLabel>Quantity (optional)</FieldLabel>
+                <TextInput
+                  value={quantity}
+                  onChangeText={setQuantity}
+                  placeholder="Available stock"
+                  placeholderTextColor={sell.placeholder}
+                  style={styles.textInput}
+                  keyboardType="number-pad"
+                />
               </View>
 
               <View style={styles.fieldBlock}>

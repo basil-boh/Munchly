@@ -220,6 +220,18 @@ export function ListingCard({
               numberOfLines={1}>
               {marketplaceSellerLabel(listing)}
             </Text>
+            {listing.quantity != null ? (
+              <>
+                <Box width={4} height={4} borderRadius={2} bg={ui.marketCardDot} />
+                <Text
+                  color={listing.quantity === 0 ? ui.danger : ui.marketCardMuted}
+                  fontSize={14}
+                  lineHeight={20}
+                  fontWeight="$semibold">
+                  {listing.quantity === 0 ? 'Sold out' : `${listing.quantity} available`}
+                </Text>
+              </>
+            ) : null}
           </HStack>
         </VStack>
       </Box>
