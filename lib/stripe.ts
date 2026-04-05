@@ -7,6 +7,7 @@
  */
 
 import { stripeApiUrl, isStripeConfigured } from '@/lib/env';
+import { supabase } from '@/lib/supabase';
 
 async function stripeApi<T = any>(
   path: string,
@@ -19,10 +20,26 @@ async function stripeApi<T = any>(
     );
   }
 
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.access_token) {
+    throw new Error('Sign in required for payments.');
+  }
+
   const url = `${stripeApiUrl}${path}`;
+  const extraHeaders =
+    opts.headers && typeof opts.headers === 'object' && !Array.isArray(opts.headers)
+      ? (opts.headers as Record<string, string>)
+      : {};
+  const { headers: _omit, ...rest } = opts;
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...opts,
+    ...rest,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
+      ...extraHeaders,
+    },
   });
 
   const data = await res.json();

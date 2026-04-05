@@ -28,6 +28,7 @@
 require('dotenv').config();
 const express = require('express');
 const Stripe = require('stripe');
+const { createClient } = require('@supabase/supabase-js');
 
 // ────────────────────────────────────────────────────────────
 // 1. CONFIGURATION & VALIDATION
@@ -80,6 +81,43 @@ if (!STRIPE_WEBHOOK_SECRET) {
 const PORT = process.env.PORT || 4242;
 const ROOT_URL = process.env.ROOT_URL || `http://localhost:${PORT}`;
 
+const isProduction = process.env.NODE_ENV === 'production';
+const allowUnauthenticatedApi =
+  !isProduction && process.env.ALLOW_UNAUTHENTICATED_API === 'true';
+
+const SUPABASE_URL = process.env.SUPABASE_URL || '';
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+let supabaseAdmin = null;
+if (!allowUnauthenticatedApi) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+    console.error(
+      '\n' +
+        '┌──────────────────────────────────────────────────────┐\n' +
+        '│  Supabase server credentials missing!                │\n' +
+        '│                                                      │\n' +
+        '│  Set in .env (see .env.example):                    │\n' +
+        '│    SUPABASE_URL                                     │\n' +
+        '│    SUPABASE_SERVICE_ROLE_KEY                        │\n' +
+        '│                                                      │\n' +
+        '│  Dashboard: Project Settings → API                  │\n' +
+        '│  Use the service_role key (server only).            │\n' +
+        '│                                                      │\n' +
+        '│  Local HTML demo only? Set (non-production):         │\n' +
+        '│    ALLOW_UNAUTHENTICATED_API=true                   │\n' +
+        '└──────────────────────────────────────────────────────┘\n'
+    );
+    process.exit(1);
+  }
+  supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+} else if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+  supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+} else {
+  console.warn(
+    '[auth] ALLOW_UNAUTHENTICATED_API is set; Supabase keys missing — /api/* runs without JWT checks.'
+  );
+}
+
 // ────────────────────────────────────────────────────────────
 // 2. STRIPE CLIENT
 // ────────────────────────────────────────────────────────────
@@ -106,7 +144,7 @@ const app = express();
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
@@ -216,6 +254,49 @@ app.post(
 // Parse JSON request bodies for all remaining routes.
 app.use(express.json());
 
+// ── Stripe mobile checkout redirects (browser; no JWT) ──
+app.get('/api/checkout/mobile-return', (req, res) => {
+  const sessionId = req.query.session_id || '';
+  res.redirect(`ember://checkout-complete?session_id=${sessionId}`);
+});
+
+app.get('/api/checkout/mobile-cancel', (_req, res) => {
+  res.redirect('ember://checkout-cancel');
+});
+
+// ────────────────────────────────────────────────────────────
+// Authenticated JSON API (Bearer Supabase access_token from Ember)
+// ────────────────────────────────────────────────────────────
+
+async function requireAuth(req, res, next) {
+  if (allowUnauthenticatedApi) return next();
+  if (!supabaseAdmin) {
+    return res.status(500).json({ error: 'Server authentication is not configured.' });
+  }
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({
+      error: 'Missing or invalid Authorization header. Expected: Bearer <access_token>.',
+    });
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    return res.status(401).json({ error: 'Missing access token.' });
+  }
+  const {
+    data: { user },
+    error,
+  } = await supabaseAdmin.auth.getUser(token);
+  if (error || !user) {
+    return res.status(401).json({ error: 'Invalid or expired session.' });
+  }
+  req.authUser = user;
+  next();
+}
+
+const apiRouter = express.Router();
+apiRouter.use(requireAuth);
+
 // ────────────────────────────────────────────────────────────
 // 6. CONNECTED ACCOUNTS API
 // ────────────────────────────────────────────────────────────
@@ -224,7 +305,7 @@ app.use(express.json());
 // Uses the V2 Accounts API. The platform is responsible for
 // pricing and fee collection (fees_collector & losses_collector
 // are both set to 'application').
-app.post('/api/accounts', async (req, res) => {
+apiRouter.post('/accounts', async (req, res) => {
   try {
     const { displayName, email } = req.body;
 
@@ -299,7 +380,7 @@ app.post('/api/accounts', async (req, res) => {
 // Fetches each account from Stripe to get the latest
 // onboarding and capability status. In production you would
 // cache this or listen for webhook events instead of polling.
-app.get('/api/accounts', async (req, res) => {
+apiRouter.get('/accounts', async (req, res) => {
   try {
     const results = await Promise.all(
       Array.from(connectedAccounts.entries()).map(async ([accountId, meta]) => {
@@ -349,7 +430,7 @@ app.get('/api/accounts', async (req, res) => {
 // ── 6c. Retrieve a single account's status ──
 // Always fetches from Stripe directly (not from the in-memory
 // store) so the status is guaranteed to be current.
-app.get('/api/accounts/:id', async (req, res) => {
+apiRouter.get('/accounts/:id', async (req, res) => {
   try {
     const account = await stripeClient.v2.core.accounts.retrieve(req.params.id, {
       include: ['configuration.recipient', 'requirements'],
@@ -387,7 +468,7 @@ app.get('/api/accounts/:id', async (req, res) => {
 // flow. After completion, Stripe redirects to `return_url`.
 // If the link expires, Stripe redirects to `refresh_url` so
 // you can generate a new link.
-app.post('/api/accounts/:id/account-link', async (req, res) => {
+apiRouter.post('/accounts/:id/account-link', async (req, res) => {
   try {
     const accountId = req.params.id;
 
@@ -427,7 +508,7 @@ app.post('/api/accounts/:id/account-link', async (req, res) => {
 // Products are created on the *platform* account (not on the
 // connected account). We store the connected account ID in the
 // product's metadata so we know which seller owns it.
-app.post('/api/products', async (req, res) => {
+apiRouter.post('/products', async (req, res) => {
   try {
     const { name, description, priceInCents, currency, connectedAccountId } = req.body;
 
@@ -466,7 +547,7 @@ app.post('/api/products', async (req, res) => {
 // ── 7b. List all products with price and seller info ──
 // Expands the default_price so we get the amount and currency
 // in a single API call.
-app.get('/api/products', async (req, res) => {
+apiRouter.get('/products', async (req, res) => {
   try {
     const products = await stripeClient.products.list({
       expand: ['data.default_price'],
@@ -511,7 +592,7 @@ app.get('/api/products', async (req, res) => {
 // When `mobile: true` is passed, the success/cancel URLs point
 // to endpoints that redirect back to the React Native app via
 // the `ember://` deep-link scheme.
-app.post('/api/checkout', async (req, res) => {
+apiRouter.post('/checkout', async (req, res) => {
   try {
     const {
       lineItems,
@@ -600,7 +681,7 @@ app.post('/api/checkout', async (req, res) => {
 // is paid.  Creates one Stripe Transfer per seller, funded by the
 // original charge (source_transaction), so Stripe can automatically
 // reverse them if the charge is later refunded.
-app.post('/api/checkout/transfers', async (req, res) => {
+apiRouter.post('/checkout/transfers', async (req, res) => {
   try {
     const { sessionId, transfers: transferRequests } = req.body;
 
@@ -655,21 +736,8 @@ app.post('/api/checkout/transfers', async (req, res) => {
   }
 });
 
-// ── 8b. Mobile checkout return ──
-// After successful payment, Stripe redirects to this endpoint.
-// We redirect into the React Native app via the ember:// scheme
-// so the app can verify the session and record the order.
-app.get('/api/checkout/mobile-return', (req, res) => {
-  const sessionId = req.query.session_id || '';
-  res.redirect(`ember://checkout-complete?session_id=${sessionId}`);
-});
-
-app.get('/api/checkout/mobile-cancel', (_req, res) => {
-  res.redirect('ember://checkout-cancel');
-});
-
 // ── 8c. Retrieve a Checkout Session (for the success page) ──
-app.get('/api/checkout/session/:id', async (req, res) => {
+apiRouter.get('/checkout/session/:id', async (req, res) => {
   try {
     const session = await stripeClient.checkout.sessions.retrieve(req.params.id);
     res.json({
@@ -687,10 +755,15 @@ app.get('/api/checkout/session/:id', async (req, res) => {
   }
 });
 
+app.use('/api', apiRouter);
+
 // ────────────────────────────────────────────────────────────
 // 9. START SERVER
 // ────────────────────────────────────────────────────────────
 app.listen(PORT, () => {
+  const authLine = allowUnauthenticatedApi
+    ? '│  API auth:     OFF (ALLOW_UNAUTHENTICATED_API)        │\n'
+    : '│  API auth:     Supabase JWT (Bearer)                 │\n';
   console.log(
     '\n' +
       '┌──────────────────────────────────────────────────────┐\n' +
@@ -700,6 +773,7 @@ app.listen(PORT, () => {
       `│  Products:    ${(ROOT_URL + '/products.html').padEnd(37)}│\n` +
       `│  Storefront:  ${(ROOT_URL + '/storefront.html').padEnd(37)}│\n` +
       '├──────────────────────────────────────────────────────┤\n' +
+      authLine +
       '│  Webhook URL: /api/webhooks                         │\n' +
       '└──────────────────────────────────────────────────────┘\n'
   );
