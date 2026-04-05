@@ -22,6 +22,7 @@ export type CartItem = {
   sellerId: string;
   sellerName: string | null;
   storeName: string | null;
+  listingType: 'active' | 'preorder';
 };
 
 type CartContextType = {
@@ -88,6 +89,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           sellerId: listing.seller_id,
           sellerName: listing.seller?.display_name ?? listing.seller?.username ?? null,
           storeName: listing.seller?.store?.name ?? null,
+          listingType: listing.listing_type ?? 'active',
         },
       ];
     });

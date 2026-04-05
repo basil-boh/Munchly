@@ -313,6 +313,30 @@ export function ListingDetailContent({ listing, variant, heroHeight, onCloseShee
 
         <Text style={styles.price}>{formatListingPrice(listing.price_cents)}</Text>
 
+        {listing.listing_type === 'preorder' && (
+          <View style={styles.preorderSection}>
+            <View style={styles.preorderBadgeRow}>
+              <Ionicons name="time-outline" size={16} color={ui.listingAccent} />
+              <Text style={styles.preorderBadgeLabel}>Pre-order</Text>
+            </View>
+            {listing.pickup_slots && listing.pickup_slots.length > 0 && (
+              <View style={styles.preorderSlotsList}>
+                <Text style={styles.preorderSlotsTitle}>Available pickup dates:</Text>
+                {listing.pickup_slots.map((slot) => (
+                  <View key={slot.id} style={styles.preorderSlotRow}>
+                    <Ionicons name="calendar-outline" size={14} color={ui.listingAccent} />
+                    <Text style={styles.preorderSlotText}>
+                      {new Date(slot.pickup_date + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })}
+                      {' · '}
+                      {slot.start_time.slice(0, 5)} – {slot.end_time.slice(0, 5)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+
         <Pressable
           style={({ pressed }) => [styles.addToCartBtn, pressed && styles.addToCartBtnPressed]}
           accessibilityRole="button"
@@ -488,6 +512,46 @@ const styles = StyleSheet.create({
     letterSpacing: -1.2,
     color: ui.listingPrice,
     marginBottom: 18,
+  },
+  preorderSection: {
+    marginBottom: 18,
+    gap: 10,
+  },
+  preorderBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(198, 40, 40, 0.08)',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  preorderBadgeLabel: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: ui.listingAccent,
+    letterSpacing: 0.3,
+  },
+  preorderSlotsList: {
+    gap: 6,
+    paddingLeft: 4,
+  },
+  preorderSlotsTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ui.listingTitle,
+    marginBottom: 2,
+  },
+  preorderSlotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  preorderSlotText: {
+    fontSize: 14,
+    color: ui.listingBody,
+    fontWeight: '500',
   },
   addToCartBtn: {
     flexDirection: 'row',

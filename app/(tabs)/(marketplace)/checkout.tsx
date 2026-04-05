@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
     ActivityIndicator,
     Alert,
@@ -26,9 +26,11 @@ import { useCart, type CartItem } from '@/contexts/CartContext';
 import {
     createOrder,
     ensureUserProfile,
+    fetchPickupSlotsForListing,
     fetchStoreByOwnerId,
     requireAuthedUserId,
 } from '@/lib/api';
+import type { PickupSlot } from '@/lib/types';
 import { isStripeConfigured } from '@/lib/env';
 import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';
 
@@ -118,6 +120,37 @@ export default function CheckoutScreen() {
   const numSellers = sellerGroups.length;
   const hasMultipleSellers = numSellers > 1;
 
+  const hasPreorderItems = cartItems.some((i) => i.listingType === 'preorder');
+  const preorderListingIds = useMemo(
+    () => cartItems.filter((i) => i.listingType === 'preorder').map((i) => i.listingId),
+    [cartItems],
+  );
+
+  const [preorderSlots, setPreorderSlots] = useState<Record<string, PickupSlot[]>>({});
+  const [selectedSlots, setSelectedSlots] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (preorderListingIds.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      const result: Record<string, PickupSlot[]> = {};
+      for (const lid of preorderListingIds) {
+        try {
+          result[lid] = await fetchPickupSlotsForListing(lid);
+        } catch {
+          result[lid] = [];
+        }
+      }
+      if (!cancelled) setPreorderSlots(result);
+    })();
+    return () => { cancelled = true; };
+  }, [preorderListingIds.join(',')]);
+
+  const allPreorderSlotsSelected = useMemo(() => {
+    if (!hasPreorderItems) return true;
+    return preorderListingIds.every((lid) => selectedSlots[lid]);
+  }, [hasPreorderItems, preorderListingIds, selectedSlots]);
+
   const totalShippingCents = 0;
   const subtotalCents = cartItems.reduce((s, i) => s + i.priceCents * i.quantity, 0);
   const taxCents = Math.round((subtotalCents + totalShippingCents) * 0.09);
@@ -144,6 +177,11 @@ export default function CheckoutScreen() {
       return;
     }
 
+    if (hasPreorderItems && !allPreorderSlotsSelected) {
+      Alert.alert('Select pickup dates', 'Choose a pickup date for all pre-order items before placing your order.');
+      return;
+    }
+
     setPlacingOrder(true);
     try {
       const { id: buyerId, email } = await requireAuthedUserId();
@@ -164,6 +202,9 @@ export default function CheckoutScreen() {
         shippingCents: number;
         taxCents: number;
         totalCents: number;
+        pickupDate: string | null;
+        pickupStartTime: string | null;
+        pickupEndTime: string | null;
         items: { listing_id: string; title: string; quantity: number; unit_price_cents: number; image_url: string | null }[];
       }[] = [];
 
@@ -183,6 +224,20 @@ export default function CheckoutScreen() {
           image_url: i.imageUrl,
         }));
 
+        const preorderItem = group.items.find((i) => i.listingType === 'preorder');
+        let pickupDate: string | null = null;
+        let pickupStartTime: string | null = null;
+        let pickupEndTime: string | null = null;
+        if (preorderItem) {
+          const slotId = selectedSlots[preorderItem.listingId];
+          const slot = preorderSlots[preorderItem.listingId]?.find((s) => s.id === slotId);
+          if (slot) {
+            pickupDate = slot.pickup_date;
+            pickupStartTime = slot.start_time;
+            pickupEndTime = slot.end_time;
+          }
+        }
+
         pendingOrders.push({
           buyerId,
           sellerId: group.sellerId,
@@ -192,6 +247,9 @@ export default function CheckoutScreen() {
           shippingCents: groupShipping,
           taxCents: groupTax,
           totalCents: groupTotal,
+          pickupDate,
+          pickupStartTime,
+          pickupEndTime,
           items: orderItems,
         });
 
@@ -283,6 +341,9 @@ export default function CheckoutScreen() {
             tax_cents: po.taxCents,
             total_cents: po.totalCents,
             notes: null,
+            pickup_date: po.pickupDate,
+            pickup_start_time: po.pickupStartTime,
+            pickup_end_time: po.pickupEndTime,
             items: po.items,
           });
         }
@@ -305,6 +366,10 @@ export default function CheckoutScreen() {
     router,
     clearCart,
     hasMultipleSellers,
+    hasPreorderItems,
+    allPreorderSlotsSelected,
+    selectedSlots,
+    preorderSlots,
   ]);
 
   // ── Empty cart ──
@@ -439,7 +504,7 @@ export default function CheckoutScreen() {
                   <View style={styles.stepBadge}>
                     <Text style={styles.stepBadgeText}>1</Text>
                   </View>
-                  <Text style={styles.stepTitle}>Delivery</Text>
+                  <Text style={styles.stepTitle}>Delivery Option</Text>
                 </View>
 
                 <View style={styles.deliveryCard}>
@@ -451,6 +516,60 @@ export default function CheckoutScreen() {
                   <Text style={styles.deliveryCardSub}>Collect from the seller when your order is ready.</Text>
                 </View>
               </View>
+
+              {hasPreorderItems && (
+                <View style={styles.sectionGap}>
+                  <View style={styles.stepRow}>
+                    <View style={styles.stepBadge}>
+                      <Text style={styles.stepBadgeText}>2</Text>
+                    </View>
+                    <Text style={styles.stepTitle}>Pickup Date</Text>
+                  </View>
+
+                  {preorderListingIds.map((lid) => {
+                    const item = cartItems.find((i) => i.listingId === lid);
+                    const slots = preorderSlots[lid] ?? [];
+                    const selected = selectedSlots[lid];
+                    return (
+                      <View key={lid} style={styles.pickupDateCard}>
+                        <Text style={styles.pickupDateItemTitle} numberOfLines={1}>
+                          {item?.title ?? 'Pre-order item'}
+                        </Text>
+                        {slots.length === 0 ? (
+                          <Text style={styles.pickupDateNoSlots}>Loading available dates…</Text>
+                        ) : (
+                          <View style={styles.pickupDateSlots}>
+                            {slots.map((slot) => {
+                              const isSelected = selected === slot.id;
+                              return (
+                                <Pressable
+                                  key={slot.id}
+                                  onPress={() => setSelectedSlots((prev) => ({ ...prev, [lid]: slot.id }))}
+                                  style={[styles.pickupSlotChip, isSelected && styles.pickupSlotChipSelected]}
+                                  accessibilityRole="button">
+                                  <Ionicons
+                                    name={isSelected ? 'radio-button-on' : 'radio-button-off'}
+                                    size={18}
+                                    color={isSelected ? '#FFFFFF' : ui.listingAccent}
+                                  />
+                                  <View style={styles.pickupSlotChipText}>
+                                    <Text style={[styles.pickupSlotChipDate, isSelected && styles.pickupSlotChipDateSelected]}>
+                                      {new Date(slot.pickup_date + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })}
+                                    </Text>
+                                    <Text style={[styles.pickupSlotChipTime, isSelected && styles.pickupSlotChipTimeSelected]}>
+                                      {slot.start_time.slice(0, 5)} – {slot.end_time.slice(0, 5)}
+                                    </Text>
+                                  </View>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
 
               <View style={styles.summaryCard}>
                 <Text style={styles.summaryH3}>Order summary</Text>
@@ -521,12 +640,12 @@ export default function CheckoutScreen() {
                 <Pressable
                   style={({ pressed }) => [
                     styles.ctaOuter,
-                    (placingOrder || authLoading) && styles.ctaDisabled,
+                    (placingOrder || authLoading || !allPreorderSlotsSelected) && styles.ctaDisabled,
                     pressed && styles.ctaOuterPressed,
                   ]}
                   accessibilityRole="button"
                   onPress={() => void placeOrder()}
-                  disabled={placingOrder || authLoading}>
+                  disabled={placingOrder || authLoading || !allPreorderSlotsSelected}>
                   <View style={styles.ctaInner}>
                     <Text style={styles.ctaText}>Place order</Text>
                     {placingOrder ? (
@@ -670,6 +789,66 @@ const styles = StyleSheet.create({
     color: ui.listingTitle,
   },
   deliveryCardSub: { fontSize: 14, lineHeight: 20, color: ui.listingBody, marginTop: 4 },
+  pickupDateCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    gap: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: ui.border,
+    ...Platform.select({
+      ios: { shadowColor: '#201A18', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 12 },
+      android: { elevation: 2 },
+      default: {},
+    }),
+  },
+  pickupDateItemTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: ui.listingTitle,
+  },
+  pickupDateNoSlots: {
+    fontSize: 14,
+    color: ui.textMuted,
+    fontStyle: 'italic',
+  },
+  pickupDateSlots: {
+    gap: 8,
+  },
+  pickupSlotChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: ui.surface,
+    borderWidth: 1,
+    borderColor: ui.border,
+  },
+  pickupSlotChipSelected: {
+    backgroundColor: ui.listingCta,
+    borderColor: ui.listingCta,
+  },
+  pickupSlotChipText: {
+    flex: 1,
+    gap: 2,
+  },
+  pickupSlotChipDate: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: ui.listingTitle,
+  },
+  pickupSlotChipDateSelected: {
+    color: '#FFFFFF',
+  },
+  pickupSlotChipTime: {
+    fontSize: 13,
+    color: ui.textMuted,
+  },
+  pickupSlotChipTimeSelected: {
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
   summaryCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,

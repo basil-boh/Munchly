@@ -158,6 +158,9 @@ export default function CheckoutCompleteScreen() {
               total_cents: po.totalCents,
               notes: null,
               status: 'confirmed',
+              pickup_date: po.pickupDate ?? null,
+              pickup_start_time: po.pickupStartTime ?? null,
+              pickup_end_time: po.pickupEndTime ?? null,
               items: po.items,
             });
           }

@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { TimeModalPicker } from '@/components/TimeModalPicker';
 import * as Haptics from 'expo-haptics';
+import { Calendar, type DateData } from 'react-native-calendars';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -23,6 +25,12 @@ import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchListingById, updateListing, uploadListingImage } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import {
+  dateForEndTimePicker,
+  formatHm,
+  formatHm12h,
+  isPickupEndAfterStart,
+} from '@/lib/pickupSlotTime';
 import { listingFields } from '@/lib/prestoStyle';
 import type { Listing } from '@/lib/types';
 
@@ -55,6 +63,10 @@ export default function EditListingScreen() {
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
   const [mime, setMime] = useState('image/jpeg');
   const [saving, setSaving] = useState(false);
+  const [listingType, setListingType] = useState<'active' | 'preorder'>('active');
+  const [pickupSlots, setPickupSlots] = useState<{ pickup_date: string; start_time: string; end_time: string }[]>([]);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [pendingSlot, setPendingSlot] = useState<{ pickup_date: string; start_time: string; end_time: string } | null>(null);
 
   const load = useCallback(async () => {
     if (!id || !isSupabaseConfigured) {
@@ -92,6 +104,14 @@ export default function EditListingScreen() {
       setPrice(centsToPriceInput(row.price_cents));
       setRemoteImageUrl(row.image_url);
       setLocalImageUri(null);
+      setListingType(row.listing_type ?? 'active');
+      setPickupSlots(
+        (row.pickup_slots ?? []).map((s) => ({
+          pickup_date: s.pickup_date,
+          start_time: s.start_time,
+          end_time: s.end_time,
+        }))
+      );
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : 'Failed to load');
       setListing(null);
@@ -128,6 +148,22 @@ export default function EditListingScreen() {
       Alert.alert('Check fields', 'Title and a valid price are required.');
       return;
     }
+    if (listingType === 'preorder') {
+      if (pickupSlots.length === 0) {
+        Alert.alert('Pickup dates required', 'Add at least one pickup date for pre-order listings.');
+        return;
+      }
+      const invalid = pickupSlots.some(
+        (s) => !isPickupEndAfterStart(s.start_time, s.end_time),
+      );
+      if (invalid) {
+        Alert.alert(
+          'Invalid pickup time',
+          'Each pickup slot needs an end time later than its start time.',
+        );
+        return;
+      }
+    }
     setSaving(true);
     try {
       let imageUrl = listing.image_url;
@@ -139,6 +175,8 @@ export default function EditListingScreen() {
         description: description.trim() || null,
         price_cents: Math.round(priceNum * 100),
         image_url: imageUrl,
+        listing_type: listingType,
+        pickup_slots: listingType === 'preorder' ? pickupSlots : undefined,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
@@ -264,6 +302,231 @@ export default function EditListingScreen() {
           </Pressable>
           <Text style={styles.imageSub}>Leave as-is or pick a new photo to replace it.</Text>
 
+          <Text style={[styles.fieldLabel, styles.fieldSpacer]}>Listing Type</Text>
+          <View style={styles.listingTypeRow}>
+            <Pressable
+              onPress={() => { setListingType('active'); setPickupSlots([]); }}
+              style={[styles.listingTypeBtn, listingType === 'active' && styles.listingTypeBtnActive]}
+              accessibilityRole="button">
+              <Ionicons name="flash-outline" size={16} color={listingType === 'active' ? '#FFFFFF' : sell.headline} />
+              <Text style={[styles.listingTypeBtnText, listingType === 'active' && styles.listingTypeBtnTextActive]}>Active</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setListingType('preorder')}
+              style={[styles.listingTypeBtn, listingType === 'preorder' && styles.listingTypeBtnActive]}
+              accessibilityRole="button">
+              <Ionicons name="time-outline" size={16} color={listingType === 'preorder' ? '#FFFFFF' : sell.headline} />
+              <Text style={[styles.listingTypeBtnText, listingType === 'preorder' && styles.listingTypeBtnTextActive]}>Pre-order</Text>
+            </Pressable>
+          </View>
+
+          {listingType === 'preorder' && (
+            <View style={styles.pickupSlotsSection}>
+              <Text style={[styles.fieldLabel, styles.fieldSpacer]}>Pickup Dates & Times</Text>
+              {pickupSlots.map((slot, idx) => (
+                <View key={idx} style={styles.pickupSlotCard}>
+                  <View style={styles.pickupSlotRow}>
+                    <Ionicons name="calendar-outline" size={16} color={sell.primary} />
+                    <Text style={styles.pickupSlotDate}>
+                      {new Date(slot.pickup_date + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                    </Text>
+                    <Pressable onPress={() => setPickupSlots((prev) => prev.filter((_, i) => i !== idx))} hitSlop={8}>
+                      <Ionicons name="close-circle" size={20} color={sell.muted} />
+                    </Pressable>
+                  </View>
+                  <View style={styles.pickupSlotRow}>
+                    <Ionicons name="time-outline" size={16} color={sell.primary} />
+                    <TimeModalPicker
+                      displayText={formatHm12h(slot.start_time)}
+                      pickerValue={(() => {
+                        const [h, m] = slot.start_time.split(':').map(Number);
+                        const d = new Date();
+                        d.setHours(h, m, 0, 0);
+                        return d;
+                      })()}
+                      minuteInterval={15}
+                      triggerStyle={styles.pickupSlotTimeTrigger}
+                      triggerTextStyle={styles.pickupSlotTimeTriggerText}
+                      onCommit={(date) => {
+                        const newStart = formatHm(date);
+                        setPickupSlots((prev) =>
+                          prev.map((s, i) => {
+                            if (i !== idx) return s;
+                            if (s.end_time.trim() && !isPickupEndAfterStart(newStart, s.end_time)) {
+                              Alert.alert(
+                                'Invalid time',
+                                'End time must be later than start time. Choose a new end time after changing start.',
+                              );
+                              return { ...s, start_time: newStart, end_time: '' };
+                            }
+                            return { ...s, start_time: newStart };
+                          }),
+                        );
+                      }}
+                    />
+                    <Text style={styles.pickupSlotTimeSep}>to</Text>
+                    <TimeModalPicker
+                      key={`slot-end-${idx}-${slot.end_time || 'unset'}`}
+                      displayText={slot.end_time.trim() ? formatHm12h(slot.end_time) : '—'}
+                      pickerValue={dateForEndTimePicker(slot.start_time, slot.end_time)}
+                      minuteInterval={15}
+                      triggerStyle={styles.pickupSlotTimeTrigger}
+                      triggerTextStyle={[
+                        styles.pickupSlotTimeTriggerText,
+                        !slot.end_time.trim() && styles.pickupSlotTimeTriggerTextUnset,
+                      ]}
+                      onCommit={(date) => {
+                        const newEnd = formatHm(date);
+                        setPickupSlots((prev) =>
+                          prev.map((s, i) => {
+                            if (i !== idx) return s;
+                            if (!isPickupEndAfterStart(s.start_time, newEnd)) {
+                              return { ...s, end_time: '' };
+                            }
+                            return { ...s, end_time: newEnd };
+                          }),
+                        );
+                      }}
+                    />
+                  </View>
+                </View>
+              ))}
+
+              {!showCalendar && !pendingSlot && (
+                <Pressable
+                  onPress={() => setShowCalendar(true)}
+                  style={styles.addSlotBtn}
+                  accessibilityRole="button">
+                  <Ionicons name="add-circle-outline" size={20} color={sell.primary} />
+                  <Text style={styles.addSlotBtnText}>Add pickup date</Text>
+                </Pressable>
+              )}
+
+              {showCalendar && (
+                <View style={styles.calendarWrap}>
+                  <Text style={styles.calendarTitle}>Select a date</Text>
+                  <Calendar
+                    minDate={new Date().toISOString().split('T')[0]}
+                    onDayPress={(day: DateData) => {
+                      setPendingSlot({ pickup_date: day.dateString, start_time: '10:00', end_time: '14:00' });
+                      setShowCalendar(false);
+                    }}
+                    theme={{
+                      backgroundColor: '#FFFFFF',
+                      calendarBackground: '#FFFFFF',
+                      todayTextColor: sell.primary,
+                      selectedDayBackgroundColor: sell.primary,
+                      selectedDayTextColor: '#FFFFFF',
+                      arrowColor: sell.primary,
+                      monthTextColor: sell.headline,
+                      textDayFontWeight: '500',
+                      textMonthFontWeight: '700',
+                      textDayHeaderFontWeight: '600',
+                      textDayFontSize: 15,
+                      textMonthFontSize: 16,
+                      textDayHeaderFontSize: 13,
+                    }}
+                  />
+                  <Pressable onPress={() => setShowCalendar(false)} style={styles.calendarCancel}>
+                    <Text style={styles.calendarCancelText}>Cancel</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {pendingSlot && (
+                <View style={styles.timePickerWrap}>
+                  <Text style={styles.timePickerTitle}>
+                    {new Date(pendingSlot.pickup_date + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
+                  </Text>
+                  <Text style={styles.timePickerLabel}>Set pickup window</Text>
+                  <View style={styles.timeFieldsRow}>
+                    <View style={styles.timeFieldCol}>
+                      <Text style={styles.timeFieldLabel}>Start</Text>
+                      <TimeModalPicker
+                        displayText={formatHm12h(pendingSlot.start_time)}
+                        pickerValue={(() => {
+                          const [h, m] = pendingSlot.start_time.split(':').map(Number);
+                          const d = new Date();
+                          d.setHours(h, m, 0, 0);
+                          return d;
+                        })()}
+                        minuteInterval={15}
+                        triggerStyle={styles.timeFieldBtn}
+                        triggerTextStyle={styles.timeFieldValue}
+                        onCommit={(date) => {
+                          const newStart = formatHm(date);
+                          setPendingSlot((s) => {
+                            if (!s) return s;
+                            if (s.end_time.trim() && !isPickupEndAfterStart(newStart, s.end_time)) {
+                              Alert.alert(
+                                'Invalid time',
+                                'End time must be later than start time. Choose a new end time after changing start.',
+                              );
+                              return { ...s, start_time: newStart, end_time: '' };
+                            }
+                            return { ...s, start_time: newStart };
+                          });
+                        }}
+                      />
+                    </View>
+                    <Text style={styles.timeFieldSep}>to</Text>
+                    <View style={styles.timeFieldCol}>
+                      <Text style={styles.timeFieldLabel}>End</Text>
+                      <TimeModalPicker
+                        key={`pending-end-${pendingSlot.end_time || 'unset'}`}
+                        displayText={
+                          pendingSlot.end_time.trim() ? formatHm12h(pendingSlot.end_time) : '—'
+                        }
+                        pickerValue={dateForEndTimePicker(
+                          pendingSlot.start_time,
+                          pendingSlot.end_time,
+                        )}
+                        minuteInterval={15}
+                        triggerStyle={styles.timeFieldBtn}
+                        triggerTextStyle={[
+                          styles.timeFieldValue,
+                          !pendingSlot.end_time.trim() && styles.pickupSlotTimeTriggerTextUnset,
+                        ]}
+                        onCommit={(date) => {
+                          const newEnd = formatHm(date);
+                          setPendingSlot((s) => {
+                            if (!s) return s;
+                            if (!isPickupEndAfterStart(s.start_time, newEnd)) {
+                              return { ...s, end_time: '' };
+                            }
+                            return { ...s, end_time: newEnd };
+                          });
+                        }}
+                      />
+                    </View>
+                  </View>
+                  <View style={styles.iosPickerActions}>
+                    <Pressable
+                      onPress={() => setPendingSlot(null)}
+                      style={styles.iosPickerCancel}>
+                      <Text style={styles.iosPickerCancelText}>Cancel</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        if (!isPickupEndAfterStart(pendingSlot.start_time, pendingSlot.end_time)) {
+                          Alert.alert(
+                            'Invalid time',
+                            'Choose an end time later than the start time before adding this slot.',
+                          );
+                          return;
+                        }
+                        setPickupSlots((prev) => [...prev, pendingSlot]);
+                        setPendingSlot(null);
+                      }}
+                      style={styles.iosPickerDone}>
+                      <Text style={styles.iosPickerDoneText}>Add slot</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
+
           <View style={styles.submitWrap}>
             <Pressable
               onPress={() => void save()}
@@ -382,6 +645,215 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     color: sell.muted,
+  },
+  listingTypeRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 8,
+  },
+  listingTypeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: sell.inputBg,
+    borderWidth: 1,
+    borderColor: sell.border,
+  },
+  listingTypeBtnActive: {
+    backgroundColor: sell.primary,
+    borderColor: sell.primary,
+  },
+  listingTypeBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: sell.headline,
+  },
+  listingTypeBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  pickupSlotsSection: {},
+  pickupSlotCard: {
+    marginTop: 10,
+    backgroundColor: sell.inputBg,
+    borderRadius: 12,
+    padding: 14,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: sell.border,
+  },
+  pickupSlotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  pickupSlotDate: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: sell.headline,
+  },
+  pickupSlotTimeTrigger: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  pickupSlotTimeTriggerText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: sell.primary,
+  },
+  pickupSlotTimeTriggerTextUnset: {
+    color: sell.muted,
+  },
+  pickupSlotTimeSep: {
+    fontSize: 13,
+    color: sell.muted,
+  },
+  addSlotBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: sell.primary,
+    borderStyle: 'dashed',
+  },
+  addSlotBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: sell.primary,
+  },
+  calendarWrap: {
+    marginTop: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: sell.border,
+    overflow: 'hidden',
+  },
+  calendarTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: sell.headline,
+    textAlign: 'center',
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  calendarCancel: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginTop: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: sell.border,
+  },
+  calendarCancelText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: sell.muted,
+  },
+  timePickerWrap: {
+    marginTop: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: sell.border,
+  },
+  timePickerTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: sell.headline,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  timePickerLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: sell.primary,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  timePicker: {
+    height: 150,
+  },
+  timeFieldsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 12,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  timeFieldCol: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  timeFieldLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: sell.muted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  timeFieldBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    backgroundColor: sell.inputBg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: sell.border,
+  },
+  timeFieldValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: sell.headline,
+  },
+  timeFieldSep: {
+    fontSize: 14,
+    color: sell.muted,
+    paddingBottom: 12,
+  },
+  iosPickerActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: sell.border,
+  },
+  iosPickerCancel: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  iosPickerCancelText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: sell.muted,
+  },
+  iosPickerDone: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    backgroundColor: sell.primary,
+    borderRadius: 10,
+  },
+  iosPickerDoneText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   submitWrap: {
     marginTop: 32,

@@ -663,6 +663,10 @@ function RecentOrderRow({ order }: { order: Order }) {
 
   const detailLine = `Order #${order.order_number} · ${formatSgd(order.total_cents)} · ${formatTimeAgo(order.created_at)}`;
 
+  const pickupLine = order.pickup_date
+    ? `Pickup: ${new Date(order.pickup_date + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })}${order.pickup_start_time && order.pickup_end_time ? `, ${order.pickup_start_time.slice(0, 5)}–${order.pickup_end_time.slice(0, 5)}` : ''}`
+    : null;
+
   return (
     <View style={styles.recentOrderRow}>
       {avatarUri ? (
@@ -684,6 +688,11 @@ function RecentOrderRow({ order }: { order: Order }) {
         <Text style={styles.activityMeta} numberOfLines={2}>
           {detailLine}
         </Text>
+        {pickupLine ? (
+          <Text style={styles.pickupMeta} numberOfLines={1}>
+            {pickupLine}
+          </Text>
+        ) : null}
       </View>
     </View>
   );
@@ -1422,6 +1431,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: MUTED,
     marginTop: 2,
+  },
+  pickupMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: ui.listingAccent,
+    marginTop: 3,
   },
   tipCard: {
     backgroundColor: 'rgba(198, 40, 40, 0.08)',

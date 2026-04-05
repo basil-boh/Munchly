@@ -80,6 +80,7 @@ const config: ExpoConfig = {
       },
     ],
     'expo-font',
+    '@react-native-community/datetimepicker',
   ],
   experiments: {
     typedRoutes: true,

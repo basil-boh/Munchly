@@ -149,6 +149,13 @@ export function ListingCard({
                 onToggleListingSave?.(listing);
               }}
             />
+
+            {listing.listing_type === 'preorder' && (
+              <View style={styles.preorderBadge}>
+                <Ionicons name="time-outline" size={12} color="#FFFFFF" />
+                <RNText style={styles.preorderBadgeText}>Pre-order</RNText>
+              </View>
+            )}
           </View>
         </Box>
 
@@ -274,5 +281,24 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     letterSpacing: 0.15,
+  },
+  preorderBadge: {
+    position: 'absolute',
+    top: 16,
+    left: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: ui.listingAccent,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    zIndex: 3,
+  },
+  preorderBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
   },
 });

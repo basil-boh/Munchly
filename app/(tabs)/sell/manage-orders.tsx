@@ -691,6 +691,16 @@ export default function ManageOrdersScreen() {
                       <Text style={styles.statusLine}>{activeStatusLabel(order.status)}</Text>
                       <Text style={styles.orderId}>Order #{order.order_number}</Text>
 
+                      {order.pickup_date ? (
+                        <View style={styles.pickupInfoRow}>
+                          <Ionicons name="calendar-outline" size={15} color={BUTTON} />
+                          <Text style={styles.pickupInfoText}>
+                            Pickup: {new Date(order.pickup_date + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })}
+                            {order.pickup_start_time && order.pickup_end_time ? `, ${order.pickup_start_time.slice(0, 5)}–${order.pickup_end_time.slice(0, 5)}` : ''}
+                          </Text>
+                        </View>
+                      ) : null}
+
                       <View style={styles.lineItems}>
                         {(order.items ?? []).map((item) => (
                           <View key={item.id} style={styles.lineItem}>
@@ -818,6 +828,16 @@ export default function ManageOrdersScreen() {
                       </View>
                       <Text style={styles.statusLineReady}>{readyStatusLine(order)}</Text>
                       <Text style={styles.orderId}>Order #{order.order_number}</Text>
+
+                      {order.pickup_date ? (
+                        <View style={styles.pickupInfoRow}>
+                          <Ionicons name="calendar-outline" size={15} color={BUTTON} />
+                          <Text style={styles.pickupInfoText}>
+                            Pickup: {new Date(order.pickup_date + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })}
+                            {order.pickup_start_time && order.pickup_end_time ? `, ${order.pickup_start_time.slice(0, 5)}–${order.pickup_end_time.slice(0, 5)}` : ''}
+                          </Text>
+                        </View>
+                      ) : null}
 
                       <View style={styles.lineItems}>
                         {(order.items ?? []).map((item) => (
@@ -1092,6 +1112,12 @@ export default function ManageOrdersScreen() {
                                 {historySubtitle(order)}
                               </Text>
                               <Text style={styles.histOrderMeta}>{metaStr}</Text>
+                              {order.pickup_date ? (
+                                <Text style={styles.histPickupMeta} numberOfLines={1}>
+                                  Pickup: {new Date(order.pickup_date + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })}
+                                  {order.pickup_start_time && order.pickup_end_time ? `, ${order.pickup_start_time.slice(0, 5)}–${order.pickup_end_time.slice(0, 5)}` : ''}
+                                </Text>
+                              ) : null}
                             </View>
                           </View>
                           <View style={styles.histOrderFooter}>
@@ -1621,6 +1647,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: MUTED,
+  },
+  pickupInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    backgroundColor: 'rgba(242, 107, 56, 0.08)',
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+  },
+  pickupInfoText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: BUTTON,
   },
   orderRowHeader: {
     flexDirection: 'row',
@@ -2187,6 +2229,12 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: '500',
     color: HIST_BODY_MUTED,
+  },
+  histPickupMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: BUTTON,
+    marginTop: 3,
   },
   histOrderFooter: {
     flexDirection: 'row',

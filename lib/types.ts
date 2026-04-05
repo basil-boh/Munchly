@@ -1,3 +1,13 @@
+export type ListingType = 'active' | 'preorder';
+
+export type PickupSlot = {
+  id: string;
+  listing_id: string;
+  pickup_date: string;
+  start_time: string;
+  end_time: string;
+};
+
 export type Listing = {
   id: string;
   seller_id: string;
@@ -7,7 +17,9 @@ export type Listing = {
   image_url: string;
   category: string;
   is_available: boolean;
+  listing_type: ListingType;
   created_at: string;
+  pickup_slots?: PickupSlot[];
   seller?: {
     display_name: string | null;
     avatar_url: string | null;
@@ -123,6 +135,9 @@ export type Order = {
   tax_cents: number;
   total_cents: number;
   notes: string | null;
+  pickup_date: string | null;
+  pickup_start_time: string | null;
+  pickup_end_time: string | null;
   created_at: string;
   updated_at: string;
   items?: OrderItem[];

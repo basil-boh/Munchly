@@ -11,9 +11,11 @@ import type {
   FamilyMenuNight,
   Listing,
   ListingMapPin,
+  ListingType,
   Order,
   OrderItem,
   OrderStatus,
+  PickupSlot,
   SavedListing,
   Store,
 } from '@/lib/types';
@@ -50,7 +52,8 @@ export async function ensureUserProfile(userId: string, displayNameFallback: str
 }
 
 function normalizeListingSeller(row: Record<string, unknown>): Listing {
-  const { seller: rawSeller, ...rest } = row;
+  const { seller: rawSeller, listing_pickup_slots: rawSlots, ...rest } = row;
+  const pickup_slots: PickupSlot[] = Array.isArray(rawSlots) ? (rawSlots as PickupSlot[]) : [];
   let seller: Listing['seller'] = null;
   if (rawSeller != null) {
     const raw = Array.isArray(rawSeller) ? rawSeller[0] : rawSeller;
@@ -97,7 +100,7 @@ function normalizeListingSeller(row: Record<string, unknown>): Listing {
       };
     }
   }
-  return { ...(rest as Listing), seller };
+  return { ...(rest as Listing), seller, pickup_slots };
 }
 
 /** PostgREST / Auth errors for UI; works when `instanceof Error` is false (e.g. some RN throws). */
@@ -135,7 +138,8 @@ const LISTING_SELLER_EMBED = `
           location_lat,
           location_lng
         )
-      )
+      ),
+      listing_pickup_slots (*)
     `;
 
 /** Same seller+store shape for saved_listings → listing embed. */
@@ -212,6 +216,8 @@ export async function createListing(input: {
   image_url: string;
   seller_id: string;
   category?: string;
+  listing_type?: ListingType;
+  pickup_slots?: { pickup_date: string; start_time: string; end_time: string }[];
 }) {
   const { data, error } = await supabase
     .from('listings')
@@ -222,10 +228,23 @@ export async function createListing(input: {
       image_url: input.image_url,
       seller_id: input.seller_id,
       category: input.category || 'Meals',
+      listing_type: input.listing_type || 'active',
     })
     .select('*')
     .single();
   if (error) throw error;
+
+  if (input.listing_type === 'preorder' && input.pickup_slots && input.pickup_slots.length > 0) {
+    const slotRows = input.pickup_slots.map((s) => ({
+      listing_id: data.id,
+      pickup_date: s.pickup_date,
+      start_time: s.start_time,
+      end_time: s.end_time,
+    }));
+    const { error: slotErr } = await supabase.from('listing_pickup_slots').insert(slotRows);
+    if (slotErr) throw slotErr;
+  }
+
   return data as Listing;
 }
 
@@ -248,6 +267,8 @@ export async function updateListing(
     description: string | null;
     price_cents: number;
     image_url: string;
+    listing_type?: ListingType;
+    pickup_slots?: { pickup_date: string; start_time: string; end_time: string }[];
   }
 ): Promise<Listing> {
   const { data, error } = await supabase
@@ -257,12 +278,40 @@ export async function updateListing(
       description: input.description,
       price_cents: input.price_cents,
       image_url: input.image_url,
+      ...(input.listing_type ? { listing_type: input.listing_type } : {}),
     })
     .eq('id', listingId)
     .select('*')
     .single();
   if (error) throw error;
+
+  if (input.listing_type != null) {
+    await supabase.from('listing_pickup_slots').delete().eq('listing_id', listingId);
+    if (input.listing_type === 'preorder' && input.pickup_slots && input.pickup_slots.length > 0) {
+      const slotRows = input.pickup_slots.map((s) => ({
+        listing_id: listingId,
+        pickup_date: s.pickup_date,
+        start_time: s.start_time,
+        end_time: s.end_time,
+      }));
+      const { error: slotErr } = await supabase.from('listing_pickup_slots').insert(slotRows);
+      if (slotErr) throw slotErr;
+    }
+  }
+
   return data as Listing;
+}
+
+/** Fetch pickup slots for a given listing (used in checkout for preorder items). */
+export async function fetchPickupSlotsForListing(listingId: string): Promise<PickupSlot[]> {
+  const { data, error } = await supabase
+    .from('listing_pickup_slots')
+    .select('*')
+    .eq('listing_id', listingId)
+    .order('pickup_date', { ascending: true })
+    .order('start_time', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as PickupSlot[];
 }
 
 /** Removes listing from the marketplace (soft delete). */
@@ -851,6 +900,9 @@ export async function createOrder(input: {
   total_cents: number;
   notes: string | null;
   status?: OrderStatus;
+  pickup_date?: string | null;
+  pickup_start_time?: string | null;
+  pickup_end_time?: string | null;
   items: { listing_id: string; title: string; quantity: number; unit_price_cents: number; image_url: string | null }[];
 }): Promise<Order> {
   const { data: order, error } = await supabase
@@ -866,6 +918,9 @@ export async function createOrder(input: {
       total_cents: input.total_cents,
       notes: input.notes,
       ...(input.status ? { status: input.status } : {}),
+      ...(input.pickup_date ? { pickup_date: input.pickup_date } : {}),
+      ...(input.pickup_start_time ? { pickup_start_time: input.pickup_start_time } : {}),
+      ...(input.pickup_end_time ? { pickup_end_time: input.pickup_end_time } : {}),
     })
     .select('*')
     .single();
