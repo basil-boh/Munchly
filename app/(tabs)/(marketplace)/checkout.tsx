@@ -256,6 +256,14 @@ export default function CheckoutScreen() {
       return;
     }
 
+    if (cartItems.some((i) => i.sellerId === user.id)) {
+      Alert.alert(
+        'Cannot purchase your own listing',
+        'Remove items you are selling from your cart to continue.',
+      );
+      return;
+    }
+
     if (hasPreorderItems && !allPreorderSlotsSelected) {
       Alert.alert('Select pickup dates', 'Choose a pickup date for all pre-order items before placing your order.');
       return;

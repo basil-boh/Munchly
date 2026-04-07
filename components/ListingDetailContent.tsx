@@ -324,6 +324,10 @@ export function ListingDetailContent({
   }, [user, listing, saved, router]);
 
   const addToCart = useCallback(() => {
+    if (user?.id && listing.seller_id === user.id) {
+      Alert.alert('Your listing', 'You can’t purchase your own listing.');
+      return;
+    }
     addItem(listing);
     const newQty = (cartItems.find((i) => i.listingId === listing.id)?.quantity ?? 0) + 1;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -333,7 +337,7 @@ export function ListingDetailContent({
       cartCount: itemCount + 1,
       imageUrl: listing.image_url ?? null,
     });
-  }, [addItem, listing, cartItems, itemCount, onAddedToCart]);
+  }, [addItem, listing, cartItems, itemCount, onAddedToCart, user?.id]);
 
   return (
     <View style={styles.toastRoot}>
@@ -445,14 +449,24 @@ export function ListingDetailContent({
           </View>
         )}
 
-        <Pressable
-          style={({ pressed }) => [styles.addToCartBtn, pressed && styles.addToCartBtnPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Add to cart"
-          onPress={addToCart}>
-          <Ionicons name="cart-outline" size={20} color="#FFFFFF" />
-          <Text style={styles.addToCartText}>Add to cart</Text>
-        </Pressable>
+        {isOwnListing ? (
+          <View
+            style={styles.addToCartBtnOwn}
+            accessibilityRole="text"
+            accessibilityLabel="Your listing — you cannot add your own listing to the cart">
+            <Ionicons name="storefront-outline" size={20} color={ui.listingBody} />
+            <Text style={styles.addToCartTextOwn}>Your listing</Text>
+          </View>
+        ) : (
+          <Pressable
+            style={({ pressed }) => [styles.addToCartBtn, pressed && styles.addToCartBtnPressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Add to cart"
+            onPress={addToCart}>
+            <Ionicons name="cart-outline" size={20} color="#FFFFFF" />
+            <Text style={styles.addToCartText}>Add to cart</Text>
+          </Pressable>
+        )}
 
         <View style={styles.sellerRow}>
           {listing.seller?.avatar_url ? (
@@ -839,6 +853,25 @@ const styles = StyleSheet.create({
   addToCartBtnPressed: {
     opacity: 0.92,
     transform: [{ scale: 0.99 }],
+  },
+  addToCartBtnOwn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: ui.surface2,
+    borderRadius: 14,
+    paddingVertical: 15,
+    paddingHorizontal: 22,
+    marginBottom: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: ui.listingDivider,
+  },
+  addToCartTextOwn: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: ui.listingBody,
   },
   addToCartText: {
     fontSize: 16,

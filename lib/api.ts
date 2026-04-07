@@ -941,6 +941,10 @@ export async function createOrder(input: {
   pickup_end_time?: string | null;
   items: { listing_id: string; title: string; quantity: number; unit_price_cents: number; image_url: string | null }[];
 }): Promise<Order> {
+  if (input.buyer_id === input.seller_id) {
+    throw new Error('You cannot purchase your own listing.');
+  }
+
   const { data: order, error } = await supabase
     .from('orders')
     .insert({

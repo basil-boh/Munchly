@@ -133,6 +133,19 @@ export default function CheckoutCompleteScreen() {
 
           await ensureUserProfile(authedBuyerId, 'You');
 
+          if (
+            Array.isArray(pendingOrders) &&
+            pendingOrders.some(
+              (po: { buyerId: string; sellerId: string }) => po.buyerId === po.sellerId,
+            )
+          ) {
+            await AsyncStorage.removeItem(doneKey);
+            await AsyncStorage.removeItem(`${PENDING_CHECKOUT_PREFIX}${sessionId}`);
+            setPhase('error');
+            setErrorMessage('You cannot purchase your own listing.');
+            return;
+          }
+
           // ── Create transfers to each seller (best-effort) ──
           if (Array.isArray(sellerAllocations) && sellerAllocations.length > 0) {
             try {
@@ -205,6 +218,13 @@ export default function CheckoutCompleteScreen() {
           }
 
           await ensureUserProfile(buyerId, 'You');
+
+          if (buyerId === sellerId) {
+            await AsyncStorage.removeItem(doneKey);
+            setPhase('error');
+            setErrorMessage('You cannot purchase your own listing.');
+            return;
+          }
 
           const subtotalCents = Number.parseInt(m.subtotal_cents ?? '', 10);
           const shippingCents = Number.parseInt(m.shipping_cents ?? '', 10);

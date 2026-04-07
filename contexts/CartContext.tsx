@@ -8,7 +8,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Alert } from 'react-native';
 
+import { useAuth } from '@/contexts/AuthContext';
 import type { Listing } from '@/lib/types';
 
 const CART_STORAGE_KEY = '@ember/cart';
@@ -48,6 +50,7 @@ const CartContext = createContext<CartContextType>({
 });
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
   const [items, setItems] = useState<CartItem[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -71,6 +74,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items, loaded]);
 
   const addItem = useCallback((listing: Listing, quantity = 1) => {
+    if (user?.id && listing.seller_id === user.id) {
+      Alert.alert('Your listing', 'You can’t purchase your own listing.');
+      return;
+    }
     setItems((prev) => {
       const idx = prev.findIndex((i) => i.listingId === listing.id);
       if (idx >= 0) {
@@ -93,7 +100,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         },
       ];
     });
-  }, []);
+  }, [user?.id]);
 
   const removeItem = useCallback((listingId: string) => {
     setItems((prev) => prev.filter((i) => i.listingId !== listingId));
