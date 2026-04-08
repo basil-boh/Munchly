@@ -1156,6 +1156,19 @@ export async function fetchSellerOrders(
   return (data ?? []).map((r) => normalizeOrder(r as Record<string, unknown>));
 }
 
+/** Fetch one seller order by id (includes buyer + items payload). */
+export async function fetchSellerOrderById(sellerId: string, orderId: string): Promise<Order | null> {
+  const { data, error } = await supabase
+    .from('orders')
+    .select(ORDER_SELECT)
+    .eq('seller_id', sellerId)
+    .eq('id', orderId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return normalizeOrder(data as Record<string, unknown>);
+}
+
 /** Count of orders in actionable statuses (pending / confirmed / preparing / ready). */
 export async function fetchSellerActiveOrderCount(sellerId: string): Promise<number> {
   const { count, error } = await supabase

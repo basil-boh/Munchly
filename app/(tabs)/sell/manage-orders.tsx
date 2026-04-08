@@ -1060,7 +1060,12 @@ export default function ManageOrdersScreen() {
                     const cancelled = order.status === 'cancelled';
 
                     return (
-                      <View key={order.id} style={styles.histOrderCard}>
+                      <Pressable
+                        key={order.id}
+                        onPress={() => router.push(`/sell/order-details/${order.id}`)}
+                        style={({ pressed }) => [styles.histOrderCard, pressed && styles.histOrderCardPressed]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View details for order ${order.order_number}`}>
                         <View style={styles.histOrderMain}>
                           <View style={styles.histOrderRow}>
                             {order.buyer?.avatar_url ? (
@@ -1124,7 +1129,10 @@ export default function ManageOrdersScreen() {
                             <Text style={cancelled ? styles.histPriceStruck : styles.histPriceBold}>
                               {formatSgd(order.total_cents)}
                             </Text>
-                            <Pressable style={cancelled ? styles.histViewDetailsMuted : styles.histViewDetails} accessibilityRole="button">
+                            <Pressable
+                              onPress={() => router.push(`/sell/order-details/${order.id}`)}
+                              style={cancelled ? styles.histViewDetailsMuted : styles.histViewDetails}
+                              accessibilityRole="button">
                               <Text
                                 style={cancelled ? styles.histViewDetailsTextMuted : styles.histViewDetailsText}>
                                 View details
@@ -1137,7 +1145,7 @@ export default function ManageOrdersScreen() {
                             </Pressable>
                           </View>
                         </View>
-                      </View>
+                      </Pressable>
                     );
                   })
                 )}
@@ -2118,6 +2126,10 @@ const styles = StyleSheet.create({
       android: { elevation: 2 },
       default: {},
     }),
+  },
+  histOrderCardPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.995 }],
   },
   histOrderMain: {
     gap: 14,
