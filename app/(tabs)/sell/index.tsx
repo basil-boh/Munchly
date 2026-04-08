@@ -41,6 +41,7 @@ import {
   createStore,
   fetchActiveListingCountForSeller,
   fetchMyStore,
+  fetchSellerActiveOrderCount,
   fetchSellerStats,
   MAX_LISTING_IMAGES,
   updateStore,
@@ -176,6 +177,7 @@ export default function SellScreen() {
   const [pendingSlot, setPendingSlot] = useState<{ pickup_date: string; start_time: string; end_time: string } | null>(null);
   const [activeListingCount, setActiveListingCount] = useState<number | null>(null);
   const [totalRevenueCents, setTotalRevenueCents] = useState<number | null>(null);
+  const [activeOrderCount, setActiveOrderCount] = useState<number>(0);
 
   // Stripe Connect state
   const [stripeStatus, setStripeStatus] = useState<StripeAccountStatus | null>(null);
@@ -279,6 +281,18 @@ export default function SellScreen() {
     }
   }, [user?.id]);
 
+  const loadActiveOrderCount = useCallback(async () => {
+    if (!user?.id || !isSupabaseConfigured) {
+      setActiveOrderCount(0);
+      return;
+    }
+    try {
+      setActiveOrderCount(await fetchSellerActiveOrderCount(user.id));
+    } catch {
+      setActiveOrderCount(0);
+    }
+  }, [user?.id]);
+
   const loadStore = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
       setMyStore(null);
@@ -317,7 +331,8 @@ export default function SellScreen() {
       void loadStore();
       void loadActiveListingCount();
       void loadTotalSales();
-    }, [loadStore, loadActiveListingCount, loadTotalSales])
+      void loadActiveOrderCount();
+    }, [loadStore, loadActiveListingCount, loadTotalSales, loadActiveOrderCount])
   );
 
   // Refresh Stripe status whenever the store loads/changes.
@@ -885,11 +900,18 @@ export default function SellScreen() {
           <Pressable
             onPress={() => router.push('/sell/manage-orders')}
             accessibilityRole="button"
-            accessibilityLabel="Manage orders"
+            accessibilityLabel={`Manage orders${activeOrderCount > 0 ? `, ${activeOrderCount} active` : ''}`}
             style={({ pressed }) => [styles.quickActionChip, pressed && { opacity: 0.88 }]}>
             <Ionicons name="receipt-outline" size={16} color={sell.primary} />
             <GSText style={styles.quickActionText}>Orders</GSText>
             <Ionicons name="chevron-forward" size={14} color={sell.placeholder} />
+            {activeOrderCount > 0 ? (
+              <View style={styles.orderBadge}>
+                <RNText style={styles.orderBadgeText}>
+                  {activeOrderCount > 99 ? '99+' : String(activeOrderCount)}
+                </RNText>
+              </View>
+            ) : null}
           </Pressable>
         </View>
 
@@ -1650,6 +1672,7 @@ const styles = StyleSheet.create({
   },
   quickActionChip: {
     flex: 1,
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -1675,6 +1698,24 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: sell.headline,
+  },
+  orderBadge: {
+    position: 'absolute',
+    top: -7,
+    left: -7,
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#DC2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  orderBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    lineHeight: 14,
   },
   sectionGap: {
     height: 32,

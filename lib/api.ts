@@ -1156,6 +1156,17 @@ export async function fetchSellerOrders(
   return (data ?? []).map((r) => normalizeOrder(r as Record<string, unknown>));
 }
 
+/** Count of orders in actionable statuses (pending / confirmed / preparing / ready). */
+export async function fetchSellerActiveOrderCount(sellerId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('orders')
+    .select('id', { count: 'exact', head: true })
+    .eq('seller_id', sellerId)
+    .in('status', ['pending', 'confirmed', 'preparing', 'ready']);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<Order> {
   const { data, error } = await supabase
     .from('orders')
