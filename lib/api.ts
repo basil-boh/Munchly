@@ -82,8 +82,42 @@ export async function fetchListingStockRows(listingIds: string[]): Promise<Listi
   }));
 }
 
+/** Max photos per listing (publish + edit). */
+export const MAX_LISTING_IMAGES = 10;
+
+function listingImageUrlsFromRow(row: Record<string, unknown>): string[] {
+  const raw = row.listing_images;
+  const fallbackUrl =
+    typeof row.image_url === 'string' && row.image_url.trim() ? row.image_url.trim() : '';
+  const fallback = fallbackUrl ? [fallbackUrl] : [];
+  if (!Array.isArray(raw) || raw.length === 0) return fallback;
+  const rows = raw
+    .map((r) => {
+      if (!r || typeof r !== 'object') return null;
+      const o = r as Record<string, unknown>;
+      const posRaw = o.position;
+      const pos = typeof posRaw === 'number' ? posRaw : Number(posRaw);
+      const url = typeof o.image_url === 'string' ? o.image_url.trim() : '';
+      return { pos: Number.isFinite(pos) ? pos : 0, url };
+    })
+    .filter((x): x is { pos: number; url: string } => x != null && x.url.length > 0)
+    .sort((a, b) => a.pos - b.pos);
+  const urls = rows.map((r) => r.url);
+  return urls.length > 0 ? urls : fallback;
+}
+
+async function replaceListingImages(listingId: string, urls: string[]): Promise<void> {
+  const { error: delErr } = await supabase.from('listing_images').delete().eq('listing_id', listingId);
+  if (delErr) throw delErr;
+  if (urls.length === 0) return;
+  const rows = urls.map((image_url, position) => ({ listing_id: listingId, image_url, position }));
+  const { error: insErr } = await supabase.from('listing_images').insert(rows);
+  if (insErr) throw insErr;
+}
+
 function normalizeListingSeller(row: Record<string, unknown>): Listing {
-  const { seller: rawSeller, listing_pickup_slots: rawSlots, ...rest } = row;
+  const { seller: rawSeller, listing_pickup_slots: rawSlots, listing_images: _listingImages, ...rest } =
+    row;
   const pickup_slots: PickupSlot[] = Array.isArray(rawSlots) ? (rawSlots as PickupSlot[]) : [];
   let seller: Listing['seller'] = null;
   if (rawSeller != null) {
@@ -131,7 +165,8 @@ function normalizeListingSeller(row: Record<string, unknown>): Listing {
       };
     }
   }
-  const base = { ...(rest as Listing), seller, pickup_slots };
+  const image_urls = listingImageUrlsFromRow(row);
+  const base = { ...(rest as Listing), seller, pickup_slots, image_urls };
   return { ...base, quantity: coerceListingQuantity((row as Record<string, unknown>).quantity) };
 }
 
@@ -171,6 +206,7 @@ const LISTING_SELLER_EMBED = `
           location_lng
         )
       ),
+      listing_images!listing_images_listing_id_fkey ( id, image_url, position ),
       listing_pickup_slots (*)
     `;
 
@@ -187,7 +223,8 @@ const SAVED_LISTING_SELLER_EMBED = `
             location_lat,
             location_lng
           )
-        )
+        ),
+        listing_images!listing_images_listing_id_fkey ( id, image_url, position )
       `;
 
 export async function fetchListings(): Promise<Listing[]> {
@@ -245,20 +282,27 @@ export async function createListing(input: {
   title: string;
   description: string;
   price_cents: number;
-  image_url: string;
+  image_urls: string[];
   seller_id: string;
   category?: string;
   listing_type?: ListingType;
   quantity?: number | null;
   pickup_slots?: { pickup_date: string; start_time: string; end_time: string }[];
 }) {
+  if (!input.image_urls?.length) {
+    throw new Error('At least one image is required.');
+  }
+  if (input.image_urls.length > MAX_LISTING_IMAGES) {
+    throw new Error(`At most ${MAX_LISTING_IMAGES} images per listing.`);
+  }
+  const cover = input.image_urls[0];
   const { data, error } = await supabase
     .from('listings')
     .insert({
       title: input.title,
       description: input.description || null,
       price_cents: input.price_cents,
-      image_url: input.image_url,
+      image_url: cover,
       seller_id: input.seller_id,
       category: input.category || 'Meals',
       listing_type: input.listing_type || 'active',
@@ -267,6 +311,8 @@ export async function createListing(input: {
     .select('*')
     .single();
   if (error) throw error;
+
+  await replaceListingImages(data.id as string, input.image_urls);
 
   if (input.listing_type === 'preorder' && input.pickup_slots && input.pickup_slots.length > 0) {
     const slotRows = input.pickup_slots.map((s) => ({
@@ -279,7 +325,9 @@ export async function createListing(input: {
     if (slotErr) throw slotErr;
   }
 
-  return data as Listing;
+  const full = await fetchListingById(data.id as string);
+  if (full) return full;
+  return { ...data, image_urls: input.image_urls } as Listing;
 }
 
 /** Active (`is_available`) listings for the signed-in seller’s dashboard. */
@@ -300,26 +348,33 @@ export async function updateListing(
     title: string;
     description: string | null;
     price_cents: number;
-    image_url: string;
+    image_urls: string[];
     listing_type?: ListingType;
     quantity?: number | null;
     pickup_slots?: { pickup_date: string; start_time: string; end_time: string }[];
   }
 ): Promise<Listing> {
-  const { data, error } = await supabase
+  if (!input.image_urls?.length) {
+    throw new Error('At least one image is required.');
+  }
+  if (input.image_urls.length > MAX_LISTING_IMAGES) {
+    throw new Error(`At most ${MAX_LISTING_IMAGES} images per listing.`);
+  }
+  const cover = input.image_urls[0];
+  const { error } = await supabase
     .from('listings')
     .update({
       title: input.title,
       description: input.description,
       price_cents: input.price_cents,
-      image_url: input.image_url,
+      image_url: cover,
       quantity: input.quantity ?? null,
       ...(input.listing_type ? { listing_type: input.listing_type } : {}),
     })
-    .eq('id', listingId)
-    .select('*')
-    .single();
+    .eq('id', listingId);
   if (error) throw error;
+
+  await replaceListingImages(listingId, input.image_urls);
 
   if (input.listing_type != null) {
     await supabase.from('listing_pickup_slots').delete().eq('listing_id', listingId);
@@ -335,7 +390,9 @@ export async function updateListing(
     }
   }
 
-  return data as Listing;
+  const updated = await fetchListingById(listingId);
+  if (!updated) throw new Error('Listing not found after update.');
+  return updated;
 }
 
 /** Fetch pickup slots for a given listing (used in checkout for preorder items). */

@@ -3,16 +3,18 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
     Animated,
+    FlatList,
     Platform,
     Pressable,
     StyleSheet,
     Text,
     TextInput,
+    useWindowDimensions,
     View,
     type ViewStyle,
 } from 'react-native';
@@ -223,6 +225,7 @@ export function ListingDetailContent({
   onReviewChanged,
 }: Props) {
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
   const { user } = useAuth();
   const { addItem, items: cartItems, itemCount } = useCart();
   const [saved, setSaved] = useState(false);
@@ -235,6 +238,15 @@ export function ListingDetailContent({
   const existingReview = reviews?.find((r) => r.reviewer_id === user?.id) ?? null;
   const isOwnListing = user?.id === listing.seller_id;
   const canReview = !isOwnListing && hasPurchased === true;
+
+  const galleryUrls = useMemo(
+    () => (listing.image_urls?.length ? listing.image_urls : [listing.image_url]),
+    [listing.image_urls, listing.image_url],
+  );
+  const [heroIndex, setHeroIndex] = useState(0);
+  useEffect(() => {
+    setHeroIndex(0);
+  }, [listing.id]);
 
   useEffect(() => {
     if (existingReview) {
@@ -335,16 +347,46 @@ export function ListingDetailContent({
       title: listing.title,
       quantity: newQty,
       cartCount: itemCount + 1,
-      imageUrl: listing.image_url ?? null,
+      imageUrl: galleryUrls[0] ?? listing.image_url ?? null,
     });
-  }, [addItem, listing, cartItems, itemCount, onAddedToCart, user?.id]);
+  }, [addItem, listing, cartItems, itemCount, onAddedToCart, user?.id, galleryUrls]);
 
   return (
     <View style={styles.toastRoot}>
       {variant === 'sheet' && onCloseSheet ? <ListingSheetDismiss onPress={onCloseSheet} /> : null}
 
       <View style={[styles.heroWrap, { height: heroHeight, backgroundColor: ui.listingHeroBg }]}>
-        <Image source={{ uri: listing.image_url }} style={StyleSheet.absoluteFillObject} contentFit="cover" />
+        <FlatList
+          data={galleryUrls}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={(uri, index) => `${listing.id}-gallery-${index}-${uri.slice(-12)}`}
+          onMomentumScrollEnd={(e) => {
+            const x = e.nativeEvent.contentOffset.x;
+            const page = Math.round(x / Math.max(1, windowWidth));
+            setHeroIndex(Math.min(Math.max(0, page), galleryUrls.length - 1));
+          }}
+          renderItem={({ item: uri }) => (
+            <Image
+              source={{ uri }}
+              style={{ width: windowWidth, height: heroHeight }}
+              contentFit="cover"
+            />
+          )}
+          getItemLayout={(_, index) => ({
+            length: windowWidth,
+            offset: windowWidth * index,
+            index,
+          })}
+        />
+        {galleryUrls.length > 1 ? (
+          <View style={styles.heroDots} pointerEvents="none">
+            {galleryUrls.map((_, i) => (
+              <View key={`dot-${i}`} style={[styles.heroDot, i === heroIndex && styles.heroDotActive]} />
+            ))}
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.panel}>
@@ -686,6 +728,28 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderBottomLeftRadius: 20,
     borderBottomRightRadius: 20,
+  },
+  heroDots: {
+    position: 'absolute',
+    bottom: 14,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+  },
+  heroDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.4)',
+  },
+  heroDotActive: {
+    backgroundColor: '#FFFFFF',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   panel: {
     marginTop: -14,

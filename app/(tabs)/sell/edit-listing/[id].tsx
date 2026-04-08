@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PrimaryButton, Screen } from '@/components/ui';
 import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchListingById, updateListing, uploadListingImage } from '@/lib/api';
+import { fetchListingById, MAX_LISTING_IMAGES, updateListing, uploadListingImage } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import { parseOptionalListingQuantity } from '@/lib/listingQuantity';
 import {
@@ -61,9 +61,8 @@ export default function EditListingScreen() {
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [quantity, setQuantity] = useState('');
-  const [remoteImageUrl, setRemoteImageUrl] = useState<string | null>(null);
-  const [localImageUri, setLocalImageUri] = useState<string | null>(null);
-  const [mime, setMime] = useState('image/jpeg');
+  type ImageSlot = { key: string; uri: string; mime: string; isRemote: boolean };
+  const [imageSlots, setImageSlots] = useState<ImageSlot[]>([]);
   const [saving, setSaving] = useState(false);
   const [listingType, setListingType] = useState<'active' | 'preorder'>('active');
   const [pickupSlots, setPickupSlots] = useState<{ pickup_date: string; start_time: string; end_time: string }[]>([]);
@@ -105,8 +104,15 @@ export default function EditListingScreen() {
       setDescription(row.description ?? '');
       setPrice(centsToPriceInput(row.price_cents));
       setQuantity(row.quantity != null ? String(row.quantity) : '');
-      setRemoteImageUrl(row.image_url);
-      setLocalImageUri(null);
+      const urls = row.image_urls?.length ? row.image_urls : [row.image_url];
+      setImageSlots(
+        urls.map((url, i) => ({
+          key: `r-${row.id}-${i}`,
+          uri: url,
+          mime: 'image/jpeg',
+          isRemote: true,
+        })),
+      );
       setListingType(row.listing_type ?? 'active');
       setPickupSlots(
         (row.pickup_slots ?? []).map((s) => ({
@@ -130,18 +136,45 @@ export default function EditListingScreen() {
   async function pickImage() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo access to change the listing image.');
+      Alert.alert('Permission needed', 'Allow photo access to change listing photos.');
+      return;
+    }
+    const room = MAX_LISTING_IMAGES - imageSlots.length;
+    if (room <= 0) {
+      Alert.alert('Photo limit', `At most ${MAX_LISTING_IMAGES} photos per listing.`);
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.85,
+      allowsMultipleSelection: true,
+      selectionLimit: room,
     });
-    if (result.canceled || !result.assets[0]) return;
-    const asset = result.assets[0];
-    setLocalImageUri(asset.uri);
-    setMime(asset.mimeType ?? 'image/jpeg');
+    if (result.canceled || !result.assets?.length) return;
+    const added = result.assets.map((a, i) => ({
+      key: `l-${Date.now()}-${i}`,
+      uri: a.uri,
+      mime: a.mimeType ?? 'image/jpeg',
+      isRemote: false as boolean,
+    }));
+    setImageSlots((prev) => [...prev, ...added].slice(0, MAX_LISTING_IMAGES));
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  }
+
+  function removeSlotAt(index: number) {
+    setImageSlots((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  function moveSlot(index: number, delta: number) {
+    setImageSlots((prev) => {
+      const j = index + delta;
+      if (j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      const t = next[index]!;
+      next[index] = next[j]!;
+      next[j] = t;
+      return next;
+    });
   }
 
   async function save() {
@@ -172,17 +205,25 @@ export default function EditListingScreen() {
         return;
       }
     }
+    if (imageSlots.length === 0) {
+      Alert.alert(listingFields.image.label, 'Keep at least one photo.');
+      return;
+    }
     setSaving(true);
     try {
-      let imageUrl = listing.image_url;
-      if (localImageUri) {
-        imageUrl = await uploadListingImage(user.id, localImageUri, mime);
+      const image_urls: string[] = [];
+      for (const slot of imageSlots) {
+        if (slot.isRemote) {
+          image_urls.push(slot.uri);
+        } else {
+          image_urls.push(await uploadListingImage(user.id, slot.uri, slot.mime));
+        }
       }
       await updateListing(listing.id, {
         title: title.trim(),
         description: description.trim() || null,
         price_cents: Math.round(priceNum * 100),
-        image_url: imageUrl,
+        image_urls,
         listing_type: listingType,
         quantity: qtyParsed.value,
         pickup_slots: listingType === 'preorder' ? pickupSlots : undefined,
@@ -197,7 +238,6 @@ export default function EditListingScreen() {
   }
 
   const showIosHeader = Platform.OS === 'ios';
-  const previewUri = localImageUri ?? remoteImageUrl;
 
   if (loading) {
     return (
@@ -310,16 +350,61 @@ export default function EditListingScreen() {
 
           <Text style={[styles.fieldLabel, styles.fieldSpacer]}>{listingFields.image.label}</Text>
           <Pressable onPress={() => void pickImage()} style={styles.imageZone} accessibilityRole="button">
-            {previewUri ? (
-              <Image source={{ uri: previewUri }} style={styles.previewImage} contentFit="cover" />
-            ) : (
+            {imageSlots.length === 0 ? (
               <View style={styles.imagePlaceholder}>
-                <Ionicons name="image-outline" size={32} color={sell.placeholder} />
-                <Text style={styles.imageHint}>Tap to choose a photo</Text>
+                <Ionicons name="images-outline" size={32} color={sell.placeholder} />
+                <Text style={styles.imageHint}>Tap to add photos</Text>
+              </View>
+            ) : (
+              <View style={styles.imageSlotsCol}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.imageSlotsRow}>
+                  {imageSlots.map((slot, index) => (
+                    <View key={slot.key} style={styles.slotCol}>
+                      <View style={styles.slotThumbWrap}>
+                        <Image source={{ uri: slot.uri }} style={styles.slotThumb} contentFit="cover" />
+                        <Pressable
+                          onPress={() => removeSlotAt(index)}
+                          style={styles.slotRemove}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel="Remove photo">
+                          <Ionicons name="close-circle" size={22} color="rgba(255,255,255,0.95)" />
+                        </Pressable>
+                      </View>
+                      <View style={styles.slotReorder}>
+                        <Pressable
+                          onPress={() => moveSlot(index, -1)}
+                          disabled={index === 0}
+                          style={({ pressed }) => [styles.slotReorderBtn, index === 0 && styles.slotReorderBtnDisabled, pressed && { opacity: 0.7 }]}>
+                          <Ionicons name="chevron-back" size={18} color={index === 0 ? sell.border : sell.headline} />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => moveSlot(index, 1)}
+                          disabled={index === imageSlots.length - 1}
+                          style={({ pressed }) => [
+                            styles.slotReorderBtn,
+                            index === imageSlots.length - 1 && styles.slotReorderBtnDisabled,
+                            pressed && { opacity: 0.7 },
+                          ]}>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={18}
+                            color={index === imageSlots.length - 1 ? sell.border : sell.headline}
+                          />
+                        </Pressable>
+                      </View>
+                    </View>
+                  ))}
+                </ScrollView>
               </View>
             )}
           </Pressable>
-          <Text style={styles.imageSub}>Leave as-is or pick a new photo to replace it.</Text>
+          <Text style={styles.imageSub}>
+            First photo is the cover. Add up to {MAX_LISTING_IMAGES}, reorder with arrows, tap the zone to add more.
+          </Text>
 
           <Text style={[styles.fieldLabel, styles.fieldSpacer]}>Listing Type</Text>
           <View style={styles.listingTypeRow}>
@@ -644,6 +729,53 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: sell.border,
     backgroundColor: sell.inputBg,
+  },
+  imageSlotsCol: {
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+  },
+  imageSlotsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingRight: 8,
+  },
+  slotCol: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  slotThumbWrap: {
+    width: 96,
+    height: 96,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: sell.border,
+  },
+  slotThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  slotRemove: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderRadius: 14,
+  },
+  slotReorder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  slotReorderBtn: {
+    padding: 4,
+    borderRadius: 8,
+    backgroundColor: sell.inputBg,
+    borderWidth: 1,
+    borderColor: sell.border,
+  },
+  slotReorderBtnDisabled: {
+    opacity: 0.4,
   },
   previewImage: {
     width: '100%',

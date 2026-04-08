@@ -42,6 +42,7 @@ import {
   fetchActiveListingCountForSeller,
   fetchMyStore,
   fetchSellerStats,
+  MAX_LISTING_IMAGES,
   updateStore,
   updateStoreStripeAccountId,
   uploadListingImage,
@@ -166,8 +167,7 @@ export default function SellScreen() {
   const [price, setPrice] = useState('');
   const [quantity, setQuantity] = useState('');
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
-  const [imageUri, setImageUri] = useState<string | null>(null);
-  const [mime, setMime] = useState('image/jpeg');
+  const [pickedImages, setPickedImages] = useState<{ uri: string; mime: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [categoryModal, setCategoryModal] = useState(false);
   const [listingType, setListingType] = useState<'active' | 'preorder'>('active');
@@ -333,19 +333,28 @@ export default function SellScreen() {
   async function pickFromLibrary() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo access to upload a listing image.');
+      Alert.alert('Permission needed', 'Allow photo access to upload listing images.');
       return;
     }
-    const pickerOpts: ImagePicker.ImagePickerOptions = {
+    const room = MAX_LISTING_IMAGES - pickedImages.length;
+    if (room <= 0) {
+      Alert.alert('Photo limit', `You can add up to ${MAX_LISTING_IMAGES} photos per listing.`);
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.85,
-    };
-    const result = await ImagePicker.launchImageLibraryAsync(pickerOpts);
-    if (result.canceled || !result.assets[0]) return;
-    const asset = result.assets[0];
-    setImageUri(asset.uri);
-    setMime(asset.mimeType ?? 'image/jpeg');
+      allowsMultipleSelection: true,
+      selectionLimit: room,
+    });
+    if (result.canceled || !result.assets?.length) return;
+    const next = result.assets.map((a) => ({ uri: a.uri, mime: a.mimeType ?? 'image/jpeg' }));
+    setPickedImages((prev) => [...prev, ...next].slice(0, MAX_LISTING_IMAGES));
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  }
+
+  function removePickedAt(index: number) {
+    setPickedImages((prev) => prev.filter((_, i) => i !== index));
   }
 
   function pickCategory() {
@@ -459,8 +468,8 @@ export default function SellScreen() {
       Alert.alert('Store required', 'Set up your store before publishing a listing.');
       return;
     }
-    if (!imageUri) {
-      Alert.alert(listingFields.image.label, 'Add a photo of your dish.');
+    if (pickedImages.length === 0) {
+      Alert.alert(listingFields.image.label, 'Add at least one photo of your dish.');
       return;
     }
     const priceNum = Number.parseFloat(price);
@@ -491,14 +500,17 @@ export default function SellScreen() {
     }
     setSubmitting(true);
     try {
-      const publicUrl = await uploadListingImage(user.id, imageUri, mime);
+      const image_urls: string[] = [];
+      for (const p of pickedImages) {
+        image_urls.push(await uploadListingImage(user.id, p.uri, p.mime));
+      }
       const cents = Math.round(priceNum * 100);
       const desc = productDescription.trim() || '—';
       await createListing({
         title: title.trim(),
         description: desc,
         price_cents: cents,
-        image_url: publicUrl,
+        image_urls,
         seller_id: user.id,
         category,
         listing_type: listingType,
@@ -514,7 +526,7 @@ export default function SellScreen() {
             setProductDescription('');
             setPrice('');
             setQuantity('');
-            setImageUri(null);
+            setPickedImages([]);
             setListingType('active');
             setPickupSlots([]);
             void loadActiveListingCount();
@@ -1024,16 +1036,36 @@ export default function SellScreen() {
                 onPress={() => void pickFromLibrary()}
                 style={styles.uploadZone}
                 accessibilityRole="button"
-                accessibilityLabel="Choose product photo from library">
+                accessibilityLabel="Choose product photos from library">
                 <View style={styles.uploadIconCircle}>
                   <Ionicons name="cloud-upload-outline" size={28} color={sell.primary} />
                 </View>
                 <View style={styles.uploadLabels}>
-                  <GSText style={styles.uploadTitle}>Upload photo</GSText>
+                  <GSText style={styles.uploadTitle}>Upload photos</GSText>
+                  <GSText style={styles.uploadSub}>
+                    Up to {MAX_LISTING_IMAGES} — tap to add or replace selection
+                  </GSText>
                 </View>
               </Pressable>
-              {imageUri ? (
-                <Image source={{ uri: imageUri }} style={styles.previewImage} contentFit="cover" />
+              {pickedImages.length > 0 ? (
+                <RNScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.pickedRow}>
+                  {pickedImages.map((p, index) => (
+                    <View key={`${p.uri}-${index}`} style={styles.pickedThumbWrap}>
+                      <Image source={{ uri: p.uri }} style={styles.pickedThumb} contentFit="cover" />
+                      <Pressable
+                        onPress={() => removePickedAt(index)}
+                        style={styles.pickedRemove}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel="Remove photo">
+                        <Ionicons name="close-circle" size={22} color="rgba(255,255,255,0.95)" />
+                      </Pressable>
+                    </View>
+                  ))}
+                </RNScrollView>
               ) : null}
 
               <View style={styles.fieldBlock}>
@@ -1663,6 +1695,39 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     textTransform: 'uppercase',
     color: sell.headline,
+  },
+  uploadSub: {
+    fontSize: 11,
+    lineHeight: 14,
+    color: sell.muted,
+    textAlign: 'center',
+    maxWidth: 260,
+  },
+  pickedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 10,
+    marginBottom: 4,
+    paddingVertical: 4,
+  },
+  pickedThumbWrap: {
+    width: 88,
+    height: 88,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: sell.inputBg,
+  },
+  pickedThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  pickedRemove: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderRadius: 14,
   },
   previewImage: {
     width: '100%',

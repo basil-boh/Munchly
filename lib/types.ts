@@ -16,7 +16,10 @@ export type Listing = {
   price_cents: number;
   /** Optional units/portion count shown to buyers; null = unset. */
   quantity: number | null;
+  /** Cover / first image — kept in sync with image_urls[0]. */
   image_url: string;
+  /** Full gallery in display order; always includes at least image_url. */
+  image_urls: string[];
   category: string;
   is_available: boolean;
   listing_type: ListingType;

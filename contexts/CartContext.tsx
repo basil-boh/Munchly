@@ -92,7 +92,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           quantity,
           title: listing.title,
           priceCents: listing.price_cents,
-          imageUrl: listing.image_url ?? null,
+          imageUrl: (listing.image_urls?.[0] ?? listing.image_url) ?? null,
           sellerId: listing.seller_id,
           sellerName: listing.seller?.display_name ?? listing.seller?.username ?? null,
           storeName: listing.seller?.store?.name ?? null,

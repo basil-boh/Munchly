@@ -40,6 +40,15 @@ CREATE TABLE public.family_menu_nights (
   CONSTRAINT family_menu_nights_family_id_fkey FOREIGN KEY (family_id) REFERENCES public.families(id),
   CONSTRAINT family_menu_nights_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.profiles(id)
 );
+CREATE TABLE public.listing_images (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  listing_id uuid NOT NULL,
+  image_url text NOT NULL,
+  position smallint NOT NULL,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT listing_images_pkey PRIMARY KEY (id),
+  CONSTRAINT listing_images_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES public.listings(id)
+);
 CREATE TABLE public.listing_pickup_slots (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   listing_id uuid NOT NULL,
@@ -49,6 +58,18 @@ CREATE TABLE public.listing_pickup_slots (
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   CONSTRAINT listing_pickup_slots_pkey PRIMARY KEY (id),
   CONSTRAINT listing_pickup_slots_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES public.listings(id)
+);
+CREATE TABLE public.listing_reviews (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  listing_id uuid NOT NULL,
+  reviewer_id uuid NOT NULL,
+  rating smallint NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  comment text,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT listing_reviews_pkey PRIMARY KEY (id),
+  CONSTRAINT listing_reviews_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES public.listings(id),
+  CONSTRAINT listing_reviews_reviewer_id_fkey FOREIGN KEY (reviewer_id) REFERENCES public.profiles(id)
 );
 CREATE TABLE public.listings (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -156,18 +177,3 @@ CREATE TABLE public.stores (
   CONSTRAINT stores_pkey PRIMARY KEY (id),
   CONSTRAINT stores_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.profiles(id)
 );
-CREATE TABLE public.listing_reviews (
-  id uuid NOT NULL DEFAULT gen_random_uuid(),
-  listing_id uuid NOT NULL,
-  reviewer_id uuid NOT NULL,
-  rating smallint NOT NULL CHECK (rating >= 1 AND rating <= 5),
-  comment text,
-  created_at timestamp with time zone NOT NULL DEFAULT now(),
-  updated_at timestamp with time zone NOT NULL DEFAULT now(),
-  CONSTRAINT listing_reviews_pkey PRIMARY KEY (id),
-  CONSTRAINT listing_reviews_listing_id_fkey FOREIGN KEY (listing_id) REFERENCES public.listings(id),
-  CONSTRAINT listing_reviews_reviewer_id_fkey FOREIGN KEY (reviewer_id) REFERENCES public.profiles(id),
-  CONSTRAINT listing_reviews_unique_review UNIQUE (listing_id, reviewer_id)
-);
-CREATE INDEX idx_listing_reviews_listing_id ON public.listing_reviews (listing_id);
-CREATE INDEX idx_listing_reviews_reviewer_id ON public.listing_reviews (reviewer_id);
