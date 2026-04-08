@@ -810,6 +810,11 @@ export default function SellScreen() {
             accessibilityRole="button"
             accessibilityLabel="Seller dashboard"
             style={({ pressed }) => [styles.metricCard, pressed && { opacity: 0.92 }]}>
+            <View style={styles.metricIconRow}>
+              <View style={styles.metricIconCircle}>
+                <Ionicons name="cash-outline" size={16} color={sell.primary} />
+              </View>
+            </View>
             <GSText style={styles.metricLabel}>Total Sales</GSText>
             <GSText style={styles.metricValue}>
               {totalRevenueCents != null ? formatSgd(totalRevenueCents) : '$0.00'}
@@ -831,6 +836,11 @@ export default function SellScreen() {
               },
               pressed && { opacity: 0.92 },
             ]}>
+            <View style={styles.metricIconRow}>
+              <View style={[styles.metricIconCircle, needsPaymentSetup && styles.metricIconCircleDanger]}>
+                <Ionicons name="storefront-outline" size={16} color={needsPaymentSetup ? '#DC2626' : sell.primary} />
+              </View>
+            </View>
             <GSText style={styles.metricLabel}>Active Listings</GSText>
             {activeListingCount === null ? (
               <View style={styles.metricValueSpinnerWrap} accessibilityLabel="Loading active listings count">
@@ -861,6 +871,28 @@ export default function SellScreen() {
           </Pressable>
         </View>
 
+        {/* Quick action navigation */}
+        <View style={styles.quickActionsRow}>
+          <Pressable
+            onPress={() => router.push('/sell/seller-dashboard')}
+            accessibilityRole="button"
+            accessibilityLabel="Open seller dashboard"
+            style={({ pressed }) => [styles.quickActionChip, pressed && { opacity: 0.88 }]}>
+            <Ionicons name="analytics-outline" size={16} color={sell.primary} />
+            <GSText style={styles.quickActionText}>Dashboard</GSText>
+            <Ionicons name="chevron-forward" size={14} color={sell.placeholder} />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/sell/manage-orders')}
+            accessibilityRole="button"
+            accessibilityLabel="Manage orders"
+            style={({ pressed }) => [styles.quickActionChip, pressed && { opacity: 0.88 }]}>
+            <Ionicons name="receipt-outline" size={16} color={sell.primary} />
+            <GSText style={styles.quickActionText}>Orders</GSText>
+            <Ionicons name="chevron-forward" size={14} color={sell.placeholder} />
+          </Pressable>
+        </View>
+
         <View style={styles.sectionGap} />
 
         {storeLoading ? (
@@ -882,6 +914,11 @@ export default function SellScreen() {
         {showListingFlow && myStore ? (
           <>
             <View style={styles.storeInfoCard}>
+              <View style={styles.storeInfoInitialCircle}>
+                <GSText style={styles.storeInfoInitialText}>
+                  {myStore.name.trim().slice(0, 1).toUpperCase()}
+                </GSText>
+              </View>
               <View style={styles.storeInfoTextCol}>
                 <GSText style={styles.storeInfoName} numberOfLines={2}>
                   {myStore.name}
@@ -900,16 +937,35 @@ export default function SellScreen() {
                 style={({ pressed }) => [styles.editStoreChip, pressed && { opacity: 0.88 }]}
                 accessibilityRole="button"
                 accessibilityLabel="Edit store details">
-                <GSText style={styles.editStoreChipText}>Edit store</GSText>
-                <Ionicons name="chevron-forward" size={16} color={sell.primary} />
+                <GSText style={styles.editStoreChipText}>Edit</GSText>
+                <Ionicons name="create-outline" size={15} color={sell.primary} />
               </Pressable>
             </View>
 
             {isStripeConfigured && myStore.stripe_account_id ? (
-              <View style={styles.stripeCard}>
+              <View style={[
+                styles.stripeCard,
+                stripeStatus?.readyToReceivePayments && styles.stripeCardActive,
+              ]}>
                 <View style={styles.stripeCardHeader}>
-                  <Ionicons name="card-outline" size={20} color={sell.primary} />
-                  <GSText style={styles.stripeCardTitle}>Payment Setup</GSText>
+                  <View style={[
+                    styles.stripeIconCircle,
+                    stripeStatus?.readyToReceivePayments && styles.stripeIconCircleActive,
+                  ]}>
+                    <Ionicons
+                      name={stripeStatus?.readyToReceivePayments ? 'shield-checkmark' : 'card-outline'}
+                      size={18}
+                      color={stripeStatus?.readyToReceivePayments ? '#15803D' : sell.primary}
+                    />
+                  </View>
+                  <View style={styles.stripeHeaderText}>
+                    <GSText style={styles.stripeCardTitle}>Payment Setup</GSText>
+                    <GSText style={styles.stripeCardSubtitle}>
+                      {stripeStatus?.readyToReceivePayments
+                        ? 'Stripe connected'
+                        : 'Powered by Stripe Connect'}
+                    </GSText>
+                  </View>
                 </View>
 
                 {stripeLoading ? (
@@ -945,9 +1001,12 @@ export default function SellScreen() {
                       {stripeOnboarding ? (
                         <ActivityIndicator color="#FFFFFF" size="small" />
                       ) : (
-                        <GSText style={styles.stripeOnboardBtnText}>
-                          Complete payment setup
-                        </GSText>
+                        <>
+                          <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                          <GSText style={styles.stripeOnboardBtnText}>
+                            Complete payment setup
+                          </GSText>
+                        </>
                       )}
                     </Pressable>
                   </>
@@ -1034,17 +1093,21 @@ export default function SellScreen() {
             <View style={styles.formCard}>
               <Pressable
                 onPress={() => void pickFromLibrary()}
-                style={styles.uploadZone}
+                style={({ pressed }) => [styles.uploadZone, pressed && styles.uploadZonePressed]}
                 accessibilityRole="button"
                 accessibilityLabel="Choose product photos from library">
                 <View style={styles.uploadIconCircle}>
-                  <Ionicons name="cloud-upload-outline" size={28} color={sell.primary} />
+                  <Ionicons name="camera-outline" size={28} color={sell.primary} />
                 </View>
                 <View style={styles.uploadLabels}>
-                  <GSText style={styles.uploadTitle}>Upload photos</GSText>
+                  <GSText style={styles.uploadTitle}>Add photos</GSText>
                   <GSText style={styles.uploadSub}>
-                    Up to {MAX_LISTING_IMAGES} — tap to add or replace selection
+                    Up to {MAX_LISTING_IMAGES} photos — high quality shots sell better
                   </GSText>
+                </View>
+                <View style={styles.uploadBtnPill}>
+                  <Ionicons name="add" size={18} color={sell.primary} />
+                  <GSText style={styles.uploadBtnPillText}>Choose</GSText>
                 </View>
               </Pressable>
               {pickedImages.length > 0 ? (
@@ -1357,6 +1420,7 @@ export default function SellScreen() {
             </View>
 
             <View style={styles.submitSection}>
+              <View style={styles.submitDivider} />
               <Pressable
                 onPress={() => void publish()}
                 disabled={submitting}
@@ -1364,7 +1428,10 @@ export default function SellScreen() {
                 {submitting ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <GSText style={styles.submitBtnText}>Publish listing</GSText>
+                  <>
+                    <Ionicons name="rocket-outline" size={20} color="#FFFFFF" />
+                    <GSText style={styles.submitBtnText}>Publish listing</GSText>
+                  </>
                 )}
               </Pressable>
               <GSText style={styles.disclaimer}>
@@ -1485,11 +1552,12 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   heroHeadline: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '800',
+    letterSpacing: -0.5,
     color: '#FFFFFF',
-    maxWidth: 280,
+    maxWidth: 300,
   },
   metricsRow: {
     flexDirection: 'row',
@@ -1502,14 +1570,28 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: sell.border,
-    borderRadius: 16,
-    padding: 24,
-    gap: 4,
+    borderRadius: 20,
+    padding: 20,
+    gap: 6,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
     elevation: 2,
+  },
+  metricIconRow: {
+    marginBottom: 4,
+  },
+  metricIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: 'rgba(242, 107, 56, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  metricIconCircleDanger: {
+    backgroundColor: 'rgba(220, 38, 38, 0.1)',
   },
   metricLabel: {
     fontSize: 10,
@@ -1560,38 +1642,72 @@ const styles = StyleSheet.create({
   metricHintLiveOff: {
     color: '#DC2626',
   },
+  quickActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+    alignSelf: 'stretch',
+  },
+  quickActionChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: sell.border,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.04,
+        shadowRadius: 3,
+      },
+      android: { elevation: 1 },
+      default: {},
+    }),
+  },
+  quickActionText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: sell.headline,
+  },
   sectionGap: {
-    height: 40,
+    height: 32,
   },
   stepHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    marginBottom: 24,
+    gap: 14,
+    marginBottom: 20,
   },
   stepBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     backgroundColor: sell.primary,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: sell.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
     elevation: 4,
   },
   stepBadgeText: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '800',
     color: '#FFFFFF',
   },
   stepTitle: {
     fontSize: 20,
     lineHeight: 28,
-    fontWeight: '700',
+    fontWeight: '800',
     letterSpacing: -0.5,
     color: sell.headline,
   },
@@ -1600,13 +1716,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: sell.border,
     borderRadius: 24,
-    padding: 32,
+    padding: 28,
     gap: 24,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    elevation: 3,
     alignSelf: 'stretch',
   },
   fieldBlock: {
@@ -1623,17 +1739,19 @@ const styles = StyleSheet.create({
   },
   textInput: {
     backgroundColor: sell.inputBg,
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 14,
-    lineHeight: 19,
+    paddingVertical: 13,
+    fontSize: 15,
+    lineHeight: 20,
     color: sell.headline,
-    minHeight: 44,
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   textArea: {
     minHeight: 104,
-    paddingTop: 12,
+    paddingTop: 14,
   },
   tipBox: {
     flexDirection: 'row',
@@ -1663,25 +1781,30 @@ const styles = StyleSheet.create({
   uploadZone: {
     borderWidth: 2,
     borderStyle: 'dashed',
-    borderColor: 'rgba(176, 178, 177, 0.3)',
-    borderRadius: 24,
-    backgroundColor: sell.inputBg,
-    paddingVertical: 48,
+    borderColor: 'rgba(242, 107, 56, 0.25)',
+    borderRadius: 20,
+    backgroundColor: 'rgba(242, 107, 56, 0.04)',
+    paddingVertical: 36,
+    paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
+    gap: 14,
+  },
+  uploadZonePressed: {
+    backgroundColor: 'rgba(242, 107, 56, 0.08)',
+    borderColor: 'rgba(242, 107, 56, 0.4)',
   },
   uploadIconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 56,
+    height: 56,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
+    shadowColor: sell.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
     elevation: 2,
   },
   uploadLabels: {
@@ -1689,19 +1812,34 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   uploadTitle: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
     color: sell.headline,
   },
   uploadSub: {
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 17,
     color: sell.muted,
     textAlign: 'center',
-    maxWidth: 260,
+    maxWidth: 280,
+  },
+  uploadBtnPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 9999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 107, 56, 0.3)',
+    marginTop: 4,
+  },
+  uploadBtnPillText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: sell.primary,
   },
   pickedRow: {
     flexDirection: 'row',
@@ -1746,12 +1884,14 @@ const styles = StyleSheet.create({
   },
   selectInput: {
     backgroundColor: sell.inputBg,
-    borderRadius: 12,
-    minHeight: 44,
+    borderRadius: 14,
+    minHeight: 48,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   selectText: {
     fontSize: 14,
@@ -1760,7 +1900,7 @@ const styles = StyleSheet.create({
   },
   listingTypeRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
     marginTop: 8,
   },
   listingTypeBtn: {
@@ -1769,15 +1909,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 12,
-    borderRadius: 12,
+    paddingVertical: 14,
+    borderRadius: 14,
     backgroundColor: sell.inputBg,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: sell.border,
   },
   listingTypeBtnActive: {
     backgroundColor: sell.primary,
     borderColor: sell.primary,
+    shadowColor: sell.primary,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 3,
   },
   listingTypeBtnText: {
     fontSize: 14,
@@ -1967,24 +2112,32 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   submitSection: {
-    paddingVertical: 40,
+    paddingVertical: 36,
     alignItems: 'center',
-    gap: 24,
+    gap: 20,
     alignSelf: 'stretch',
   },
+  submitDivider: {
+    height: 1,
+    alignSelf: 'stretch',
+    backgroundColor: sell.border,
+    marginBottom: 4,
+  },
   submitBtn: {
+    flexDirection: 'row',
+    gap: 10,
     backgroundColor: sell.primary,
     borderRadius: 9999,
-    paddingVertical: 20,
-    paddingHorizontal: 64,
+    paddingVertical: 18,
+    paddingHorizontal: 48,
     alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 64,
+    minHeight: 60,
     shadowColor: sell.primary,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.2,
-    shadowRadius: 15,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
     elevation: 8,
   },
   submitBtnText: {
@@ -2088,19 +2241,32 @@ const styles = StyleSheet.create({
   storeInfoCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
     padding: 16,
     marginBottom: 24,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: sell.border,
-    borderRadius: 16,
+    borderRadius: 20,
     alignSelf: 'stretch',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
     elevation: 2,
+  },
+  storeInfoInitialCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'rgba(242, 107, 56, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storeInfoInitialText: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: sell.primary,
   },
   storeInfoTextCol: {
     flex: 1,
@@ -2127,13 +2293,13 @@ const styles = StyleSheet.create({
   editStoreChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
     paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 9999,
-    backgroundColor: sell.inputBg,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: 'rgba(242, 107, 56, 0.08)',
     borderWidth: 1,
-    borderColor: sell.border,
+    borderColor: 'rgba(242, 107, 56, 0.2)',
   },
   editStoreChipText: {
     fontSize: 13,
@@ -2141,29 +2307,53 @@ const styles = StyleSheet.create({
     color: sell.primary,
   },
   stripeCard: {
-    padding: 16,
+    padding: 18,
     marginBottom: 24,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: sell.border,
-    borderRadius: 16,
+    borderRadius: 20,
     alignSelf: 'stretch',
-    gap: 12,
+    gap: 14,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
     elevation: 2,
+  },
+  stripeCardActive: {
+    borderColor: 'rgba(21, 128, 61, 0.2)',
+    backgroundColor: '#FAFFF9',
   },
   stripeCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 12,
+  },
+  stripeIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(242, 107, 56, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stripeIconCircleActive: {
+    backgroundColor: 'rgba(21, 128, 61, 0.1)',
+  },
+  stripeHeaderText: {
+    flex: 1,
+    gap: 2,
   },
   stripeCardTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: sell.headline,
+  },
+  stripeCardSubtitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: sell.muted,
   },
   stripeStatusRow: {
     flexDirection: 'row',
@@ -2191,12 +2381,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   stripeOnboardBtn: {
+    flexDirection: 'row',
+    gap: 8,
     backgroundColor: sell.primary,
-    borderRadius: 12,
-    paddingVertical: 12,
+    borderRadius: 14,
+    paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 44,
+    minHeight: 48,
   },
   stripeOnboardBtnText: {
     fontSize: 14,
