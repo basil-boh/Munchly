@@ -24,6 +24,7 @@ import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchSellerOrders, fetchSellerStats, updateOrderStatus } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import { formatTransactionId } from '@/lib/orderFormat';
 import type { Order, OrderStatus } from '@/lib/types';
 
 const INK = '#303333';
@@ -689,7 +690,7 @@ export default function ManageOrdersScreen() {
                         </View>
                       </View>
                       <Text style={styles.statusLine}>{activeStatusLabel(order.status)}</Text>
-                      <Text style={styles.orderId}>Order #{order.order_number}</Text>
+                      <Text style={styles.orderId}>{formatTransactionId(order.order_number)}</Text>
 
                       {order.pickup_date ? (
                         <View style={styles.pickupInfoRow}>
@@ -827,7 +828,7 @@ export default function ManageOrdersScreen() {
                         </View>
                       </View>
                       <Text style={styles.statusLineReady}>{readyStatusLine(order)}</Text>
-                      <Text style={styles.orderId}>Order #{order.order_number}</Text>
+                      <Text style={styles.orderId}>{formatTransactionId(order.order_number)}</Text>
 
                       {order.pickup_date ? (
                         <View style={styles.pickupInfoRow}>
@@ -1111,6 +1112,9 @@ export default function ManageOrdersScreen() {
                                   </View>
                                 ) : null}
                               </View>
+                              <Text style={styles.histOrderId} numberOfLines={1}>
+                                {formatTransactionId(order.order_number)}
+                              </Text>
                               <Text
                                 style={cancelled ? styles.histOrderSubRed : styles.histOrderSub}
                                 numberOfLines={cancelled ? 2 : 1}>
@@ -2223,6 +2227,13 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     textTransform: 'uppercase',
     color: HIST_RED_BADGE_TEXT,
+  },
+  histOrderId: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: HIST_BODY_MUTED,
+    marginTop: 2,
   },
   histOrderSub: {
     fontSize: 14,

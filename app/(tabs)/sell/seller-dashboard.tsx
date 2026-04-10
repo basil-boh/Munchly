@@ -41,6 +41,7 @@ import {
   fetchSellerOrders,
 } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import { formatTransactionId } from '@/lib/orderFormat';
 import { bucketDailySales, type ChartBar } from '@/lib/sellerDailyChartBuckets';
 import type { Listing, Order, Store } from '@/lib/types';
 
@@ -683,7 +684,7 @@ function RecentOrderRow({ order }: { order: Order }) {
   const titleLine = displayName ?? (username ? `@${username}` : 'Buyer');
   const usernameLine = displayName && username ? `@${username}` : null;
 
-  const detailLine = `Order #${order.order_number} · ${formatSgd(order.total_cents)} · ${formatTimeAgo(order.created_at)}`;
+  const detailLine = `${formatTransactionId(order.order_number)} · ${formatSgd(order.total_cents)} · ${formatTimeAgo(order.created_at)}`;
 
   const pickupLine = order.pickup_date
     ? `Pickup: ${new Date(order.pickup_date + 'T00:00:00').toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })}${order.pickup_start_time && order.pickup_end_time ? `, ${order.pickup_start_time.slice(0, 5)}–${order.pickup_end_time.slice(0, 5)}` : ''}`

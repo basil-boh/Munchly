@@ -21,6 +21,7 @@ import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchBuyerOrders } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import { formatTransactionId } from '@/lib/orderFormat';
 import { BUYER_ORDER_HISTORY_STATUSES, type Order, type OrderItem } from '@/lib/types';
 
 const INK = '#201A18';
@@ -244,7 +245,7 @@ export default function OrderHistoryScreen() {
               const isCancelled = o.status === 'cancelled';
               const isSuccess = o.status === 'completed' || o.status === 'picked_up';
               const firstListingId = o.items?.[0]?.listing_id;
-              const metaParts = [dateStr, `Order #${o.order_number}`, deliveryLabel(o.delivery_method)];
+              const metaParts = [dateStr, formatTransactionId(o.order_number), deliveryLabel(o.delivery_method)];
 
               return (
                 <View key={o.id} style={styles.orderCard}>

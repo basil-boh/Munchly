@@ -21,6 +21,7 @@ import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchBuyerOrders } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import { formatTransactionId } from '@/lib/orderFormat';
 import type { Order, OrderStatus } from '@/lib/types';
 
 const TITLE = '#201A18';
@@ -197,8 +198,8 @@ function OrderCard({ order }: { order: Order }) {
             <Ionicons name="receipt-outline" size={20} color={WARM_BROWN} />
           </View>
           <View style={styles.orderNumberTextCol}>
-            <Text style={styles.orderNumberLabel}>Order</Text>
-            <Text style={styles.orderNumber}>#{order.order_number}</Text>
+            <Text style={styles.orderNumberLabel}>Transaction</Text>
+            <Text style={styles.orderNumber}>{formatTransactionId(order.order_number)}</Text>
           </View>
         </View>
         <View style={styles.statusBlock}>

@@ -1,7 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
 import { TimeModalPicker } from '@/components/TimeModalPicker';
-import { Box, ScrollView, Text as GSText, VStack } from '@gluestack-ui/themed';
-import { Calendar, type DateData } from 'react-native-calendars';
+import { Ionicons } from '@expo/vector-icons';
+import { Box, Text as GSText, ScrollView, VStack } from '@gluestack-ui/themed';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -17,12 +16,13 @@ import {
   Platform,
   Pressable,
   ScrollView as RNScrollView,
-  StyleSheet,
   Text as RNText,
+  StyleSheet,
   TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Calendar, type DateData } from 'react-native-calendars';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';

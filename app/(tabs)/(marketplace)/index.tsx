@@ -277,9 +277,10 @@ export default function MarketplaceScreen() {
     // TODO: profile / account action
   }, []);
 
-  const loadStores = useCallback(async () => {
+  const loadStores = useCallback(async (opts?: { showSpinner?: boolean }) => {
     if (!isSupabaseConfigured) return;
-    setStoresLoading(true);
+    const showSpinner = opts?.showSpinner !== false;
+    if (showSpinner) setStoresLoading(true);
     try {
       const stores = await fetchAllStores();
       setAllStores(stores);
@@ -294,7 +295,7 @@ export default function MarketplaceScreen() {
     } catch (e) {
       console.warn('[Marketplace] loadStores error:', e);
     } finally {
-      setStoresLoading(false);
+      if (showSpinner) setStoresLoading(false);
     }
   }, []);
 
@@ -418,7 +419,8 @@ export default function MarketplaceScreen() {
     void load();
     void loadSavedListingIds();
     void loadTrendingRanking();
-  }, [load, loadSavedListingIds, loadTrendingRanking]);
+    void loadStores({ showSpinner: false });
+  }, [load, loadSavedListingIds, loadTrendingRanking, loadStores]);
 
   const handleToggleListingSave = useCallback(
     async (listing: Listing) => {
@@ -684,6 +686,14 @@ export default function MarketplaceScreen() {
               data={allStores}
               keyExtractor={(item) => item.id}
               contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  tintColor={ui.accent}
+                  colors={[ui.accent]}
+                />
+              }
               ListEmptyComponent={
                 <Box px="$4" mt="$8" alignItems="center">
                   <ScreenSubtitle tone="onLight" textAlign="center">
@@ -782,7 +792,14 @@ function StoreCard({
         )}
       </View>
       <View style={styles.storeCardBody}>
-        <Text style={styles.storeCardName} numberOfLines={1}>{store.name}</Text>
+        <View style={styles.storeCardNameRow}>
+          <Text style={styles.storeCardName} numberOfLines={1}>{store.name}</Text>
+          {store.image_url ? (
+            <View style={styles.storeCardAvatar}>
+              <Image source={{ uri: store.image_url }} style={StyleSheet.absoluteFillObject} contentFit="cover" />
+            </View>
+          ) : null}
+        </View>
         {store.location ? (
           <View style={styles.storeCardLocationRow}>
             <Ionicons name="location-outline" size={13} color={ui.marketCardMuted} style={styles.storeCardLocationIcon} />
@@ -939,10 +956,25 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 6,
   },
+  storeCardNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
   storeCardName: {
     fontSize: 16,
     fontWeight: '700',
     color: ui.marketCardTitle,
+    flex: 1,
+  },
+  storeCardAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: ui.surface2,
+    flexShrink: 0,
   },
   storeCardLocationRow: {
     flexDirection: 'row',

@@ -1,9 +1,9 @@
-import * as Haptics from 'expo-haptics';
-import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Box, HStack, Text, VStack } from '@gluestack-ui/themed';
-import { Platform, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
+import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
+import { Platform, Pressable, Text as RNText, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { ui } from '@/components/ui/theme';

@@ -20,6 +20,7 @@ import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchSellerOrderById } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import { formatTransactionId } from '@/lib/orderFormat';
 import type { Order, OrderStatus } from '@/lib/types';
 
 const INK = '#201A18';
@@ -148,7 +149,7 @@ export default function SellerOrderDetailsScreen() {
             <View style={s.card}>
               <View style={s.orderHeaderRow}>
                 <View style={s.orderHeaderText}>
-                  <Text style={s.orderNum}>Order #{order.order_number}</Text>
+                  <Text style={s.orderNum}>{formatTransactionId(order.order_number)}</Text>
                   <Text style={s.orderDate}>{formatDate(order.created_at)}</Text>
                 </View>
                 <View style={[s.statusBadge, { backgroundColor: badge.bg }]}>
