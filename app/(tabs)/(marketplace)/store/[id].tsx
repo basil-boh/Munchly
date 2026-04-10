@@ -30,8 +30,8 @@ import {
   ensureUserProfile,
   fetchListingsByStoreOwnerId,
   fetchSavedListingIds,
+  fetchSellerCombinedRatingStats,
   fetchStoreById,
-  fetchStoreRatingStats,
   fetchStoreReviews,
   hasPurchasedFromStore,
   saveListing,
@@ -211,7 +211,7 @@ export default function StoreScreen() {
       if (!s) return;
       const [listingsRes, statsRes, reviewsRes] = await Promise.all([
         fetchListingsByStoreOwnerId(s.owner_id),
-        fetchStoreRatingStats(s.id),
+        fetchSellerCombinedRatingStats(s.owner_id, s.id),
         fetchStoreReviews(s.id),
       ]);
       setListings(listingsRes);
@@ -278,7 +278,7 @@ export default function StoreScreen() {
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const [statsRes, reviewsRes] = await Promise.all([
-        fetchStoreRatingStats(store.id),
+        fetchSellerCombinedRatingStats(store.owner_id, store.id),
         fetchStoreReviews(store.id),
       ]);
       setRatingStats(statsRes);
@@ -304,7 +304,7 @@ export default function StoreScreen() {
             setReviewRating(0);
             setReviewComment('');
             const [statsRes, reviewsRes] = await Promise.all([
-              fetchStoreRatingStats(store.id),
+              fetchSellerCombinedRatingStats(store.owner_id, store.id),
               fetchStoreReviews(store.id),
             ]);
             setRatingStats(statsRes);
@@ -445,7 +445,7 @@ export default function StoreScreen() {
 
         {/* Reviews */}
         <View style={s.reviewsSection}>
-          <Text style={s.sectionTitle}>Reviews ({ratingStats.review_count})</Text>
+          <Text style={s.sectionTitle}>Store reviews ({reviews.length})</Text>
 
           {/* Review form */}
           {showReviewForm ? (

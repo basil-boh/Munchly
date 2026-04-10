@@ -1727,33 +1727,64 @@ export async function fetchAllListingRatingStats(): Promise<
 }
 
 /**
- * Overall average rating for a seller (across all their reviewed listings).
+ * Pooled average over every review: all `listing_reviews` on this seller’s listings
+ * plus all `store_reviews` on their store (when `storeIdHint` resolves).
+ * Pass `storeIdHint` when you already have the store row to skip an extra lookup.
  */
-export async function fetchSellerAverageRating(
+export async function fetchSellerCombinedRatingStats(
   sellerId: string,
+  storeIdHint?: string | null,
 ): Promise<{ avg_rating: number | null; review_count: number }> {
+  let storeId = storeIdHint ?? null;
+  if (!storeId) {
+    const { data: storeRow, error: storeErr } = await supabase
+      .from('stores')
+      .select('id')
+      .eq('owner_id', sellerId)
+      .maybeSingle();
+    if (storeErr) throw storeErr;
+    storeId = (storeRow?.id as string) ?? null;
+  }
+
   const { data: listings, error: listErr } = await supabase
     .from('listings')
     .select('id')
     .eq('seller_id', sellerId);
   if (listErr) throw listErr;
-
   const listingIds = (listings ?? []).map((l) => l.id as string);
-  if (listingIds.length === 0) return { avg_rating: null, review_count: 0 };
 
-  const { data: reviews, error: revErr } = await supabase
-    .from('listing_reviews')
-    .select('rating')
-    .in('listing_id', listingIds);
-  if (revErr) throw revErr;
+  const [listingRevRes, storeRevRes] = await Promise.all([
+    listingIds.length > 0
+      ? supabase.from('listing_reviews').select('rating').in('listing_id', listingIds)
+      : Promise.resolve({ data: [] as { rating: unknown }[], error: null }),
+    storeId
+      ? supabase.from('store_reviews').select('rating').eq('store_id', storeId)
+      : Promise.resolve({ data: [] as { rating: unknown }[], error: null }),
+  ]);
 
-  const rows = reviews ?? [];
-  if (rows.length === 0) return { avg_rating: null, review_count: 0 };
-  const sum = rows.reduce((s, r) => s + ((r.rating as number) ?? 0), 0);
+  if (listingRevRes.error) throw listingRevRes.error;
+  if (storeRevRes.error) throw storeRevRes.error;
+
+  const ratings: number[] = [
+    ...((listingRevRes.data ?? []) as { rating: unknown }[]).map((r) => Number(r.rating) || 0),
+    ...((storeRevRes.data ?? []) as { rating: unknown }[]).map((r) => Number(r.rating) || 0),
+  ];
+  if (ratings.length === 0) return { avg_rating: null, review_count: 0 };
+  const sum = ratings.reduce((s, x) => s + x, 0);
+  const avg = sum / ratings.length;
   return {
-    avg_rating: Math.round((sum / rows.length) * 10) / 10,
-    review_count: rows.length,
+    avg_rating: Math.round(avg * 10) / 10,
+    review_count: ratings.length,
   };
+}
+
+/**
+ * Same as {@link fetchSellerCombinedRatingStats}(sellerId, null) — resolves store id internally.
+ */
+export async function fetchSellerAverageRating(
+  sellerId: string,
+): Promise<{ avg_rating: number | null; review_count: number }> {
+  return fetchSellerCombinedRatingStats(sellerId, null);
 }
 
 // ─── Store Page & Reviews ──────────────────────────
@@ -1779,7 +1810,7 @@ export async function fetchAllStores(): Promise<Store[]> {
   return (data ?? []) as Store[];
 }
 
-/** Aggregate rating stats for a single store (from store_reviews). */
+/** Store-only aggregate (store_reviews). Prefer {@link fetchSellerCombinedRatingStats} for storefront / dashboard. */
 export async function fetchStoreRatingStats(
   storeId: string,
 ): Promise<{ avg_rating: number | null; review_count: number }> {

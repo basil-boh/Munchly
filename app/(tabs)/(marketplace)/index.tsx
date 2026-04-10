@@ -31,7 +31,7 @@ import {
     fetchListings,
     fetchMyProfile,
     fetchSavedListingIds,
-    fetchSellerAverageRating,
+    fetchSellerCombinedRatingStats,
     fetchTrendingListingIds,
     formatSupabaseError,
     saveListing,
@@ -287,7 +287,7 @@ export default function MarketplaceScreen() {
       const ratings = new Map<string, { avg_rating: number | null; review_count: number }>();
       await Promise.all(
         stores.map(async (s) => {
-          const stats = await fetchSellerAverageRating(s.owner_id);
+          const stats = await fetchSellerCombinedRatingStats(s.owner_id, s.id);
           ratings.set(s.id, stats);
         }),
       );
