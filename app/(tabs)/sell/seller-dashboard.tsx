@@ -34,6 +34,7 @@ import {
   fetchMyActiveListings,
   fetchMyProfile,
   fetchMyStore,
+  fetchSellerActiveOrderCount,
   fetchSellerAverageRating,
   fetchSellerDailyRevenue,
   fetchSellerDashboardPayoutStats,
@@ -149,6 +150,7 @@ export default function SellerDashboardScreen() {
   const [chartBars, setChartBars] = useState<ChartBar[]>([]);
   const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
   const [storeRating, setStoreRating] = useState<{ avg_rating: number | null; review_count: number } | null>(null);
+  const [activeOrderCount, setActiveOrderCount] = useState(0);
 
   const load = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
@@ -160,12 +162,13 @@ export default function SellerDashboardScreen() {
       setRecentOrders([]);
       setListingSoldCounts(new Map());
       setStoreRating(null);
+      setActiveOrderCount(0);
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      const [rows, profile, store, sellerStats, orders, soldCounts, rating] = await Promise.all([
+      const [rows, profile, store, sellerStats, orders, soldCounts, rating, activeOrders] = await Promise.all([
         fetchMyActiveListings(user.id),
         fetchMyProfile(user.id),
         fetchMyStore(user.id),
@@ -173,6 +176,7 @@ export default function SellerDashboardScreen() {
         fetchSellerOrders(user.id, { limit: 3 }),
         fetchSellerListingPurchaseCounts(user.id),
         fetchSellerAverageRating(user.id),
+        fetchSellerActiveOrderCount(user.id),
       ]);
       setListings(rows);
       setDisplayName(profile.display_name?.trim() || null);
@@ -182,6 +186,7 @@ export default function SellerDashboardScreen() {
       setRecentOrders(orders);
       setListingSoldCounts(soldCounts);
       setStoreRating(rating);
+      setActiveOrderCount(activeOrders);
     } catch {
       setListings([]);
       setMyStore(null);
@@ -189,6 +194,7 @@ export default function SellerDashboardScreen() {
       setRecentOrders([]);
       setListingSoldCounts(new Map());
       setStoreRating(null);
+      setActiveOrderCount(0);
     } finally {
       setLoading(false);
     }
@@ -351,11 +357,23 @@ export default function SellerDashboardScreen() {
                     <Text style={styles.actionPillPrimaryText}>New listing</Text>
                   </Pressable>
                   <Pressable
-                    style={({ pressed }) => [styles.actionPill, pressed && styles.actionPressed]}
+                    style={({ pressed }) => [
+                      styles.actionPill,
+                      styles.actionPillOrders,
+                      pressed && styles.actionPressed,
+                    ]}
                     onPress={() => router.push('/sell/manage-orders')}
-                    accessibilityRole="button">
+                    accessibilityRole="button"
+                    accessibilityLabel={`Orders${activeOrderCount > 0 ? `, ${activeOrderCount} active` : ''}`}>
                     <Ionicons name="receipt-outline" size={18} color={ACCENT} />
                     <Text style={styles.actionPillText}>Orders</Text>
+                    {activeOrderCount > 0 ? (
+                      <View style={styles.orderBadge}>
+                        <Text style={styles.orderBadgeText}>
+                          {activeOrderCount > 99 ? '99+' : String(activeOrderCount)}
+                        </Text>
+                      </View>
+                    ) : null}
                   </Pressable>
                 </View>
 
@@ -888,6 +906,28 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(198, 40, 40, 0.2)',
     paddingVertical: 14,
     paddingHorizontal: 8,
+  },
+  /** Anchor for notification badge (matches Sell tab Orders chip). */
+  actionPillOrders: {
+    position: 'relative',
+  },
+  orderBadge: {
+    position: 'absolute',
+    top: -7,
+    right: -7,
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#DC2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  orderBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    lineHeight: 14,
   },
   actionPillText: {
     fontSize: 13,

@@ -1980,7 +1980,7 @@ const styles = StyleSheet.create({
   orderBadge: {
     position: 'absolute',
     top: -7,
-    left: -7,
+    right: -7,
     minWidth: 22,
     height: 22,
     borderRadius: 11,
