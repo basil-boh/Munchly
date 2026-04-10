@@ -195,3 +195,5 @@ CREATE TABLE public.store_reviews (
   CONSTRAINT store_reviews_reviewer_id_fkey FOREIGN KEY (reviewer_id) REFERENCES public.profiles(id),
   CONSTRAINT store_reviews_store_reviewer_unique UNIQUE (store_id, reviewer_id)
 );
+-- RLS: add DELETE for reviewers or deletes silently remove 0 rows. See:
+-- supabase/migrations/20260210140000_store_reviews_delete_policy.sql

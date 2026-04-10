@@ -30,8 +30,8 @@ import {
   ensureUserProfile,
   fetchListingsByStoreOwnerId,
   fetchSavedListingIds,
-  fetchSellerAverageRating,
   fetchStoreById,
+  fetchStoreRatingStats,
   fetchStoreReviews,
   hasPurchasedFromStore,
   saveListing,
@@ -211,7 +211,7 @@ export default function StoreScreen() {
       if (!s) return;
       const [listingsRes, statsRes, reviewsRes] = await Promise.all([
         fetchListingsByStoreOwnerId(s.owner_id),
-        fetchSellerAverageRating(s.owner_id),
+        fetchStoreRatingStats(s.id),
         fetchStoreReviews(s.id),
       ]);
       setListings(listingsRes);
@@ -278,7 +278,7 @@ export default function StoreScreen() {
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const [statsRes, reviewsRes] = await Promise.all([
-        fetchSellerAverageRating(store.owner_id),
+        fetchStoreRatingStats(store.id),
         fetchStoreReviews(store.id),
       ]);
       setRatingStats(statsRes);
@@ -291,7 +291,7 @@ export default function StoreScreen() {
   }
 
   const handleDeleteStoreReview = useCallback(() => {
-    if (!existingStoreReview || !store) return;
+    if (!existingStoreReview || !store || !user?.id) return;
     Alert.alert('Delete your review?', 'This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -300,11 +300,11 @@ export default function StoreScreen() {
         onPress: async () => {
           setDeletingReview(true);
           try {
-            await deleteStoreReview(existingStoreReview.id);
+            await deleteStoreReview(existingStoreReview.id, user.id);
             setReviewRating(0);
             setReviewComment('');
             const [statsRes, reviewsRes] = await Promise.all([
-              fetchSellerAverageRating(store.owner_id),
+              fetchStoreRatingStats(store.id),
               fetchStoreReviews(store.id),
             ]);
             setRatingStats(statsRes);
@@ -318,7 +318,7 @@ export default function StoreScreen() {
         },
       },
     ]);
-  }, [existingStoreReview, store]);
+  }, [existingStoreReview, store, user?.id]);
 
   if (loading) {
     return (

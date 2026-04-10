@@ -31,6 +31,8 @@ export const ui = {
   marketSearchBg: '#F4F3F2',
   marketSearchIcon: '#797B7A',
   marketSearchPlaceholder: 'rgba(93, 96, 95, 0.6)',
+  /** Loaded in `app/_layout.tsx` (`useFonts`); used for “Search for hidden gems” fields. */
+  marketSearchFontFamily: 'SpaceMono',
   /** Listing detail — neutral stone surfaces + amber accent (less peach / rust) */
   listingHeroBg: '#EFEEEC',
   listingAccent: '#B45309',

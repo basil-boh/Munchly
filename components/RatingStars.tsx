@@ -84,8 +84,8 @@ function xToRating(localX: number, width: number): number {
 }
 
 /**
- * Interactive row: drag or tap along the strip to set 1–5 in half-star steps.
- * Vertical wobble fails the pan so parent ScrollViews can still scroll.
+ * Interactive row: tap anywhere on the strip, or drag horizontally.
+ * Tap uses RNGH Tap so it works reliably alongside scroll; Pan keeps swipe-to-rate.
  */
 export function RatingStarsPicker({
   value,
@@ -116,27 +116,38 @@ export function RatingStarsPicker({
     [onChange],
   );
 
-  const gesture = useMemo(
+  const resetDedupe = useCallback(() => {
+    lastEmittedRef.current = null;
+  }, []);
+
+  const composedGesture = useMemo(
     () =>
-      Gesture.Pan()
-        .minDistance(0)
-        // Let vertical scrolling win when the user is clearly scrolling the page
-        .failOffsetY([-22, 22])
-        .runOnJS(true)
-        .onStart((e) => {
-          applyX(e.x);
-        })
-        .onUpdate((e) => {
-          applyX(e.x);
-        })
-        .onFinalize(() => {
-          lastEmittedRef.current = null;
-        }),
-    [applyX],
+      Gesture.Simultaneous(
+        Gesture.Tap()
+          .runOnJS(true)
+          .onEnd((e) => {
+            applyX(e.x);
+            resetDedupe();
+          }),
+        Gesture.Pan()
+          .minDistance(0)
+          .failOffsetY([-22, 22])
+          .runOnJS(true)
+          .onStart((e) => {
+            applyX(e.x);
+          })
+          .onUpdate((e) => {
+            applyX(e.x);
+          })
+          .onFinalize(() => {
+            resetDedupe();
+          }),
+      ),
+    [applyX, resetDedupe],
   );
 
   return (
-    <GestureDetector gesture={gesture}>
+    <GestureDetector gesture={composedGesture}>
       <View
         onLayout={(e) => {
           rowWidthRef.current = e.nativeEvent.layout.width;

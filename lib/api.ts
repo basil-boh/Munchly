@@ -1844,9 +1844,23 @@ export async function upsertStoreReview(input: {
   return data as StoreReview;
 }
 
-export async function deleteStoreReview(reviewId: string): Promise<void> {
-  const { error } = await supabase.from('store_reviews').delete().eq('id', reviewId);
+/**
+ * Delete a store review. Requires RLS policy allowing DELETE where reviewer_id = auth.uid()
+ * (see `supabase/migrations/20260210140000_store_reviews_delete_policy.sql`).
+ */
+export async function deleteStoreReview(reviewId: string, reviewerId: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('store_reviews')
+    .delete()
+    .eq('id', reviewId)
+    .eq('reviewer_id', reviewerId)
+    .select('id');
   if (error) throw error;
+  if (!data?.length) {
+    throw new Error(
+      'Could not delete your review. Make sure you are signed in; the project may need a database policy that allows reviewers to delete their own store reviews.',
+    );
+  }
 }
 
 /** Fetch all available listings for a seller (used by store page). */
