@@ -3,12 +3,11 @@ import * as Haptics from 'expo-haptics';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   Linking,
   Platform,
   Pressable,
@@ -28,13 +27,18 @@ import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   deleteStoreReview,
+  ensureUserProfile,
   fetchListingsByStoreOwnerId,
+  fetchSavedListingIds,
   fetchSellerAverageRating,
   fetchStoreById,
   fetchStoreReviews,
   hasPurchasedFromStore,
+  saveListing,
+  unsaveListing,
   upsertStoreReview,
 } from '@/lib/api';
+import { isSupabaseConfigured } from '@/lib/env';
 import type { Listing, Store, StoreReview } from '@/lib/types';
 
 const BANNER_ASPECT = 16 / 7;
@@ -139,8 +143,64 @@ export default function StoreScreen() {
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
   const [deletingReview, setDeletingReview] = useState(false);
+  const [savedListingIds, setSavedListingIds] = useState<Set<string>>(() => new Set());
 
   const bannerHeight = screenWidth / BANNER_ASPECT;
+
+  const loadSavedListingIds = useCallback(async () => {
+    if (!user?.id || !isSupabaseConfigured) {
+      setSavedListingIds(new Set());
+      return;
+    }
+    try {
+      const ids = await fetchSavedListingIds(user.id);
+      setSavedListingIds(ids);
+    } catch {
+      setSavedListingIds(new Set());
+    }
+  }, [user?.id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadSavedListingIds();
+    }, [loadSavedListingIds]),
+  );
+
+  const handleToggleListingSave = useCallback(
+    async (listing: Listing) => {
+      if (!isSupabaseConfigured) return;
+      if (!user) {
+        Alert.alert('Sign in required', 'Sign in to save listings to your list.', [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Sign in', onPress: () => router.push('/login') },
+        ]);
+        return;
+      }
+      if (listing.seller_id === user.id) {
+        Alert.alert('Your listing', 'You can’t save your own listing.');
+        return;
+      }
+      const isSaved = savedListingIds.has(listing.id);
+      try {
+        const fallbackName = user.email?.split('@')[0]?.trim() || 'You';
+        await ensureUserProfile(user.id, fallbackName);
+        if (isSaved) {
+          await unsaveListing(user.id, listing.id);
+          setSavedListingIds((prev) => {
+            const next = new Set(prev);
+            next.delete(listing.id);
+            return next;
+          });
+        } else {
+          await saveListing(user.id, listing.id);
+          setSavedListingIds((prev) => new Set(prev).add(listing.id));
+        }
+      } catch (e) {
+        Alert.alert('Could not save', e instanceof Error ? e.message : 'Try again.');
+      }
+    },
+    [user, savedListingIds, router],
+  );
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -375,6 +435,8 @@ export default function StoreScreen() {
               <ListingCard
                 key={listing.id}
                 listing={listing}
+                listingSaved={savedListingIds.has(listing.id)}
+                onToggleListingSave={isSupabaseConfigured ? handleToggleListingSave : undefined}
                 onPress={() => router.push(`/listing/${listing.id}`)}
               />
             ))
