@@ -1576,6 +1576,15 @@ export async function fetchSellerListingPurchaseCounts(
 
 // ─── Reviews & Ratings ─────────────────────────────
 
+/** Clamp to 0.5 steps in [1, 5] for DB storage. */
+export function normalizeReviewRating(rating: number): number {
+  const n = Math.round(rating * 2) / 2;
+  if (!Number.isFinite(n) || n < 1 || n > 5) {
+    throw new Error('Rating must be between 1 and 5 stars (half-star steps).');
+  }
+  return n;
+}
+
 export async function fetchListingReviews(listingId: string): Promise<Review[]> {
   const { data, error } = await supabase
     .from('listing_reviews')
@@ -1609,9 +1618,10 @@ export async function fetchListingReviews(listingId: string): Promise<Review[]> 
 export async function submitListingReview(
   listingId: string,
   reviewerId: string,
-  rating: number,
+  ratingInput: number,
   comment?: string | null,
 ): Promise<Review> {
+  const rating = normalizeReviewRating(ratingInput);
   const { data, error } = await supabase
     .from('listing_reviews')
     .upsert(
@@ -1815,13 +1825,14 @@ export async function upsertStoreReview(input: {
   rating: number;
   comment: string | null;
 }): Promise<StoreReview> {
+  const rating = normalizeReviewRating(input.rating);
   const { data, error } = await supabase
     .from('store_reviews')
     .upsert(
       {
         store_id: input.store_id,
         reviewer_id: input.reviewer_id,
-        rating: input.rating,
+        rating,
         comment: input.comment,
         updated_at: new Date().toISOString(),
       },
@@ -1831,6 +1842,11 @@ export async function upsertStoreReview(input: {
     .single();
   if (error) throw error;
   return data as StoreReview;
+}
+
+export async function deleteStoreReview(reviewId: string): Promise<void> {
+  const { error } = await supabase.from('store_reviews').delete().eq('id', reviewId);
+  if (error) throw error;
 }
 
 /** Fetch all available listings for a seller (used by store page). */

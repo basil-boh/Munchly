@@ -20,6 +20,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { RatingStarsDisplay, RatingStarsPicker } from '@/components/RatingStars';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
@@ -452,27 +453,19 @@ export function ListingDetailContent({
               <View style={styles.ratingBadge}>
                 <Text style={styles.ratingBadgeText}>{ratingStats.avg_rating.toFixed(1)}</Text>
               </View>
-              <View style={styles.starsRow}>
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <Ionicons
-                    key={i}
-                    name={i < Math.round(ratingStats.avg_rating!) ? 'star' : 'star-outline'}
-                    size={17}
-                    color={ui.marketCardStar}
-                  />
-                ))}
-              </View>
+              <RatingStarsDisplay
+                rating={ratingStats.avg_rating!}
+                size={17}
+                color={ui.marketCardStar}
+                gap={4}
+              />
               <Text style={styles.reviewHint}>
                 {ratingStats.review_count} {ratingStats.review_count === 1 ? 'review' : 'reviews'}
               </Text>
             </>
           ) : (
             <>
-              <View style={styles.starsRow}>
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <Ionicons key={i} name="star-outline" size={17} color={ui.marketCardStar} />
-                ))}
-              </View>
+              <RatingStarsDisplay rating={0} size={17} color={ui.marketCardStar} gap={4} />
               <Text style={styles.reviewHint}>No reviews yet</Text>
             </>
           )}
@@ -630,20 +623,13 @@ export function ListingDetailContent({
             <View style={reviewStyles.form}>
               <Text style={reviewStyles.formLabel}>Your rating</Text>
               <View style={reviewStyles.starPicker}>
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <Pressable
-                    key={star}
-                    onPress={() => setReviewRating(star)}
-                    hitSlop={6}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Rate ${star} star${star > 1 ? 's' : ''}`}>
-                    <Ionicons
-                      name={star <= reviewRating ? 'star' : 'star-outline'}
-                      size={32}
-                      color={ui.marketCardStar}
-                    />
-                  </Pressable>
-                ))}
+                <RatingStarsPicker
+                  value={reviewRating}
+                  onChange={setReviewRating}
+                  size={32}
+                  color={ui.marketCardStar}
+                  gap={8}
+                />
               </View>
               <Text style={reviewStyles.formLabel}>Comment (optional)</Text>
               <TextInput
@@ -706,14 +692,12 @@ export function ListingDetailContent({
                         {rev.reviewer?.display_name?.trim() || 'Anonymous'}
                       </Text>
                       <View style={reviewStyles.cardStars}>
-                        {[0, 1, 2, 3, 4].map((i) => (
-                          <Ionicons
-                            key={i}
-                            name={i < rev.rating ? 'star' : 'star-outline'}
-                            size={13}
-                            color={ui.marketCardStar}
-                          />
-                        ))}
+                        <RatingStarsDisplay
+                          rating={rev.rating}
+                          size={13}
+                          color={ui.marketCardStar}
+                          gap={3}
+                        />
                         <Text style={reviewStyles.dateText}>
                           {new Date(rev.created_at).toLocaleDateString('en-SG', {
                             day: 'numeric',
@@ -873,11 +857,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: ui.accentText,
   },
-  starsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
   reviewHint: {
     fontSize: 13,
     lineHeight: 18,
@@ -957,16 +936,6 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
     paddingHorizontal: 22,
     marginBottom: 28,
-    ...Platform.select({
-      ios: {
-        shadowColor: ui.listingCta,
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.28,
-        shadowRadius: 12,
-      },
-      android: { elevation: 4 },
-      default: {},
-    }),
   },
   addToCartBtnPressed: {
     opacity: 0.92,

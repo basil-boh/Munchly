@@ -23,9 +23,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ListingCard } from '@/components/ListingCard';
+import { RatingStarsDisplay, RatingStarsPicker } from '@/components/RatingStars';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
+  deleteStoreReview,
   fetchListingsByStoreOwnerId,
   fetchSellerAverageRating,
   fetchStoreById,
@@ -91,43 +93,6 @@ function SocialButton({ url, platform }: { url: string; platform: SocialPlatform
   );
 }
 
-function StarRow({ rating, size = 16 }: { rating: number; size?: number }) {
-  return (
-    <View style={s.starRow}>
-      {[1, 2, 3, 4, 5].map((i) => (
-        <Ionicons
-          key={i}
-          name={i <= Math.round(rating) ? 'star' : 'star-outline'}
-          size={size}
-          color={ui.listingStar}
-        />
-      ))}
-    </View>
-  );
-}
-
-function StarInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  return (
-    <View style={s.starRow}>
-      {[1, 2, 3, 4, 5].map((i) => (
-        <Pressable
-          key={i}
-          onPress={() => {
-            void Haptics.selectionAsync();
-            onChange(i);
-          }}
-          hitSlop={6}>
-          <Ionicons
-            name={i <= value ? 'star' : 'star-outline'}
-            size={32}
-            color={ui.listingStar}
-          />
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
 function ReviewCard({ review }: { review: StoreReview }) {
   return (
     <View style={s.reviewCard}>
@@ -147,7 +112,7 @@ function ReviewCard({ review }: { review: StoreReview }) {
           </Text>
           <Text style={s.reviewDate}>{formatDate(review.created_at)}</Text>
         </View>
-        <StarRow rating={review.rating} size={14} />
+        <RatingStarsDisplay rating={review.rating} size={14} color={ui.listingStar} gap={2} />
       </View>
       {review.comment ? <Text style={s.reviewComment}>{review.comment}</Text> : null}
     </View>
@@ -173,6 +138,7 @@ export default function StoreScreen() {
   const [reviewRating, setReviewRating] = useState(0);
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [deletingReview, setDeletingReview] = useState(false);
 
   const bannerHeight = screenWidth / BANNER_ASPECT;
 
@@ -223,6 +189,14 @@ export default function StoreScreen() {
 
   const isOwnStore = user?.id === store?.owner_id;
 
+  const existingStoreReview = useMemo(
+    () => (user?.id ? reviews.find((r) => r.reviewer_id === user.id) ?? null : null),
+    [reviews, user?.id],
+  );
+
+  /** Purchasers can add a review; anyone with an existing row can edit or delete. */
+  const showReviewForm = Boolean(user && !isOwnStore && (canReview || existingStoreReview));
+
   const onBackFallback = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)/(marketplace)' as const);
@@ -255,6 +229,36 @@ export default function StoreScreen() {
       setSubmittingReview(false);
     }
   }
+
+  const handleDeleteStoreReview = useCallback(() => {
+    if (!existingStoreReview || !store) return;
+    Alert.alert('Delete your review?', 'This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setDeletingReview(true);
+          try {
+            await deleteStoreReview(existingStoreReview.id);
+            setReviewRating(0);
+            setReviewComment('');
+            const [statsRes, reviewsRes] = await Promise.all([
+              fetchSellerAverageRating(store.owner_id),
+              fetchStoreReviews(store.id),
+            ]);
+            setRatingStats(statsRes);
+            setReviews(reviewsRes);
+            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          } catch (e) {
+            Alert.alert('Could not delete', e instanceof Error ? e.message : 'Try again.');
+          } finally {
+            setDeletingReview(false);
+          }
+        },
+      },
+    ]);
+  }, [existingStoreReview, store]);
 
   if (loading) {
     return (
@@ -333,7 +337,7 @@ export default function StoreScreen() {
           <View style={s.ratingRow}>
             {ratingStats.avg_rating != null ? (
               <>
-                <StarRow rating={ratingStats.avg_rating} />
+                <RatingStarsDisplay rating={ratingStats.avg_rating} size={16} color={ui.listingStar} />
                 <Text style={s.ratingText}>
                   {ratingStats.avg_rating.toFixed(1)} ({ratingStats.review_count})
                 </Text>
@@ -382,10 +386,12 @@ export default function StoreScreen() {
           <Text style={s.sectionTitle}>Reviews ({ratingStats.review_count})</Text>
 
           {/* Review form */}
-          {canReview && !isOwnStore ? (
+          {showReviewForm ? (
             <View style={s.reviewForm}>
-              <Text style={s.reviewFormTitle}>Rate this store</Text>
-              <StarInput value={reviewRating} onChange={setReviewRating} />
+              <Text style={s.reviewFormTitle}>
+                {existingStoreReview ? 'Your review' : 'Rate this store'}
+              </Text>
+              <RatingStarsPicker value={reviewRating} onChange={setReviewRating} size={32} color={ui.listingStar} />
               <TextInput
                 value={reviewComment}
                 onChangeText={setReviewComment}
@@ -395,20 +401,46 @@ export default function StoreScreen() {
                 multiline
                 textAlignVertical="top"
               />
-              <Pressable
-                onPress={() => void submitReview()}
-                disabled={submittingReview || reviewRating < 1}
-                style={({ pressed }) => [
-                  s.reviewSubmitBtn,
-                  (submittingReview || reviewRating < 1) && { opacity: 0.5 },
-                  pressed && { opacity: 0.85 },
-                ]}>
-                {submittingReview ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={s.reviewSubmitBtnText}>Submit Review</Text>
-                )}
-              </Pressable>
+              <View style={s.reviewFormActions}>
+                <Pressable
+                  onPress={() => void submitReview()}
+                  disabled={submittingReview || deletingReview || reviewRating < 1}
+                  style={({ pressed }) => [
+                    s.reviewSubmitBtn,
+                    s.reviewSubmitBtnFlex,
+                    (submittingReview || deletingReview || reviewRating < 1) && { opacity: 0.5 },
+                    pressed && { opacity: 0.85 },
+                  ]}>
+                  {submittingReview ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <Text style={s.reviewSubmitBtnText}>
+                      {existingStoreReview ? 'Update review' : 'Submit review'}
+                    </Text>
+                  )}
+                </Pressable>
+                {existingStoreReview ? (
+                  <Pressable
+                    onPress={handleDeleteStoreReview}
+                    disabled={submittingReview || deletingReview}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete your review"
+                    style={({ pressed }) => [
+                      s.reviewDeleteBtn,
+                      (submittingReview || deletingReview) && { opacity: 0.5 },
+                      pressed && { opacity: 0.8 },
+                    ]}>
+                    {deletingReview ? (
+                      <ActivityIndicator color={ui.danger} size="small" />
+                    ) : (
+                      <>
+                        <Ionicons name="trash-outline" size={18} color={ui.danger} />
+                        <Text style={s.reviewDeleteBtnText}>Delete</Text>
+                      </>
+                    )}
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
           ) : null}
 
@@ -523,10 +555,6 @@ const s = StyleSheet.create({
     fontWeight: '600',
     color: ui.text,
   },
-  starRow: {
-    flexDirection: 'row',
-    gap: 2,
-  },
   socialSection: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -601,16 +629,44 @@ const s = StyleSheet.create({
     minHeight: 72,
     backgroundColor: ui.screenBg,
   },
+  reviewFormActions: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 10,
+  },
   reviewSubmitBtn: {
     backgroundColor: ui.accent,
     borderRadius: 10,
     paddingVertical: 12,
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  reviewSubmitBtnFlex: {
+    flex: 1,
   },
   reviewSubmitBtnText: {
     fontSize: 15,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  reviewDeleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(220, 38, 38, 0.25)',
+    backgroundColor: 'rgba(220, 38, 38, 0.06)',
+    minHeight: 48,
+  },
+  reviewDeleteBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: ui.danger,
   },
   reviewCard: {
     backgroundColor: ui.surface,
