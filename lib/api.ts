@@ -19,6 +19,7 @@ import type {
   Review,
   SavedListing,
   Store,
+  StoreReview,
 } from '@/lib/types';
 
 /**
@@ -145,6 +146,7 @@ function normalizeListingSeller(row: Record<string, unknown>): Listing {
                 ? lngRaw
                 : Number(lngRaw);
           store = {
+            id: typeof o.id === 'string' ? o.id : String(o.id ?? ''),
             name: typeof o.name === 'string' ? o.name : String(o.name ?? ''),
             location:
               o.location === null || o.location === undefined
@@ -154,6 +156,10 @@ function normalizeListingSeller(row: Record<string, unknown>): Listing {
                   : String(o.location),
             location_lat: lat != null && Number.isFinite(lat) ? lat : null,
             location_lng: lng != null && Number.isFinite(lng) ? lng : null,
+            image_url: (o.image_url as string | null) ?? null,
+            tiktok_url: (o.tiktok_url as string | null) ?? null,
+            instagram_url: (o.instagram_url as string | null) ?? null,
+            meta_url: (o.meta_url as string | null) ?? null,
           };
         }
       }
@@ -200,10 +206,15 @@ const LISTING_SELLER_EMBED = `
         avatar_url,
         username,
         store:stores!stores_owner_id_fkey (
+          id,
           name,
           location,
           location_lat,
-          location_lng
+          location_lng,
+          image_url,
+          tiktok_url,
+          instagram_url,
+          meta_url
         )
       ),
       listing_images!listing_images_listing_id_fkey ( id, image_url, position ),
@@ -218,10 +229,15 @@ const SAVED_LISTING_SELLER_EMBED = `
           avatar_url,
           username,
           store:stores!stores_owner_id_fkey (
+            id,
             name,
             location,
             location_lat,
-            location_lng
+            location_lng,
+            image_url,
+            tiktok_url,
+            instagram_url,
+            meta_url
           )
         ),
         listing_images!listing_images_listing_id_fkey ( id, image_url, position )
@@ -488,7 +504,7 @@ async function readUriAsArrayBuffer(uri: string): Promise<ArrayBuffer> {
  * Do not use the picker's inline base64 — it is often missing or wrong for library assets (same idea as Biohackk profile: FileSystem after pick).
  */
 async function uploadFromUri(
-  bucket: 'listing-images' | 'family-dish-images',
+  bucket: 'listing-images' | 'family-dish-images' | 'store-images',
   userId: string,
   uri: string,
   mime?: string | null
@@ -532,6 +548,10 @@ export async function uploadListingImage(userId: string, uri: string, mime?: str
 
 export async function uploadFamilyDishImage(userId: string, uri: string, mime?: string | null) {
   return uploadFromUri('family-dish-images', userId, uri, mime);
+}
+
+export async function uploadStoreImage(userId: string, uri: string, mime?: string | null) {
+  return uploadFromUri('store-images', userId, uri, mime);
 }
 
 export async function fetchMyProfile(userId: string): Promise<{
@@ -824,6 +844,11 @@ export async function createStore(input: {
   location_lat: number | null;
   location_lng: number | null;
   location_place_id: string | null;
+  image_url?: string | null;
+  banner_url?: string | null;
+  tiktok_url?: string | null;
+  instagram_url?: string | null;
+  meta_url?: string | null;
 }): Promise<Store> {
   const { data, error } = await supabase
     .from('stores')
@@ -835,6 +860,11 @@ export async function createStore(input: {
       location_lat: input.location_lat,
       location_lng: input.location_lng,
       location_place_id: input.location_place_id,
+      image_url: input.image_url ?? null,
+      banner_url: input.banner_url ?? null,
+      tiktok_url: input.tiktok_url ?? null,
+      instagram_url: input.instagram_url ?? null,
+      meta_url: input.meta_url ?? null,
     })
     .select('*')
     .single();
@@ -851,6 +881,11 @@ export async function updateStore(
     location_lat: number | null;
     location_lng: number | null;
     location_place_id: string | null;
+    image_url?: string | null;
+    banner_url?: string | null;
+    tiktok_url?: string | null;
+    instagram_url?: string | null;
+    meta_url?: string | null;
   }
 ): Promise<Store> {
   const { data, error } = await supabase
@@ -862,6 +897,11 @@ export async function updateStore(
       location_lat: input.location_lat,
       location_lng: input.location_lng,
       location_place_id: input.location_place_id,
+      image_url: input.image_url ?? null,
+      banner_url: input.banner_url ?? null,
+      tiktok_url: input.tiktok_url ?? null,
+      instagram_url: input.instagram_url ?? null,
+      meta_url: input.meta_url ?? null,
       updated_at: new Date().toISOString(),
     })
     .eq('id', storeId)
@@ -1704,4 +1744,116 @@ export async function fetchSellerAverageRating(
     avg_rating: Math.round((sum / rows.length) * 10) / 10,
     review_count: rows.length,
   };
+}
+
+// ─── Store Page & Reviews ──────────────────────────
+
+/** Load a single store by its primary key. */
+export async function fetchStoreById(storeId: string): Promise<Store | null> {
+  const { data, error } = await supabase
+    .from('stores')
+    .select('*')
+    .eq('id', storeId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Store) ?? null;
+}
+
+/** All stores for the marketplace "Stores" filter view. */
+export async function fetchAllStores(): Promise<Store[]> {
+  const { data, error } = await supabase
+    .from('stores')
+    .select('*')
+    .order('name', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as Store[];
+}
+
+/** Aggregate rating stats for a single store (from store_reviews). */
+export async function fetchStoreRatingStats(
+  storeId: string,
+): Promise<{ avg_rating: number | null; review_count: number }> {
+  const { data, error } = await supabase
+    .from('store_reviews')
+    .select('rating')
+    .eq('store_id', storeId);
+  if (error) throw error;
+  const rows = data ?? [];
+  if (rows.length === 0) return { avg_rating: null, review_count: 0 };
+  const sum = rows.reduce((s, r) => s + ((r.rating as number) ?? 0), 0);
+  return {
+    avg_rating: Math.round((sum / rows.length) * 10) / 10,
+    review_count: rows.length,
+  };
+}
+
+/** Fetch reviews for a store with reviewer profile info. */
+export async function fetchStoreReviews(storeId: string): Promise<StoreReview[]> {
+  const { data, error } = await supabase
+    .from('store_reviews')
+    .select(`
+      *,
+      reviewer:profiles!store_reviews_reviewer_id_fkey (
+        display_name,
+        avatar_url
+      )
+    `)
+    .eq('store_id', storeId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => {
+    const row = r as Record<string, unknown>;
+    const reviewer = row.reviewer as { display_name: string | null; avatar_url: string | null } | null;
+    return { ...row, reviewer } as StoreReview;
+  });
+}
+
+/** Create or update (upsert) a store review — one per reviewer per store. */
+export async function upsertStoreReview(input: {
+  store_id: string;
+  reviewer_id: string;
+  rating: number;
+  comment: string | null;
+}): Promise<StoreReview> {
+  const { data, error } = await supabase
+    .from('store_reviews')
+    .upsert(
+      {
+        store_id: input.store_id,
+        reviewer_id: input.reviewer_id,
+        rating: input.rating,
+        comment: input.comment,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'store_id,reviewer_id' },
+    )
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as StoreReview;
+}
+
+/** Fetch all available listings for a seller (used by store page). */
+export async function fetchListingsByStoreOwnerId(sellerId: string): Promise<Listing[]> {
+  const { data, error } = await supabase
+    .from('listings')
+    .select(LISTING_SELLER_EMBED)
+    .eq('seller_id', sellerId)
+    .eq('is_available', true)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => normalizeListingSeller(row as Record<string, unknown>));
+}
+
+/** Check if a buyer has purchased from a specific store (for review eligibility). */
+export async function hasPurchasedFromStore(buyerId: string, sellerId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id')
+    .eq('buyer_id', buyerId)
+    .eq('seller_id', sellerId)
+    .neq('status', 'cancelled')
+    .limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
 }

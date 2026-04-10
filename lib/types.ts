@@ -34,10 +34,15 @@ export type Listing = {
     username: string | null;
     /** Seller’s store (owner_id = seller_id); used for marketplace location filter. */
     store?: {
+      id: string;
       name: string;
       location: string | null;
       location_lat: number | null;
       location_lng: number | null;
+      image_url: string | null;
+      tiktok_url: string | null;
+      instagram_url: string | null;
+      meta_url: string | null;
     } | null;
   } | null;
 };
@@ -126,8 +131,32 @@ export type Store = {
   location_place_id: string | null;
   /** Stripe Connect account ID for this seller (set during onboarding). */
   stripe_account_id: string | null;
+  /** Store profile image (square logo/avatar). */
+  image_url: string | null;
+  /** Store banner image (wide hero). */
+  banner_url: string | null;
+  /** Optional TikTok profile URL. */
+  tiktok_url: string | null;
+  /** Optional Instagram profile URL. */
+  instagram_url: string | null;
+  /** Optional Meta/Facebook profile URL. */
+  meta_url: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type StoreReview = {
+  id: string;
+  store_id: string;
+  reviewer_id: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+  updated_at: string;
+  reviewer?: {
+    display_name: string | null;
+    avatar_url: string | null;
+  } | null;
 };
 
 export type OrderStatus =

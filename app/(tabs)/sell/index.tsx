@@ -47,6 +47,7 @@ import {
   updateStore,
   updateStoreStripeAccountId,
   uploadListingImage,
+  uploadStoreImage,
 } from '@/lib/api';
 import { googlePlacesApiKey, isStripeConfigured, isSupabaseConfigured } from '@/lib/env';
 import { parseOptionalListingQuantity } from '@/lib/listingQuantity';
@@ -155,6 +156,11 @@ export default function SellScreen() {
   const [storeDescription, setStoreDescription] = useState('');
   const [locationText, setLocationText] = useState('');
   const [locationMeta, setLocationMeta] = useState<StoreLocationMeta | null>(null);
+  const [storeImagePick, setStoreImagePick] = useState<{ uri: string; mime: string } | null>(null);
+  const [storeBannerPick, setStoreBannerPick] = useState<{ uri: string; mime: string } | null>(null);
+  const [storeTiktok, setStoreTiktok] = useState('');
+  const [storeInstagram, setStoreInstagram] = useState('');
+  const [storeMeta, setStoreMeta] = useState('');
 
   const [editStoreModal, setEditStoreModal] = useState(false);
   const [editStoreName, setEditStoreName] = useState('');
@@ -162,6 +168,13 @@ export default function SellScreen() {
   const [editLocationText, setEditLocationText] = useState('');
   const [editLocationMeta, setEditLocationMeta] = useState<StoreLocationMeta | null>(null);
   const [savingEditStore, setSavingEditStore] = useState(false);
+  const [editStoreImagePick, setEditStoreImagePick] = useState<{ uri: string; mime: string } | null>(null);
+  const [editStoreBannerPick, setEditStoreBannerPick] = useState<{ uri: string; mime: string } | null>(null);
+  const [editStoreImageUrl, setEditStoreImageUrl] = useState<string | null>(null);
+  const [editStoreBannerUrl, setEditStoreBannerUrl] = useState<string | null>(null);
+  const [editStoreTiktok, setEditStoreTiktok] = useState('');
+  const [editStoreInstagram, setEditStoreInstagram] = useState('');
+  const [editStoreMeta, setEditStoreMeta] = useState('');
 
   const [title, setTitle] = useState('');
   const [productDescription, setProductDescription] = useState('');
@@ -253,6 +266,13 @@ export default function SellScreen() {
           }
         : null
     );
+    setEditStoreImageUrl(myStore.image_url ?? null);
+    setEditStoreBannerUrl(myStore.banner_url ?? null);
+    setEditStoreImagePick(null);
+    setEditStoreBannerPick(null);
+    setEditStoreTiktok(myStore.tiktok_url ?? '');
+    setEditStoreInstagram(myStore.instagram_url ?? '');
+    setEditStoreMeta(myStore.meta_url ?? '');
   }, [editStoreModal, myStore]);
 
   const loadActiveListingCount = useCallback(async () => {
@@ -376,6 +396,30 @@ export default function SellScreen() {
     setCategoryModal(true);
   }
 
+  /** Single-image pick with native crop UI (iOS/Android), like typical social apps. */
+  async function pickSingleImage(
+    onPick: (img: { uri: string; mime: string }) => void,
+    crop?: { aspect: [number, number] },
+  ) {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission needed', 'Allow photo access to upload images.');
+      return;
+    }
+    const aspect = crop?.aspect ?? [1, 1];
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+      allowsMultipleSelection: false,
+      allowsEditing: true,
+      aspect,
+    });
+    if (result.canceled || !result.assets?.length) return;
+    const a = result.assets[0];
+    onPick({ uri: a.uri, mime: a.mimeType ?? 'image/jpeg' });
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  }
+
   async function saveStore() {
     if (!user) {
       Alert.alert('Sign in required', 'Create an account to set up your store.', [
@@ -390,6 +434,15 @@ export default function SellScreen() {
     }
     setSavingStore(true);
     try {
+      let imageUrl: string | null = null;
+      let bannerUrl: string | null = null;
+      if (storeImagePick) {
+        imageUrl = await uploadStoreImage(user.id, storeImagePick.uri, storeImagePick.mime);
+      }
+      if (storeBannerPick) {
+        bannerUrl = await uploadStoreImage(user.id, storeBannerPick.uri, storeBannerPick.mime);
+      }
+
       const loc = locationText.trim();
       const created = await createStore({
         owner_id: user.id,
@@ -399,6 +452,11 @@ export default function SellScreen() {
         location_lat: locationMeta?.lat ?? null,
         location_lng: locationMeta?.lng ?? null,
         location_place_id: locationMeta?.placeId?.trim() ? locationMeta.placeId.trim() : null,
+        image_url: imageUrl,
+        banner_url: bannerUrl,
+        tiktok_url: storeTiktok.trim() || null,
+        instagram_url: storeInstagram.trim() || null,
+        meta_url: storeMeta.trim() || null,
       });
 
       // Create a Stripe connected account for the new seller.
@@ -420,6 +478,11 @@ export default function SellScreen() {
       setStoreDescription('');
       setLocationText('');
       setLocationMeta(null);
+      setStoreImagePick(null);
+      setStoreBannerPick(null);
+      setStoreTiktok('');
+      setStoreInstagram('');
+      setStoreMeta('');
       setStoreSaveSuccess(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
@@ -437,6 +500,15 @@ export default function SellScreen() {
     }
     setSavingEditStore(true);
     try {
+      let imageUrl = editStoreImageUrl;
+      let bannerUrl = editStoreBannerUrl;
+      if (editStoreImagePick) {
+        imageUrl = await uploadStoreImage(user.id, editStoreImagePick.uri, editStoreImagePick.mime);
+      }
+      if (editStoreBannerPick) {
+        bannerUrl = await uploadStoreImage(user.id, editStoreBannerPick.uri, editStoreBannerPick.mime);
+      }
+
       const loc = editLocationText.trim();
       const updated = await updateStore(myStore.id, {
         name: editStoreName.trim(),
@@ -445,6 +517,11 @@ export default function SellScreen() {
         location_lat: editLocationMeta?.lat ?? null,
         location_lng: editLocationMeta?.lng ?? null,
         location_place_id: editLocationMeta?.placeId?.trim() ? editLocationMeta.placeId.trim() : null,
+        image_url: imageUrl,
+        banner_url: bannerUrl,
+        tiktok_url: editStoreTiktok.trim() || null,
+        instagram_url: editStoreInstagram.trim() || null,
+        meta_url: editStoreMeta.trim() || null,
       });
       setMyStore(updated);
       setEditStoreModal(false);
@@ -721,11 +798,20 @@ export default function SellScreen() {
       <Modal visible={editStoreModal} transparent animationType="fade" onRequestClose={() => setEditStoreModal(false)}>
         <View style={styles.modalRoot}>
           <Pressable style={styles.modalBackdrop} onPress={() => setEditStoreModal(false)} accessibilityLabel="Close" />
-          <View style={styles.modalCenter} pointerEvents="box-none">
-            <ScrollView
+          <View
+            style={[
+              styles.editStoreModalLayer,
+              { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 8) },
+            ]}
+            pointerEvents="box-none">
+            <RNScrollView
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.editStoreModalScroll}
-              showsVerticalScrollIndicator={false}>
+              keyboardDismissMode="on-drag"
+              style={styles.editStoreModalScrollView}
+              showsVerticalScrollIndicator={false}
+              {...(Platform.OS === 'ios' ? { automaticallyAdjustKeyboardInsets: true } : {})}
+              contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
+              contentContainerStyle={styles.editStoreModalScroll}>
               <View style={styles.modalCard}>
                 <GSText style={styles.modalTitle}>Edit store</GSText>
                 <View style={styles.fieldBlock}>
@@ -763,6 +849,108 @@ export default function SellScreen() {
                     colors={LOCATION_FIELD_COLORS}
                   />
                 </View>
+
+                {/* Store Image */}
+                <View style={styles.fieldBlock}>
+                  <FieldLabel>Store Image</FieldLabel>
+                  <Pressable
+                    onPress={() => void pickSingleImage(setEditStoreImagePick, { aspect: [1, 1] })}
+                    style={({ pressed }) => [styles.storeImagePicker, pressed && { opacity: 0.8 }]}>
+                    {editStoreImagePick ? (
+                      <Image source={{ uri: editStoreImagePick.uri }} style={styles.storeImagePreview} contentFit="cover" />
+                    ) : editStoreImageUrl ? (
+                      <Image source={{ uri: editStoreImageUrl }} style={styles.storeImagePreview} contentFit="cover" />
+                    ) : (
+                      <View style={styles.storeImagePlaceholder}>
+                        <Ionicons name="camera-outline" size={28} color={sell.muted} />
+                        <GSText style={styles.storeImagePlaceholderText}>Tap to add</GSText>
+                      </View>
+                    )}
+                  </Pressable>
+                </View>
+
+                {/* Store Banner */}
+                <View style={styles.fieldBlock}>
+                  <FieldLabel>Store Banner</FieldLabel>
+                  <Pressable
+                    onPress={() => void pickSingleImage(setEditStoreBannerPick, { aspect: [8, 3] })}
+                    style={({ pressed }) => [styles.storeBannerPicker, pressed && { opacity: 0.8 }]}>
+                    {editStoreBannerPick ? (
+                      <>
+                        <Image source={{ uri: editStoreBannerPick.uri }} style={styles.storeBannerPreview} contentFit="cover" />
+                        <View style={styles.storeBannerChangeBadge}>
+                          <Ionicons name="camera-outline" size={14} color="#FFFFFF" />
+                          <GSText style={styles.storeBannerChangeBadgeText}>Change</GSText>
+                        </View>
+                      </>
+                    ) : editStoreBannerUrl ? (
+                      <>
+                        <Image source={{ uri: editStoreBannerUrl }} style={styles.storeBannerPreview} contentFit="cover" />
+                        <View style={styles.storeBannerChangeBadge}>
+                          <Ionicons name="camera-outline" size={14} color="#FFFFFF" />
+                          <GSText style={styles.storeBannerChangeBadgeText}>Change</GSText>
+                        </View>
+                      </>
+                    ) : (
+                      <View style={styles.storeBannerPlaceholder}>
+                        <Ionicons name="image-outline" size={32} color={sell.muted} />
+                        <GSText style={styles.storeBannerPlaceholderTitle}>Tap to add a banner</GSText>
+                        <GSText style={styles.storeBannerPlaceholderHint}>Recommended: 1600 x 600px</GSText>
+                      </View>
+                    )}
+                  </Pressable>
+                </View>
+
+                {/* Social Links */}
+                <View style={styles.fieldBlock}>
+                  <FieldLabel>Social Links (optional)</FieldLabel>
+                  <View style={styles.socialRow}>
+                    <View style={styles.socialIconCol}>
+                      <Ionicons name="logo-tiktok" size={20} color={sell.muted} />
+                    </View>
+                    <TextInput
+                      value={editStoreTiktok}
+                      onChangeText={setEditStoreTiktok}
+                      placeholder="https://www.tiktok.com/@yourname"
+                      placeholderTextColor={sell.placeholder}
+                      style={[styles.textInput, styles.socialInput]}
+                      autoCapitalize="none"
+                      keyboardType="url"
+                      scrollEnabled
+                    />
+                  </View>
+                  <View style={styles.socialRow}>
+                    <View style={styles.socialIconCol}>
+                      <Ionicons name="logo-instagram" size={20} color={sell.muted} />
+                    </View>
+                    <TextInput
+                      value={editStoreInstagram}
+                      onChangeText={setEditStoreInstagram}
+                      placeholder="https://www.instagram.com/yourname"
+                      placeholderTextColor={sell.placeholder}
+                      style={[styles.textInput, styles.socialInput]}
+                      autoCapitalize="none"
+                      keyboardType="url"
+                      scrollEnabled
+                    />
+                  </View>
+                  <View style={styles.socialRow}>
+                    <View style={styles.socialIconCol}>
+                      <Ionicons name="logo-facebook" size={20} color={sell.muted} />
+                    </View>
+                    <TextInput
+                      value={editStoreMeta}
+                      onChangeText={setEditStoreMeta}
+                      placeholder="https://www.facebook.com/yourpage"
+                      placeholderTextColor={sell.placeholder}
+                      style={[styles.textInput, styles.socialInput]}
+                      autoCapitalize="none"
+                      keyboardType="url"
+                      scrollEnabled
+                    />
+                  </View>
+                </View>
+
                 <Pressable
                   onPress={() => void saveEditedStore()}
                   disabled={savingEditStore}
@@ -780,7 +968,7 @@ export default function SellScreen() {
                   <GSText style={styles.modalCancelText}>Cancel</GSText>
                 </Pressable>
               </View>
-            </ScrollView>
+            </RNScrollView>
           </View>
         </View>
       </Modal>
@@ -1085,6 +1273,97 @@ export default function SellScreen() {
                     Pick a suggested address when possible so buyers know where to meet. You can still type freely if
                     needed.
                   </GSText>
+                </View>
+              </View>
+
+              {/* Store Image */}
+              <View style={styles.fieldBlock}>
+                <FieldLabel>Store Image</FieldLabel>
+                <Pressable
+                  onPress={() => void pickSingleImage(setStoreImagePick, { aspect: [1, 1] })}
+                  style={({ pressed }) => [styles.storeImagePicker, pressed && { opacity: 0.8 }]}>
+                  {storeImagePick ? (
+                    <Image source={{ uri: storeImagePick.uri }} style={styles.storeImagePreview} contentFit="cover" />
+                  ) : (
+                    <View style={styles.storeImagePlaceholder}>
+                      <Ionicons name="camera-outline" size={28} color={sell.muted} />
+                      <GSText style={styles.storeImagePlaceholderText}>Tap to add</GSText>
+                    </View>
+                  )}
+                </Pressable>
+              </View>
+
+              {/* Store Banner */}
+              <View style={styles.fieldBlock}>
+                <FieldLabel>Store Banner</FieldLabel>
+                <Pressable
+                  onPress={() => void pickSingleImage(setStoreBannerPick, { aspect: [8, 3] })}
+                  style={({ pressed }) => [styles.storeBannerPicker, pressed && { opacity: 0.8 }]}>
+                  {storeBannerPick ? (
+                    <>
+                      <Image source={{ uri: storeBannerPick.uri }} style={styles.storeBannerPreview} contentFit="cover" />
+                      <View style={styles.storeBannerChangeBadge}>
+                        <Ionicons name="camera-outline" size={14} color="#FFFFFF" />
+                        <GSText style={styles.storeBannerChangeBadgeText}>Change</GSText>
+                      </View>
+                    </>
+                  ) : (
+                    <View style={styles.storeBannerPlaceholder}>
+                      <Ionicons name="image-outline" size={32} color={sell.muted} />
+                      <GSText style={styles.storeBannerPlaceholderTitle}>Tap to add a banner</GSText>
+                      <GSText style={styles.storeBannerPlaceholderHint}>Recommended: 1600 x 600px</GSText>
+                    </View>
+                  )}
+                </Pressable>
+              </View>
+
+              {/* Social Links */}
+              <View style={styles.fieldBlock}>
+                <FieldLabel>Social Links (optional)</FieldLabel>
+                <View style={styles.socialRow}>
+                  <View style={styles.socialIconCol}>
+                    <Ionicons name="logo-tiktok" size={20} color={sell.muted} />
+                  </View>
+                  <TextInput
+                    value={storeTiktok}
+                    onChangeText={setStoreTiktok}
+                    placeholder="https://www.tiktok.com/@yourname"
+                    placeholderTextColor={sell.placeholder}
+                    style={[styles.textInput, styles.socialInput]}
+                    autoCapitalize="none"
+                    keyboardType="url"
+                    scrollEnabled
+                  />
+                </View>
+                <View style={styles.socialRow}>
+                  <View style={styles.socialIconCol}>
+                    <Ionicons name="logo-instagram" size={20} color={sell.muted} />
+                  </View>
+                  <TextInput
+                    value={storeInstagram}
+                    onChangeText={setStoreInstagram}
+                    placeholder="https://www.instagram.com/yourname"
+                    placeholderTextColor={sell.placeholder}
+                    style={[styles.textInput, styles.socialInput]}
+                    autoCapitalize="none"
+                    keyboardType="url"
+                    scrollEnabled
+                  />
+                </View>
+                <View style={styles.socialRow}>
+                  <View style={styles.socialIconCol}>
+                    <Ionicons name="logo-facebook" size={20} color={sell.muted} />
+                  </View>
+                  <TextInput
+                    value={storeMeta}
+                    onChangeText={setStoreMeta}
+                    placeholder="https://www.facebook.com/yourpage"
+                    placeholderTextColor={sell.placeholder}
+                    style={[styles.textInput, styles.socialInput]}
+                    autoCapitalize="none"
+                    keyboardType="url"
+                    scrollEnabled
+                  />
                 </View>
               </View>
             </View>
@@ -1442,7 +1721,6 @@ export default function SellScreen() {
             </View>
 
             <View style={styles.submitSection}>
-              <View style={styles.submitDivider} />
               <Pressable
                 onPress={() => void publish()}
                 disabled={submitting}
@@ -1451,8 +1729,8 @@ export default function SellScreen() {
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <>
-                    <Ionicons name="rocket-outline" size={20} color="#FFFFFF" />
                     <GSText style={styles.submitBtnText}>Publish listing</GSText>
+                    <Ionicons name="rocket-outline" size={20} color="#FFFFFF" />
                   </>
                 )}
               </Pressable>
@@ -2153,28 +2431,25 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   submitSection: {
-    paddingVertical: 36,
+    paddingTop: 20,
+    paddingBottom: 28,
     alignItems: 'center',
     gap: 20,
     alignSelf: 'stretch',
-  },
-  submitDivider: {
-    height: 1,
-    alignSelf: 'stretch',
-    backgroundColor: sell.border,
-    marginBottom: 4,
   },
   submitBtn: {
     flexDirection: 'row',
     gap: 10,
     backgroundColor: sell.primary,
-    borderRadius: 9999,
-    paddingVertical: 18,
-    paddingHorizontal: 48,
-    alignSelf: 'stretch',
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 36,
+    alignSelf: 'center',
+    width: '78%',
+    maxWidth: 320,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 60,
+    minHeight: 50,
     shadowColor: sell.primary,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.25,
@@ -2436,10 +2711,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
+  editStoreModalLayer: {
+    flex: 1,
+    paddingHorizontal: 24,
+    justifyContent: 'flex-start',
+  },
+  editStoreModalScrollView: {
+    flex: 1,
+  },
   editStoreModalScroll: {
-    paddingVertical: 24,
-    flexGrow: 1,
-    justifyContent: 'center',
+    paddingVertical: 20,
+    paddingBottom: 28,
   },
   editStoreSaveBtn: {
     backgroundColor: sell.primary,
@@ -2514,5 +2796,97 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
+  },
+  storeImagePicker: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: sell.border,
+    backgroundColor: sell.inputBg,
+  },
+  storeImagePreview: {
+    width: '100%',
+    height: '100%',
+  },
+  storeImagePlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  storeImagePlaceholderText: {
+    fontSize: 12,
+    color: sell.muted,
+    fontWeight: '500',
+  },
+  storeBannerPicker: {
+    width: '100%',
+    aspectRatio: 16 / 6,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: sell.border,
+    backgroundColor: sell.inputBg,
+  },
+  storeBannerPreview: {
+    width: '100%',
+    height: '100%',
+  },
+  storeBannerPlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  storeBannerPlaceholderTitle: {
+    fontSize: 14,
+    color: sell.muted,
+    fontWeight: '600',
+  },
+  storeBannerPlaceholderHint: {
+    fontSize: 11,
+    color: sell.placeholder,
+    fontWeight: '400',
+  },
+  storeBannerChangeBadge: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+  },
+  storeBannerChangeBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  socialRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 8,
+    minWidth: 0,
+    alignSelf: 'stretch',
+  },
+  socialIconCol: {
+    width: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  socialInput: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
+    paddingHorizontal: 10,
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

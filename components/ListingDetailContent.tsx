@@ -5,18 +5,19 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    Animated,
-    FlatList,
-    Platform,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    useWindowDimensions,
-    View,
-    type ViewStyle,
+  ActivityIndicator,
+  Alert,
+  Animated,
+  FlatList,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
 } from 'react-native';
 
 import { ui } from '@/components/ui/theme';
@@ -24,7 +25,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
 import { ensureUserProfile, isListingSaved, saveListing, unsaveListing } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
-import { marketplaceSellerInitial, marketplaceSellerLabel } from '@/lib/marketplaceSeller';
+import { marketplaceSellerInitial } from '@/lib/marketplaceSeller';
 import type { Listing, Review } from '@/lib/types';
 
 /** Design: hero height / screen width (matches listing detail screen). */
@@ -39,14 +40,19 @@ export function formatListingPrice(cents: number): string {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
 }
 
-function sellerDisplayName(listing: Listing): string {
-  return marketplaceSellerLabel(listing, 'Home cook');
+/** Store name only for listing detail (no user display name). */
+function sellerStoreName(listing: Listing): string {
+  const store = listing.seller?.store?.name?.trim();
+  if (store) return store;
+  return 'Home cook';
 }
 
-function sellerSubtitle(listing: Listing): string {
-  if (listing.seller?.display_name?.trim()) return listing.seller.display_name;
-  return 'Local seller';
-}
+/** Brand icon tints — same as store profile (`app/(tabs)/(marketplace)/store/[id].tsx`). */
+const SOCIAL_BRAND_ICON_COLOR = {
+  tiktok: '#000000',
+  instagram: '#E4405F',
+  meta: '#1877F2',
+} as const;
 
 function ChromeGlass({ children, style }: { children: ReactNode; style?: ViewStyle | ViewStyle[] }) {
   const useNativeGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
@@ -155,7 +161,7 @@ export function useCartAddedToast(options: {
             <Text style={toastStyles.eyebrow}>Added to cart</Text>
             <Text style={toastStyles.itemTitle} numberOfLines={2}>{data.title}</Text>
             <Text style={toastStyles.meta}>
-              {data.quantity > 1 ? `Qty ${data.quantity} · ` : ''}
+              {data.quantity > 1 ? `Available Stock: ${data.quantity} · ` : ''}
               {data.cartCount} {data.cartCount === 1 ? 'item' : 'items'} in your cart
             </Text>
           </View>
@@ -243,6 +249,28 @@ export function ListingDetailContent({
     () => (listing.image_urls?.length ? listing.image_urls : [listing.image_url]),
     [listing.image_urls, listing.image_url],
   );
+
+  const storeSocialLinks = useMemo(() => {
+    const s = listing.seller?.store;
+    if (!s) {
+      return [] as {
+        url: string;
+        key: keyof typeof SOCIAL_BRAND_ICON_COLOR;
+        icon: 'logo-tiktok' | 'logo-instagram' | 'logo-facebook';
+        label: string;
+      }[];
+    }
+    const links: {
+      url: string;
+      key: keyof typeof SOCIAL_BRAND_ICON_COLOR;
+      icon: 'logo-tiktok' | 'logo-instagram' | 'logo-facebook';
+      label: string;
+    }[] = [];
+    if (s.tiktok_url) links.push({ url: s.tiktok_url, key: 'tiktok', icon: 'logo-tiktok', label: 'TikTok' });
+    if (s.instagram_url) links.push({ url: s.instagram_url, key: 'instagram', icon: 'logo-instagram', label: 'Instagram' });
+    if (s.meta_url) links.push({ url: s.meta_url, key: 'meta', icon: 'logo-facebook', label: 'Facebook' });
+    return links;
+  }, [listing.seller?.store]);
   const [heroIndex, setHeroIndex] = useState(0);
   useEffect(() => {
     setHeroIndex(0);
@@ -463,7 +491,7 @@ export function ListingDetailContent({
               styles.quantityAvailable,
               listing.quantity === 0 && styles.quantitySoldOut,
             ]}>
-            {listing.quantity === 0 ? 'Sold out' : `${listing.quantity} available`}
+            {listing.quantity === 0 ? 'Sold out' : `Available Stock: ${listing.quantity}`}
           </Text>
         ) : null}
 
@@ -510,19 +538,45 @@ export function ListingDetailContent({
           </Pressable>
         )}
 
-        <View style={styles.sellerRow}>
-          {listing.seller?.avatar_url ? (
-            <Image source={{ uri: listing.seller.avatar_url }} style={styles.sellerAvatar} contentFit="cover" />
+        <Pressable
+          style={({ pressed }) => [styles.sellerRow, pressed && { opacity: 0.8 }]}
+          onPress={listing.seller?.store?.id ? () => router.push({ pathname: '/store/[id]', params: { id: listing.seller!.store!.id } }) : undefined}
+          accessibilityRole={listing.seller?.store?.id ? 'button' : 'text'}
+          accessibilityLabel={listing.seller?.store?.id ? `View ${sellerStoreName(listing)} store` : undefined}>
+          {listing.seller?.store?.image_url ? (
+            <Image source={{ uri: listing.seller.store.image_url }} style={styles.sellerAvatar} contentFit="cover" />
           ) : (
             <View style={[styles.sellerAvatar, styles.sellerAvatarPlaceholder]}>
               <Text style={styles.sellerAvatarInitial}>{marketplaceSellerInitial(listing)}</Text>
             </View>
           )}
           <View style={styles.sellerTextCol}>
-            <Text style={styles.sellerName}>{sellerDisplayName(listing)}</Text>
-            <Text style={styles.sellerSub}>{sellerSubtitle(listing)}</Text>
+            <Text style={styles.sellerName}>{sellerStoreName(listing)}</Text>
           </View>
-        </View>
+          {listing.seller?.store?.id ? (
+            <Ionicons name="chevron-forward" size={18} color={ui.listingBody} />
+          ) : null}
+        </Pressable>
+
+        {/* Social links — match store profile pills + brand icon colors */}
+        {storeSocialLinks.length > 0 ? (
+          <View style={styles.socialLinksRow}>
+            {storeSocialLinks.map((item) => (
+              <Pressable
+                key={item.key}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  void Linking.openURL(item.url);
+                }}
+                style={({ pressed }) => [styles.socialLinkBtn, pressed && { opacity: 0.7 }]}
+                accessibilityRole="link"
+                accessibilityLabel={`Open ${item.label}`}>
+                <Ionicons name={item.icon} size={20} color={SOCIAL_BRAND_ICON_COLOR[item.key]} />
+                <Text style={styles.socialLinkText}>{item.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
 
         {listing.description ? (
           <Text style={styles.description}>{listing.description}</Text>
@@ -808,7 +862,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   ratingBadge: {
-    backgroundColor: ui.listingPrice,
+    backgroundColor: ui.sellerDashboardAccent,
     paddingVertical: 6,
     paddingHorizontal: 11,
     borderRadius: 10,
@@ -836,7 +890,7 @@ const styles = StyleSheet.create({
     lineHeight: 40,
     fontWeight: '800',
     letterSpacing: -1.2,
-    color: ui.listingPrice,
+    color: ui.sellerDashboardAccent,
   },
   priceMbAfter: {
     marginBottom: 18,
@@ -847,11 +901,11 @@ const styles = StyleSheet.create({
   quantityAvailable: {
     fontSize: 15,
     fontWeight: '600',
-    color: ui.listingBody,
+    color: ui.sellerDashboardAccent,
     marginBottom: 18,
   },
   quantitySoldOut: {
-    color: ui.danger,
+    color: ui.sellerDashboardAccent,
   },
   preorderSection: {
     marginBottom: 18,
@@ -980,11 +1034,32 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: ui.listingTitle,
   },
-  sellerSub: {
+  /** Same layout as store profile `socialSection` — single centered row (no wrap). Panel is 24px; -4 horizontal margin matches store’s 20px inset. */
+  socialLinksRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: -4,
+    marginTop: -10,
+    paddingTop: 0,
+    marginBottom: 32,
+  },
+  socialLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: ui.border,
+    backgroundColor: ui.surface,
+  },
+  socialLinkText: {
     fontSize: 13,
-    lineHeight: 18,
-    color: ui.listingBody,
-    marginTop: 2,
+    fontWeight: '600',
+    color: '#000000',
   },
   description: {
     fontSize: 15,

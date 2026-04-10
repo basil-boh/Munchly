@@ -13,6 +13,8 @@ export const ui = {
   text: '#111827',
   textMuted: '#6b7280',
   danger: '#dc2626',
+  /** Matches seller dashboard `ACCENT` — primary deep red for seller-facing metrics */
+  sellerDashboardAccent: '#C62828',
   warning: '#d97706',
   marketLightBg: '#ffffff',
   marketHeroFrom: '#fff7ed',

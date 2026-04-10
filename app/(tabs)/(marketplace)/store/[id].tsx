@@ -1,0 +1,673 @@
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { ListingCard } from '@/components/ListingCard';
+import { ui } from '@/components/ui/theme';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  fetchListingsByStoreOwnerId,
+  fetchSellerAverageRating,
+  fetchStoreById,
+  fetchStoreReviews,
+  hasPurchasedFromStore,
+  upsertStoreReview,
+} from '@/lib/api';
+import type { Listing, Store, StoreReview } from '@/lib/types';
+
+const BANNER_ASPECT = 16 / 7;
+const AVATAR_SIZE = 80;
+const AVATAR_BORDER = 3;
+
+const GLASS_BACK_SIZE = 44;
+const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
+
+/** Same chrome as marketplace listing detail (`listing/[id].tsx`). */
+function BackButtonChrome({ children, style }: { children: ReactNode; style?: ViewStyle | ViewStyle[] }) {
+  const useNativeGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
+  if (useNativeGlass) {
+    return (
+      <GlassView glassEffectStyle="regular" isInteractive style={style}>
+        {children}
+      </GlassView>
+    );
+  }
+  return <View style={[style, s.backGlassFallback]}>{children}</View>;
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+type SocialPlatform = { key: string; icon: 'logo-tiktok' | 'logo-instagram' | 'logo-facebook'; label: string };
+const SOCIALS: SocialPlatform[] = [
+  { key: 'tiktok', icon: 'logo-tiktok', label: 'TikTok' },
+  { key: 'instagram', icon: 'logo-instagram', label: 'Instagram' },
+  { key: 'meta', icon: 'logo-facebook', label: 'Facebook' },
+];
+
+/** Brand-aligned icon tints (Ionicons logos are single-color). */
+const SOCIAL_BRAND_ICON_COLOR: Record<string, string> = {
+  tiktok: '#000000',
+  instagram: '#E4405F',
+  meta: '#1877F2',
+};
+
+function SocialButton({ url, platform }: { url: string; platform: SocialPlatform }) {
+  const iconColor = SOCIAL_BRAND_ICON_COLOR[platform.key] ?? '#000000';
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`Open ${platform.label}`}
+      onPress={() => {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        void Linking.openURL(url);
+      }}
+      style={({ pressed }) => [s.socialBtn, pressed && { opacity: 0.7 }]}>
+      <Ionicons name={platform.icon} size={20} color={iconColor} />
+      <Text style={s.socialBtnText}>{platform.label}</Text>
+    </Pressable>
+  );
+}
+
+function StarRow({ rating, size = 16 }: { rating: number; size?: number }) {
+  return (
+    <View style={s.starRow}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Ionicons
+          key={i}
+          name={i <= Math.round(rating) ? 'star' : 'star-outline'}
+          size={size}
+          color={ui.listingStar}
+        />
+      ))}
+    </View>
+  );
+}
+
+function StarInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  return (
+    <View style={s.starRow}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Pressable
+          key={i}
+          onPress={() => {
+            void Haptics.selectionAsync();
+            onChange(i);
+          }}
+          hitSlop={6}>
+          <Ionicons
+            name={i <= value ? 'star' : 'star-outline'}
+            size={32}
+            color={ui.listingStar}
+          />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function ReviewCard({ review }: { review: StoreReview }) {
+  return (
+    <View style={s.reviewCard}>
+      <View style={s.reviewHeader}>
+        {review.reviewer?.avatar_url ? (
+          <Image source={{ uri: review.reviewer.avatar_url }} style={s.reviewAvatar} contentFit="cover" />
+        ) : (
+          <View style={[s.reviewAvatar, s.reviewAvatarPlaceholder]}>
+            <Text style={s.reviewAvatarInitial}>
+              {(review.reviewer?.display_name ?? '?')[0].toUpperCase()}
+            </Text>
+          </View>
+        )}
+        <View style={s.reviewHeaderText}>
+          <Text style={s.reviewerName} numberOfLines={1}>
+            {review.reviewer?.display_name ?? 'Anonymous'}
+          </Text>
+          <Text style={s.reviewDate}>{formatDate(review.created_at)}</Text>
+        </View>
+        <StarRow rating={review.rating} size={14} />
+      </View>
+      {review.comment ? <Text style={s.reviewComment}>{review.comment}</Text> : null}
+    </View>
+  );
+}
+
+export default function StoreScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const { user } = useAuth();
+
+  const [store, setStore] = useState<Store | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [ratingStats, setRatingStats] = useState<{ avg_rating: number | null; review_count: number }>({
+    avg_rating: null,
+    review_count: 0,
+  });
+  const [reviews, setReviews] = useState<StoreReview[]>([]);
+  const [canReview, setCanReview] = useState(false);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewComment, setReviewComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  const bannerHeight = screenWidth / BANNER_ASPECT;
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    try {
+      const s = await fetchStoreById(id);
+      setStore(s);
+      if (!s) return;
+      const [listingsRes, statsRes, reviewsRes] = await Promise.all([
+        fetchListingsByStoreOwnerId(s.owner_id),
+        fetchSellerAverageRating(s.owner_id),
+        fetchStoreReviews(s.id),
+      ]);
+      setListings(listingsRes);
+      setRatingStats(statsRes);
+      setReviews(reviewsRes);
+
+      if (user?.id && user.id !== s.owner_id) {
+        const purchased = await hasPurchasedFromStore(user.id, s.owner_id);
+        setCanReview(purchased);
+        const existing = reviewsRes.find((r) => r.reviewer_id === user.id);
+        if (existing) {
+          setReviewRating(existing.rating);
+          setReviewComment(existing.comment ?? '');
+        }
+      }
+    } catch (e) {
+      console.warn('[StoreScreen] load error:', e);
+    } finally {
+      setLoading(false);
+    }
+  }, [id, user?.id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const socialLinks = useMemo(() => {
+    if (!store) return [];
+    const urls: { platform: SocialPlatform; url: string }[] = [];
+    if (store.tiktok_url) urls.push({ platform: SOCIALS[0], url: store.tiktok_url });
+    if (store.instagram_url) urls.push({ platform: SOCIALS[1], url: store.instagram_url });
+    if (store.meta_url) urls.push({ platform: SOCIALS[2], url: store.meta_url });
+    return urls;
+  }, [store]);
+
+  const isOwnStore = user?.id === store?.owner_id;
+
+  const onBackFallback = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/(marketplace)' as const);
+  }, [router]);
+
+  async function submitReview() {
+    if (!user?.id || !store) return;
+    if (reviewRating < 1) {
+      Alert.alert('Rating required', 'Tap the stars to rate this store.');
+      return;
+    }
+    setSubmittingReview(true);
+    try {
+      await upsertStoreReview({
+        store_id: store.id,
+        reviewer_id: user.id,
+        rating: reviewRating,
+        comment: reviewComment.trim() || null,
+      });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const [statsRes, reviewsRes] = await Promise.all([
+        fetchSellerAverageRating(store.owner_id),
+        fetchStoreReviews(store.id),
+      ]);
+      setRatingStats(statsRes);
+      setReviews(reviewsRes);
+    } catch (e) {
+      Alert.alert('Error', e instanceof Error ? e.message : 'Could not submit review.');
+    } finally {
+      setSubmittingReview(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <View style={[s.center, { paddingTop: insets.top + 60 }]}>
+        <ActivityIndicator size="large" color={ui.accent} />
+      </View>
+    );
+  }
+
+  if (!store) {
+    return (
+      <View style={[s.center, { paddingTop: insets.top + 60 }]}>
+        <Ionicons name="storefront-outline" size={48} color={ui.textMuted} />
+        <Text style={s.emptyText}>Store not found</Text>
+        <Pressable onPress={onBackFallback} style={({ pressed }) => [s.backLink, pressed && { opacity: 0.7 }]}>
+          <Text style={s.backLinkText}>Go back</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[s.root, { paddingBottom: insets.bottom }]}>
+      <ScrollView
+        contentContainerStyle={s.scrollContent}
+        showsVerticalScrollIndicator={false}>
+
+        {/* Banner */}
+        <View style={[s.bannerWrap, { height: bannerHeight }]}>
+          {store.banner_url ? (
+            <Image source={{ uri: store.banner_url }} style={StyleSheet.absoluteFillObject} contentFit="cover" />
+          ) : (
+            <LinearGradient
+              colors={[ui.marketHeroFrom, ui.marketHeroTo]}
+              style={StyleSheet.absoluteFillObject}
+            />
+          )}
+          <LinearGradient
+            colors={['rgba(0,0,0,0.35)', 'transparent']}
+            style={[StyleSheet.absoluteFillObject, { height: insets.top + 56 }]}
+          />
+        </View>
+
+        {/* Back button — same glass + accent chevron as marketplace listing detail */}
+        <View style={[s.backBtnWrap, { top: insets.top + 6, left: Math.max(insets.left, 8) }]}>
+          <BackButtonChrome style={s.glassBackButton}>
+            <Pressable
+              onPress={onBackFallback}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              hitSlop={12}
+              style={s.backHit}>
+              <Ionicons name="chevron-back" size={26} color={ui.listingAccent} />
+            </Pressable>
+          </BackButtonChrome>
+        </View>
+
+        {/* Store header — avatar overlaps banner */}
+        <View style={[s.headerSection, { marginTop: -AVATAR_SIZE / 2 }]}>
+          <View style={s.avatarOuter}>
+            {store.image_url ? (
+              <Image source={{ uri: store.image_url }} style={s.avatarImg} contentFit="cover" />
+            ) : (
+              <View style={[s.avatarImg, s.avatarPlaceholder]}>
+                <Text style={s.avatarInitial}>{store.name[0]?.toUpperCase() ?? '?'}</Text>
+              </View>
+            )}
+          </View>
+          <Text style={s.storeName}>{store.name}</Text>
+          {store.location ? (
+            <View style={s.locationRow}>
+              <Ionicons name="location-outline" size={14} color={ui.textMuted} />
+              <Text style={s.locationText}>{store.location}</Text>
+            </View>
+          ) : null}
+          <View style={s.ratingRow}>
+            {ratingStats.avg_rating != null ? (
+              <>
+                <StarRow rating={ratingStats.avg_rating} />
+                <Text style={s.ratingText}>
+                  {ratingStats.avg_rating.toFixed(1)} ({ratingStats.review_count})
+                </Text>
+              </>
+            ) : (
+              <Text style={s.ratingText}>No reviews yet</Text>
+            )}
+          </View>
+        </View>
+
+        {/* Social links */}
+        {socialLinks.length > 0 ? (
+          <View style={s.socialSection}>
+            {socialLinks.map(({ platform, url }) => (
+              <SocialButton key={platform.key} url={url} platform={platform} />
+            ))}
+          </View>
+        ) : null}
+
+        {/* Description */}
+        {store.description ? (
+          <View style={s.descriptionSection}>
+            <Text style={s.sectionTitle}>About</Text>
+            <Text style={s.descriptionText}>{store.description}</Text>
+          </View>
+        ) : null}
+
+        {/* Products */}
+        <View style={s.productsSection}>
+          <Text style={s.sectionTitle}>Products ({listings.length})</Text>
+          {listings.length === 0 ? (
+            <Text style={s.emptyProducts}>No products available right now.</Text>
+          ) : (
+            listings.map((listing) => (
+              <ListingCard
+                key={listing.id}
+                listing={listing}
+                onPress={() => router.push(`/listing/${listing.id}`)}
+              />
+            ))
+          )}
+        </View>
+
+        {/* Reviews */}
+        <View style={s.reviewsSection}>
+          <Text style={s.sectionTitle}>Reviews ({ratingStats.review_count})</Text>
+
+          {/* Review form */}
+          {canReview && !isOwnStore ? (
+            <View style={s.reviewForm}>
+              <Text style={s.reviewFormTitle}>Rate this store</Text>
+              <StarInput value={reviewRating} onChange={setReviewRating} />
+              <TextInput
+                value={reviewComment}
+                onChangeText={setReviewComment}
+                placeholder="Share your experience (optional)"
+                placeholderTextColor={ui.textMuted}
+                style={s.reviewInput}
+                multiline
+                textAlignVertical="top"
+              />
+              <Pressable
+                onPress={() => void submitReview()}
+                disabled={submittingReview || reviewRating < 1}
+                style={({ pressed }) => [
+                  s.reviewSubmitBtn,
+                  (submittingReview || reviewRating < 1) && { opacity: 0.5 },
+                  pressed && { opacity: 0.85 },
+                ]}>
+                {submittingReview ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={s.reviewSubmitBtnText}>Submit Review</Text>
+                )}
+              </Pressable>
+            </View>
+          ) : null}
+
+          {reviews.length === 0 ? (
+            <Text style={s.emptyProducts}>No reviews yet.</Text>
+          ) : (
+            reviews.map((r) => <ReviewCard key={r.id} review={r} />)
+          )}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: ui.screenBg,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: ui.screenBg,
+    gap: 12,
+  },
+  scrollContent: {
+    paddingBottom: 40,
+  },
+  bannerWrap: {
+    width: '100%',
+    backgroundColor: ui.surface2,
+    overflow: 'hidden',
+  },
+  backBtnWrap: {
+    position: 'absolute',
+    zIndex: 10,
+  },
+  glassBackButton: {
+    width: GLASS_BACK_SIZE,
+    height: GLASS_BACK_SIZE,
+    borderRadius: GLASS_BACK_RADIUS,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backGlassFallback: {
+    backgroundColor: 'rgba(255, 255, 255, 0.82)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+  },
+  backHit: {
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerSection: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    zIndex: 5,
+  },
+  avatarOuter: {
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    borderRadius: AVATAR_SIZE / 2,
+    borderWidth: AVATAR_BORDER,
+    borderColor: ui.screenBg,
+    overflow: 'hidden',
+    backgroundColor: ui.surface2,
+  },
+  avatarImg: {
+    width: '100%',
+    height: '100%',
+    borderRadius: AVATAR_SIZE / 2,
+  },
+  avatarPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: ui.surface2,
+  },
+  avatarInitial: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: ui.textMuted,
+  },
+  storeName: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: ui.text,
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
+  locationText: {
+    fontSize: 14,
+    color: ui.textMuted,
+  },
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  ratingText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: ui.text,
+  },
+  starRow: {
+    flexDirection: 'row',
+    gap: 2,
+  },
+  socialSection: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+  },
+  socialBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: ui.border,
+    backgroundColor: ui.surface,
+  },
+  socialBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#000000',
+  },
+  descriptionSection: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: ui.text,
+    marginBottom: 10,
+  },
+  descriptionText: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: ui.listingBody,
+  },
+  productsSection: {
+    paddingHorizontal: 16,
+    paddingTop: 24,
+  },
+  emptyProducts: {
+    fontSize: 14,
+    color: ui.textMuted,
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+  reviewsSection: {
+    paddingHorizontal: 16,
+    paddingTop: 24,
+  },
+  reviewForm: {
+    backgroundColor: ui.surface,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    gap: 12,
+  },
+  reviewFormTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: ui.text,
+  },
+  reviewInput: {
+    borderWidth: 1,
+    borderColor: ui.border,
+    borderRadius: 10,
+    padding: 12,
+    fontSize: 14,
+    color: ui.text,
+    minHeight: 72,
+    backgroundColor: ui.screenBg,
+  },
+  reviewSubmitBtn: {
+    backgroundColor: ui.accent,
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  reviewSubmitBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  reviewCard: {
+    backgroundColor: ui.surface,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 10,
+  },
+  reviewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  reviewAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
+  reviewAvatarPlaceholder: {
+    backgroundColor: ui.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewAvatarInitial: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: ui.textMuted,
+  },
+  reviewHeaderText: {
+    flex: 1,
+  },
+  reviewerName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: ui.text,
+  },
+  reviewDate: {
+    fontSize: 12,
+    color: ui.textMuted,
+  },
+  reviewComment: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: ui.listingBody,
+    marginTop: 8,
+  },
+  emptyText: {
+    fontSize: 16,
+    color: ui.textMuted,
+    fontWeight: '500',
+  },
+  backLink: {
+    marginTop: 8,
+  },
+  backLinkText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: ui.accent,
+  },
+});

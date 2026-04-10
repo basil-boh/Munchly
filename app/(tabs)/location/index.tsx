@@ -442,7 +442,7 @@ export default function LocationTabScreen() {
       <PrimaryButton
         loading={navigating}
         onPress={() => void handleNavigate()}
-        borderRadius="$full"
+        borderRadius={12}
         size="md"
         minHeight={52}
         py="$3.5"

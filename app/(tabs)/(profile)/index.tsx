@@ -1,41 +1,41 @@
-import * as Haptics from 'expo-haptics';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as ImagePicker from 'expo-image-picker';
-import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Box, Text as GSText, VStack } from '@gluestack-ui/themed';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
+    ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { GoogleColorLogo } from '@/components/icons/GoogleColorLogo';
 import { AppTextInput, PrimaryButton, Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
+import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  fetchBuyerPastOrdersCount,
-  fetchMyProfile,
-  updateMyDisplayName,
-  updateMyUsername,
-  uploadProfileAvatar,
-  usernameFormatError,
-  normalizeUsername,
+    fetchBuyerPastOrdersCount,
+    fetchMyProfile,
+    normalizeUsername,
+    updateMyDisplayName,
+    updateMyUsername,
+    uploadProfileAvatar,
+    usernameFormatError,
 } from '@/lib/api';
 
 Notifications.setNotificationHandler({

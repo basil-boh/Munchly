@@ -20,7 +20,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
-import { OrderProgressIcon } from '@/components/icons/OrderProgressIcon';
 import { ListingCard } from '@/components/ListingCard';
 import { ErrorText, Screen, ScreenSubtitle, ScreenTitle } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
@@ -28,17 +27,19 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
     ensureUserProfile,
     fetchAllListingRatingStats,
+    fetchAllStores,
     fetchListings,
     fetchMyProfile,
     fetchSavedListingIds,
+    fetchSellerAverageRating,
     fetchTrendingListingIds,
     formatSupabaseError,
     saveListing,
     unsaveListing,
 } from '@/lib/api';
-import { haversineKm } from '@/lib/distance';
+import { formatDistanceKm, haversineKm } from '@/lib/distance';
 import { isSupabaseConfigured } from '@/lib/env';
-import type { Listing } from '@/lib/types';
+import type { Listing, Store } from '@/lib/types';
 
 /**
  * Major Singapore towns / districts (planning areas + common address names).
@@ -131,6 +132,7 @@ const MARKET_FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'featured', label: 'Featured' },
   { key: 'trending', label: 'Trending' },
+  { key: 'listings', label: 'Listings' },
   { key: 'location', label: 'Location' },
 ] as const;
 
@@ -219,6 +221,9 @@ export default function MarketplaceScreen() {
     { listing_id: string; total_purchased: number }[]
   >([]);
   const [buyerCoords, setBuyerCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [allStores, setAllStores] = useState<Store[]>([]);
+  const [storeRatings, setStoreRatings] = useState<Map<string, { avg_rating: number | null; review_count: number }>>(new Map());
+  const [storesLoading, setStoresLoading] = useState(false);
 
   const heroColors = useMemo(() => [ui.marketHeroFrom, ui.marketHeroTo] as const, []);
 
@@ -272,13 +277,43 @@ export default function MarketplaceScreen() {
     // TODO: profile / account action
   }, []);
 
+  const loadStores = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+    setStoresLoading(true);
+    try {
+      const stores = await fetchAllStores();
+      setAllStores(stores);
+      const ratings = new Map<string, { avg_rating: number | null; review_count: number }>();
+      await Promise.all(
+        stores.map(async (s) => {
+          const stats = await fetchSellerAverageRating(s.owner_id);
+          ratings.set(s.id, stats);
+        }),
+      );
+      setStoreRatings(ratings);
+    } catch (e) {
+      console.warn('[Marketplace] loadStores error:', e);
+    } finally {
+      setStoresLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeFilter !== 'all') return;
+    void loadStores();
+  }, [activeFilter, loadStores]);
+
   const onFilterPress = useCallback((key: MarketFilterKey) => {
     if (key === 'location') {
       setActiveFilter('location');
       setLocationModalVisible(true);
       return;
     }
-    if (key === 'all') setSelectedNeighbourhood(null);
+    if (key === 'all') {
+      setActiveFilter('all');
+      return;
+    }
+    if (key === 'listings') setSelectedNeighbourhood(null);
     setActiveFilter(key);
     setLocationModalVisible(false);
   }, []);
@@ -454,7 +489,7 @@ export default function MarketplaceScreen() {
                 accessibilityLabel="Order progress"
                 p="$1"
                 hitSlop={8}>
-                <OrderProgressIcon height={20} />
+                <Ionicons name="receipt-outline" size={19} color={ui.marketCardPrice} />
               </Pressable>
               <Pressable
                 onPress={onHeaderProfilePress}
@@ -638,6 +673,43 @@ export default function MarketplaceScreen() {
 
       {loading ? (
         <Spinner size="large" color={ui.accent} mt="$6" alignSelf="center" />
+      ) : activeFilter === 'all' ? (
+        <Box flex={1}>
+          {storesLoading ? (
+            <Spinner size="large" color={ui.accent} mt="$6" alignSelf="center" />
+          ) : (
+            <FlatList<Store>
+              style={{ flex: 1 }}
+              contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
+              data={allStores}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+              ListEmptyComponent={
+                <Box px="$4" mt="$8" alignItems="center">
+                  <ScreenSubtitle tone="onLight" textAlign="center">
+                    No stores available yet.
+                  </ScreenSubtitle>
+                </Box>
+              }
+              renderItem={({ item }) => {
+                const slat = item.location_lat;
+                const slng = item.location_lng;
+                const dist =
+                  buyerCoords != null && slat != null && slng != null
+                    ? haversineKm(buyerCoords.latitude, buyerCoords.longitude, slat, slng)
+                    : null;
+                return (
+                  <StoreCard
+                    store={item}
+                    rating={storeRatings.get(item.id)}
+                    distanceKm={dist}
+                    onPress={() => router.push({ pathname: '/store/[id]', params: { id: item.id } })}
+                  />
+                );
+              }}
+            />
+          )}
+        </Box>
       ) : (
         <Box flex={1}>
           <FlatList<Listing>
@@ -671,6 +743,11 @@ export default function MarketplaceScreen() {
                   listingSaved={savedListingIds.has(item.id)}
                   onToggleListingSave={isSupabaseConfigured ? handleToggleListingSave : undefined}
                   onPress={() => router.push({ pathname: '/listing/[id]', params: { id: item.id } })}
+                  onSellerPress={
+                    item.seller?.store?.id
+                      ? () => router.push({ pathname: '/store/[id]', params: { id: item.seller!.store!.id } })
+                      : undefined
+                  }
                   distanceKm={distanceKm}
                 />
               );
@@ -679,6 +756,58 @@ export default function MarketplaceScreen() {
         </Box>
       )}
     </Screen>
+  );
+}
+
+function StoreCard({
+  store,
+  rating,
+  distanceKm,
+  onPress,
+}: {
+  store: Store;
+  rating: { avg_rating: number | null; review_count: number } | undefined;
+  distanceKm?: number | null;
+  onPress: () => void;
+}) {
+  return (
+    <RNPressable onPress={onPress} style={({ pressed }) => [styles.storeCard, pressed && { opacity: 0.92 }]}>
+      <View style={styles.storeCardBanner}>
+        {store.banner_url ? (
+          <Image source={{ uri: store.banner_url }} style={StyleSheet.absoluteFillObject} contentFit="cover" />
+        ) : store.image_url ? (
+          <Image source={{ uri: store.image_url }} style={StyleSheet.absoluteFillObject} contentFit="cover" />
+        ) : (
+          <LinearGradient colors={[ui.marketHeroFrom, ui.surface2]} style={StyleSheet.absoluteFillObject} />
+        )}
+      </View>
+      <View style={styles.storeCardBody}>
+        <Text style={styles.storeCardName} numberOfLines={1}>{store.name}</Text>
+        {store.location ? (
+          <View style={styles.storeCardLocationRow}>
+            <Ionicons name="location-outline" size={13} color={ui.marketCardMuted} style={styles.storeCardLocationIcon} />
+            <Text style={styles.storeCardLocation} numberOfLines={2}>{store.location}</Text>
+          </View>
+        ) : null}
+        <View style={styles.storeCardBottomRow}>
+          <View style={styles.storeCardRatingCol}>
+            {rating?.avg_rating != null ? (
+              <View style={styles.storeCardRatingInner}>
+                <Ionicons name="star" size={13} color={ui.marketCardStar} />
+                <Text style={styles.storeCardRating}>
+                  {rating.avg_rating.toFixed(1)} ({rating.review_count})
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.storeCardNew}>New store</Text>
+            )}
+          </View>
+          {distanceKm != null && Number.isFinite(distanceKm) ? (
+            <Text style={styles.storeCardDistance}>{formatDistanceKm(distanceKm)}</Text>
+          ) : null}
+        </View>
+      </View>
+    </RNPressable>
   );
 }
 
@@ -787,5 +916,82 @@ const styles = StyleSheet.create({
   filterChipFallbackActive: {
     borderColor: ui.accent,
     backgroundColor: ui.accent,
+  },
+  storeCard: {
+    marginBottom: 16,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: ui.screenBg,
+    borderWidth: 1,
+    borderColor: ui.border,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  storeCardBanner: {
+    width: '100%',
+    aspectRatio: 16 / 6,
+    backgroundColor: ui.surface2,
+  },
+  storeCardBody: {
+    padding: 12,
+    gap: 6,
+  },
+  storeCardName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: ui.marketCardTitle,
+  },
+  storeCardLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 4,
+    marginTop: 2,
+  },
+  storeCardLocationIcon: {
+    marginTop: 1,
+  },
+  storeCardLocation: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: ui.marketCardMuted,
+    flex: 1,
+  },
+  storeCardBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 2,
+    minHeight: 20,
+  },
+  storeCardRatingCol: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+  },
+  storeCardRatingInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  storeCardDistance: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: ui.marketCardMuted,
+    textAlign: 'right',
+    flexShrink: 0,
+  },
+  storeCardRating: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: ui.marketCardTitle,
+  },
+  storeCardNew: {
+    fontSize: 13,
+    color: ui.marketCardMuted,
+    fontWeight: '500',
   },
 });

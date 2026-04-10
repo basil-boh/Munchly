@@ -174,6 +174,24 @@ CREATE TABLE public.stores (
   location_lng double precision,
   location_place_id text,
   stripe_account_id text,
+  image_url text,
+  banner_url text,
+  tiktok_url text,
+  instagram_url text,
+  meta_url text,
   CONSTRAINT stores_pkey PRIMARY KEY (id),
   CONSTRAINT stores_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.profiles(id)
+);
+CREATE TABLE public.store_reviews (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  store_id uuid NOT NULL,
+  reviewer_id uuid NOT NULL,
+  rating smallint NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  comment text,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT store_reviews_pkey PRIMARY KEY (id),
+  CONSTRAINT store_reviews_store_id_fkey FOREIGN KEY (store_id) REFERENCES public.stores(id) ON DELETE CASCADE,
+  CONSTRAINT store_reviews_reviewer_id_fkey FOREIGN KEY (reviewer_id) REFERENCES public.profiles(id),
+  CONSTRAINT store_reviews_store_reviewer_unique UNIQUE (store_id, reviewer_id)
 );

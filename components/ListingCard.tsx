@@ -56,10 +56,10 @@ function ListingFavBadge({ saved, onPress }: { saved: boolean; onPress: () => vo
   return <View style={styles.favFallback}>{inner}</View>;
 }
 
-/** Circular profile image; top-aligned beside title block. */
+/** Circular store image; top-aligned beside title block. Uses store image, falls back to initial. */
 function SellerDisplayThumb({ listing }: { listing: Listing }) {
   const r = SELLER_AVATAR_SIZE / 2;
-  if (listing.seller?.avatar_url) {
+  if (listing.seller?.store?.image_url) {
     return (
       <Box
         width={SELLER_AVATAR_SIZE}
@@ -70,7 +70,7 @@ function SellerDisplayThumb({ listing }: { listing: Listing }) {
         borderColor={ui.screenBg}
         bg={ui.surface2}>
         <Image
-          source={{ uri: listing.seller.avatar_url }}
+          source={{ uri: listing.seller.store.image_url }}
           style={StyleSheet.absoluteFillObject}
           contentFit="cover"
         />
@@ -99,6 +99,7 @@ export function ListingCard({
   onPress,
   listingSaved = false,
   onToggleListingSave,
+  onSellerPress,
   distanceKm,
 }: {
   listing: Listing;
@@ -107,6 +108,8 @@ export function ListingCard({
   listingSaved?: boolean;
   /** Toggle bookmark for this listing in `saved_listings`. */
   onToggleListingSave?: (listing: Listing) => void;
+  /** Navigate to the seller's store page. */
+  onSellerPress?: () => void;
   /** Straight-line distance from buyer to store, in km (when location known). */
   distanceKm?: number | null;
 }) {
@@ -114,6 +117,8 @@ export function ListingCard({
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
+
+  const storeName = listing.seller?.store?.name?.trim() ?? '';
 
   return (
     <AnimatedPressable
@@ -162,7 +167,20 @@ export function ListingCard({
         {/* Text Body aligned with the image card boundaries */}
         <VStack pt="$3" space="md" alignItems="flex-start">
           <HStack alignItems="flex-start" alignSelf="stretch" space="md">
-            <SellerDisplayThumb listing={listing} />
+            {onSellerPress ? (
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation();
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  onSellerPress();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="View store">
+                <SellerDisplayThumb listing={listing} />
+              </Pressable>
+            ) : (
+              <SellerDisplayThumb listing={listing} />
+            )}
             <HStack flex={1} minWidth={0} alignItems="stretch" justifyContent="space-between" space="md">
               <VStack flex={1} space="xs" alignItems="flex-start" minWidth={0}>
                 <Text
@@ -173,20 +191,20 @@ export function ListingCard({
                   numberOfLines={2}>
                   {listing.title}
                 </Text>
-                {listing.description ? (
+                {storeName ? (
                   <Text
                     color={ui.marketCardMuted}
                     fontSize={14}
                     lineHeight={20}
                     fontWeight="$medium"
                     numberOfLines={2}>
-                    {listing.description}
+                    {storeName}
                   </Text>
                 ) : null}
               </VStack>
               <VStack alignItems="flex-end" justifyContent="space-between" flexShrink={0}>
                 <Text
-                  color={ui.marketCardPrice}
+                  color={ui.sellerDashboardAccent}
                   fontSize={18}
                   lineHeight={28}
                   fontWeight="$bold">
@@ -212,25 +230,29 @@ export function ListingCard({
                   : 'New'}
               </Text>
             </HStack>
-            <Box width={4} height={4} borderRadius={2} bg={ui.marketCardDot} />
-            <Text
-              color={ui.marketCardMuted}
-              fontSize={14}
-              lineHeight={20}
-              fontWeight="$medium"
-              flexShrink={1}
-              numberOfLines={1}>
-              {marketplaceSellerLabel(listing)}
-            </Text>
+            {!storeName ? (
+              <>
+                <Box width={4} height={4} borderRadius={2} bg={ui.marketCardDot} />
+                <Text
+                  color={ui.marketCardMuted}
+                  fontSize={14}
+                  lineHeight={20}
+                  fontWeight="$medium"
+                  flexShrink={1}
+                  numberOfLines={1}>
+                  {marketplaceSellerLabel(listing)}
+                </Text>
+              </>
+            ) : null}
             {listing.quantity != null ? (
               <>
                 <Box width={4} height={4} borderRadius={2} bg={ui.marketCardDot} />
                 <Text
-                  color={listing.quantity === 0 ? ui.danger : ui.marketCardMuted}
+                  color={ui.sellerDashboardAccent}
                   fontSize={14}
                   lineHeight={20}
                   fontWeight="$semibold">
-                  {listing.quantity === 0 ? 'Sold out' : `${listing.quantity} available`}
+                  {listing.quantity === 0 ? 'Sold out' : `Available Stock: ${listing.quantity}`}
                 </Text>
               </>
             ) : null}
