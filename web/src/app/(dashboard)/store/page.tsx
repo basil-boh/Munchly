@@ -21,6 +21,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { PlacesAutocomplete } from "@/components/ui/places-autocomplete";
+import type { PlaceResult } from "@/lib/places";
+import { APIProvider } from "@vis.gl/react-google-maps";
+import { googleMapsKey } from "@/lib/maps";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -46,6 +50,9 @@ export default function StoreSettingsPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
+  const [locationLat, setLocationLat] = useState<number | null>(null);
+  const [locationLng, setLocationLng] = useState<number | null>(null);
+  const [locationPlaceId, setLocationPlaceId] = useState<string | null>(null);
   const [tiktokUrl, setTiktokUrl] = useState("");
   const [instagramUrl, setInstagramUrl] = useState("");
   const [metaUrl, setMetaUrl] = useState("");
@@ -72,6 +79,9 @@ export default function StoreSettingsPage() {
         setName(s.name);
         setDescription(s.description ?? "");
         setLocation(s.location ?? "");
+        setLocationLat(s.location_lat);
+        setLocationLng(s.location_lng);
+        setLocationPlaceId(s.location_place_id);
         setTiktokUrl(s.tiktok_url ?? "");
         setInstagramUrl(s.instagram_url ?? "");
         setMetaUrl(s.meta_url ?? "");
@@ -105,9 +115,9 @@ export default function StoreSettingsPage() {
           name,
           description: description || null,
           location: location || null,
-          location_lat: store.location_lat,
-          location_lng: store.location_lng,
-          location_place_id: store.location_place_id,
+          location_lat: locationLat,
+          location_lng: locationLng,
+          location_place_id: locationPlaceId,
           image_url: imageUrl,
           banner_url: bannerUrl,
           tiktok_url: tiktokUrl || null,
@@ -121,9 +131,9 @@ export default function StoreSettingsPage() {
           name,
           description,
           location: location || null,
-          location_lat: null,
-          location_lng: null,
-          location_place_id: null,
+          location_lat: locationLat,
+          location_lng: locationLng,
+          location_place_id: locationPlaceId,
           image_url: imageUrl,
           banner_url: bannerUrl,
           tiktok_url: tiktokUrl || null,
@@ -205,6 +215,7 @@ export default function StoreSettingsPage() {
   }
 
   return (
+    <APIProvider apiKey={googleMapsKey} libraries={["places"]}>
     <div className="space-y-6 max-w-3xl">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Store</h1>
@@ -247,12 +258,28 @@ export default function StoreSettingsPage() {
 
             <div className="space-y-2">
               <Label htmlFor="storeLocation">Location / Address</Label>
-              <Input
+              <PlacesAutocomplete
                 id="storeLocation"
                 value={location}
-                onChange={(e) => setLocation(e.target.value)}
+                onChange={setLocation}
+                onPlaceSelected={(place: PlaceResult | null) => {
+                  if (place) {
+                    setLocationLat(place.lat);
+                    setLocationLng(place.lng);
+                    setLocationPlaceId(place.placeId);
+                  } else {
+                    setLocationLat(null);
+                    setLocationLng(null);
+                    setLocationPlaceId(null);
+                  }
+                }}
                 placeholder="e.g. Toa Payoh, Singapore"
               />
+              {locationLat != null && locationLng != null && (
+                <p className="text-xs text-muted">
+                  Coordinates: {locationLat.toFixed(5)}, {locationLng.toFixed(5)}
+                </p>
+              )}
             </div>
 
             {/* Images */}
@@ -461,5 +488,6 @@ export default function StoreSettingsPage() {
         </CardContent>
       </Card>
     </div>
+    </APIProvider>
   );
 }

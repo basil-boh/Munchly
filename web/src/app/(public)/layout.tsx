@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Flame } from "lucide-react";
+import { Flame, MapPin } from "lucide-react";
 import { CartProvider } from "@/contexts/cart-context";
 import { CartNavIcon } from "@/components/marketplace/cart-nav-icon";
 
@@ -28,6 +28,13 @@ export default function PublicLayout({
                 className="text-sm text-muted hover:text-foreground transition-colors"
               >
                 Browse
+              </Link>
+              <Link
+                href="/marketplace/map"
+                className="text-sm text-muted hover:text-foreground transition-colors flex items-center gap-1"
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                Map
               </Link>
               <Link
                 href="/marketplace/my-orders"

@@ -42,6 +42,20 @@ export type Listing = {
   } | null;
 };
 
+export type ListingMapPin = {
+  id: string;
+  title: string;
+  image_url: string;
+  latitude: number;
+  longitude: number;
+  storeLocationLabel: string | null;
+  storeName: string | null;
+  sellerLabel: string | null;
+  price_cents: number;
+  description: string | null;
+  category: string;
+};
+
 export type Review = {
   id: string;
   listing_id: string;

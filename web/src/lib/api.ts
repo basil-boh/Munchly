@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import type {
   Listing,
+  ListingMapPin,
   ListingType,
   Order,
   OrderItem,
@@ -1169,4 +1170,94 @@ export async function fetchBuyerOrders(
     .limit(opts.limit ?? 50);
   if (error) throw error;
   return (data ?? []).map((r) => normalizeOrder(r as Record<string, unknown>));
+}
+
+// ─── Map Pins ─────────────────────────────────────────
+
+export async function fetchListingMapPins(): Promise<ListingMapPin[]> {
+  const supabase = getSupabase();
+  type Row = {
+    id: string;
+    title: string;
+    image_url: string;
+    price_cents: number;
+    description: string | null;
+    category: string;
+    seller: unknown;
+  };
+  const { data, error } = await supabase
+    .from("listings")
+    .select(
+      `
+      id, title, image_url, price_cents, description, category,
+      seller:profiles!listings_seller_id_fkey (
+        display_name, username,
+        store:stores!stores_owner_id_fkey (
+          name, location_lat, location_lng, location
+        )
+      )
+    `
+    )
+    .eq("is_available", true);
+  if (error) throw error;
+
+  const pins: ListingMapPin[] = [];
+  for (const raw of (data ?? []) as Row[]) {
+    const sellerRaw = raw.seller;
+    let sellerObj: Record<string, unknown> | null = null;
+    if (sellerRaw != null && typeof sellerRaw === "object") {
+      sellerObj = Array.isArray(sellerRaw)
+        ? ((sellerRaw[0] as Record<string, unknown>) ?? null)
+        : (sellerRaw as Record<string, unknown>);
+    }
+    const storeRaw = sellerObj?.store;
+    let store: {
+      name?: unknown;
+      location_lat?: unknown;
+      location_lng?: unknown;
+      location?: unknown;
+    } | null = null;
+    if (storeRaw != null && typeof storeRaw === "object") {
+      const s = Array.isArray(storeRaw) ? storeRaw[0] : storeRaw;
+      if (s && typeof s === "object")
+        store = s as {
+          name?: unknown;
+          location_lat?: unknown;
+          location_lng?: unknown;
+          location?: unknown;
+        };
+    }
+    const lat =
+      typeof store?.location_lat === "number" ? store.location_lat : null;
+    const lng =
+      typeof store?.location_lng === "number" ? store.location_lng : null;
+    if (lat == null || lng == null) continue;
+    if (!raw.image_url?.trim()) continue;
+
+    const dn =
+      typeof sellerObj?.display_name === "string"
+        ? sellerObj.display_name.trim()
+        : "";
+    const un =
+      typeof sellerObj?.username === "string"
+        ? sellerObj.username.trim()
+        : "";
+    const sellerLabel = dn || (un ? `@${un}` : null);
+
+    pins.push({
+      id: raw.id,
+      title: raw.title,
+      image_url: raw.image_url,
+      latitude: lat,
+      longitude: lng,
+      storeLocationLabel:
+        typeof store?.location === "string" ? store.location : null,
+      storeName: typeof store?.name === "string" ? store.name : null,
+      sellerLabel,
+      price_cents: raw.price_cents,
+      description: raw.description,
+      category: raw.category || "Meals",
+    });
+  }
+  return pins;
 }
