@@ -71,3 +71,51 @@ export async function createStripeAccountLink(
     method: "POST",
   });
 }
+
+// ── Buyer Checkout ──────────────────────────────────────────
+
+export type CheckoutSessionResult = {
+  url: string;
+  sessionId: string;
+};
+
+export async function createCheckoutSession(params: {
+  lineItems: { name: string; unitAmount: number; quantity: number }[];
+  currency: string;
+  connectedAccountId?: string;
+  metadata?: Record<string, string>;
+}): Promise<CheckoutSessionResult> {
+  return stripeApi("/api/checkout", {
+    method: "POST",
+    body: JSON.stringify({
+      ...params,
+      returnUrl: window.location.origin,
+    }),
+  });
+}
+
+export async function createPostPaymentTransfers(params: {
+  sessionId: string;
+  transfers: { connectedAccountId: string; amount: number }[];
+}): Promise<{
+  transfers: { id: string; destination: string; amount: number }[];
+}> {
+  return stripeApi("/api/checkout/transfers", {
+    method: "POST",
+    body: JSON.stringify(params),
+  });
+}
+
+export async function getCheckoutSession(sessionId: string): Promise<{
+  id: string;
+  status: string;
+  paymentStatus: string;
+  amountTotal: number;
+  currency: string;
+  customerEmail: string | null;
+  metadata: Record<string, string>;
+}> {
+  return stripeApi(`/api/checkout/session/${sessionId}`);
+}
+
+export const isStripeConfigured = !!stripeApiUrl;

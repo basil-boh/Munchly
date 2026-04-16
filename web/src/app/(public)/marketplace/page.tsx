@@ -8,7 +8,7 @@ import { formatCents } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Search, Star, MapPin, Smartphone } from "lucide-react";
+import { Search, Star, MapPin } from "lucide-react";
 
 export default function MarketplacePage() {
   const [listings, setListings] = useState<Listing[]>([]);
@@ -64,24 +64,7 @@ export default function MarketplacePage() {
         </p>
       </div>
 
-      {/* App CTA */}
-      <div className="bg-accent rounded-xl p-4 mb-8 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Smartphone className="h-5 w-5 text-primary" />
-          <div>
-            <p className="text-sm font-medium">
-              Want to order? Download the Ember app
-            </p>
-            <p className="text-xs text-muted">
-              Full ordering, location-based discovery, and pickup
-              coordination
-            </p>
-          </div>
-        </div>
-        <Badge variant="default" className="shrink-0">
-          Coming Soon
-        </Badge>
-      </div>
+      {/* spacer removed — ordering is now available on web */}
 
       {/* Search & filters */}
       <div className="flex flex-col sm:flex-row gap-4 mb-6">

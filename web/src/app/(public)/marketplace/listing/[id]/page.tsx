@@ -6,18 +6,22 @@ import Link from "next/link";
 import { fetchListingById, fetchListingReviews } from "@/lib/api";
 import type { Listing, Review } from "@/lib/types";
 import { formatCents, formatDate, formatTime } from "@/lib/utils";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { useCart } from "@/contexts/cart-context";
 import {
   Star,
   MapPin,
   Clock,
   ArrowLeft,
-  Smartphone,
+  ShoppingBag,
+  Check,
   Store as StoreIcon,
+  Minus,
+  Plus,
 } from "lucide-react";
 
 export default function ListingDetailPage() {
@@ -27,6 +31,11 @@ export default function ListingDetailPage() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
+  const [qty, setQty] = useState(1);
+  const [added, setAdded] = useState(false);
+  const { addItem, items } = useCart();
+
+  const inCart = items.find((i) => i.listingId === id);
 
   useEffect(() => {
     async function load() {
@@ -40,6 +49,13 @@ export default function ListingDetailPage() {
     }
     load();
   }, [id]);
+
+  function handleAddToCart() {
+    if (!listing) return;
+    addItem(listing, qty);
+    setAdded(true);
+    setTimeout(() => setAdded(false), 2000);
+  }
 
   if (loading) {
     return (
@@ -128,7 +144,6 @@ export default function ListingDetailPage() {
             </p>
           </div>
 
-          {/* Rating summary */}
           {avgRating != null && (
             <div className="flex items-center gap-2">
               <div className="flex">
@@ -162,7 +177,6 @@ export default function ListingDetailPage() {
             </p>
           )}
 
-          {/* Pickup slots */}
           {listing.pickup_slots && listing.pickup_slots.length > 0 && (
             <div>
               <h3 className="text-sm font-medium mb-2 flex items-center gap-1">
@@ -219,19 +233,58 @@ export default function ListingDetailPage() {
             </Card>
           )}
 
-          {/* Download CTA */}
-          <div className="bg-accent rounded-xl p-4">
+          {/* Add to cart */}
+          <div className="space-y-3 pt-2">
             <div className="flex items-center gap-3">
-              <Smartphone className="h-6 w-6 text-primary" />
-              <div>
-                <p className="text-sm font-medium">
-                  Download the Ember app to order
-                </p>
-                <p className="text-xs text-muted">
-                  Cart, checkout, and pickup coordination in the app
-                </p>
+              <span className="text-sm font-medium">Quantity</span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setQty(Math.max(1, qty - 1))}
+                  className="flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <span className="w-8 text-center text-sm font-medium">
+                  {qty}
+                </span>
+                <button
+                  onClick={() => setQty(qty + 1)}
+                  className="flex h-8 w-8 items-center justify-center rounded-md border border-border text-muted hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
+
+            <Button
+              className="w-full h-12 text-base"
+              onClick={handleAddToCart}
+              disabled={added}
+            >
+              {added ? (
+                <>
+                  <Check className="h-5 w-5 mr-2" />
+                  Added to Cart
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="h-5 w-5 mr-2" />
+                  Add to Cart — {formatCents(listing.price_cents * qty)}
+                </>
+              )}
+            </Button>
+
+            {inCart && !added && (
+              <p className="text-xs text-muted text-center">
+                {inCart.quantity} already in your{" "}
+                <Link
+                  href="/marketplace/cart"
+                  className="text-primary hover:underline"
+                >
+                  cart
+                </Link>
+              </p>
+            )}
           </div>
         </div>
       </div>

@@ -597,7 +597,7 @@ apiRouter.post('/checkout', async (req, res) => {
     const {
       lineItems,
       productName, unitAmount, quantity,
-      currency, connectedAccountId, mobile, metadata,
+      currency, connectedAccountId, mobile, returnUrl, metadata,
     } = req.body;
 
     // Support both the new multi-item format (lineItems array) and
@@ -619,13 +619,18 @@ apiRouter.post('/checkout', async (req, res) => {
       0,
     );
 
-    // Choose URLs based on whether the caller is the mobile app or web storefront.
+    // Choose URLs based on the caller: mobile app (deep links), web app
+    // (returnUrl pointing to Next.js), or the default HTML test pages.
     const successUrl = mobile
       ? `${ROOT_URL}/api/checkout/mobile-return?session_id={CHECKOUT_SESSION_ID}`
-      : `${ROOT_URL}/success.html?session_id={CHECKOUT_SESSION_ID}`;
+      : returnUrl
+        ? `${returnUrl}/checkout-complete?session_id={CHECKOUT_SESSION_ID}`
+        : `${ROOT_URL}/success.html?session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = mobile
       ? `${ROOT_URL}/api/checkout/mobile-cancel`
-      : `${ROOT_URL}/storefront.html`;
+      : returnUrl
+        ? `${returnUrl}/cart`
+        : `${ROOT_URL}/storefront.html`;
 
     // Optional metadata (strings only).
     const meta =

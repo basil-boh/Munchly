@@ -9,6 +9,7 @@ import type {
   Review,
   Store,
   StoreReview,
+  DeliveryMethod,
 } from "@/lib/types";
 
 function getSupabase() {
@@ -1022,4 +1023,150 @@ export async function fetchAllListingRatingStats(): Promise<
     });
   }
   return result;
+}
+
+// ─── Buyer-side helpers ─────────────────────────────
+
+export type ListingStockRow = {
+  id: string;
+  quantity: number | null;
+  is_available: boolean;
+  title: string;
+};
+
+export async function fetchListingStockRows(
+  listingIds: string[]
+): Promise<ListingStockRow[]> {
+  if (listingIds.length === 0) return [];
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("listings")
+    .select("id, quantity, is_available, title")
+    .in("id", listingIds);
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    id: r.id as string,
+    quantity:
+      r.quantity === null || r.quantity === undefined
+        ? null
+        : Math.floor(Number(r.quantity)),
+    is_available: (r as { is_available?: boolean }).is_available === true,
+    title:
+      typeof (r as { title?: unknown }).title === "string"
+        ? (r as { title: string }).title
+        : "",
+  }));
+}
+
+export async function fetchPickupSlotsForListing(
+  listingId: string
+): Promise<PickupSlot[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("listing_pickup_slots")
+    .select("*")
+    .eq("listing_id", listingId)
+    .order("pickup_date", { ascending: true })
+    .order("start_time", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as PickupSlot[];
+}
+
+export async function fetchStoreByOwnerId(
+  ownerId: string
+): Promise<Store | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("stores")
+    .select("*")
+    .eq("owner_id", ownerId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Store) ?? null;
+}
+
+export async function createOrder(input: {
+  buyer_id: string;
+  seller_id: string;
+  delivery_method: DeliveryMethod;
+  delivery_address: string | null;
+  subtotal_cents: number;
+  shipping_cents: number;
+  tax_cents: number;
+  total_cents: number;
+  notes: string | null;
+  status?: OrderStatus;
+  pickup_date?: string | null;
+  pickup_start_time?: string | null;
+  pickup_end_time?: string | null;
+  items: {
+    listing_id: string;
+    title: string;
+    quantity: number;
+    unit_price_cents: number;
+    image_url: string | null;
+  }[];
+}): Promise<Order> {
+  const supabase = getSupabase();
+  if (input.buyer_id === input.seller_id) {
+    throw new Error("You cannot purchase your own listing.");
+  }
+
+  const { data: order, error } = await supabase
+    .from("orders")
+    .insert({
+      buyer_id: input.buyer_id,
+      seller_id: input.seller_id,
+      delivery_method: input.delivery_method,
+      delivery_address: input.delivery_address,
+      subtotal_cents: input.subtotal_cents,
+      shipping_cents: input.shipping_cents,
+      tax_cents: input.tax_cents,
+      total_cents: input.total_cents,
+      notes: input.notes,
+      ...(input.status ? { status: input.status } : {}),
+      ...(input.pickup_date ? { pickup_date: input.pickup_date } : {}),
+      ...(input.pickup_start_time
+        ? { pickup_start_time: input.pickup_start_time }
+        : {}),
+      ...(input.pickup_end_time
+        ? { pickup_end_time: input.pickup_end_time }
+        : {}),
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+
+  if (input.items.length > 0) {
+    const itemRows = input.items.map((item) => ({
+      order_id: order.id,
+      listing_id: item.listing_id,
+      title: item.title,
+      quantity: item.quantity,
+      unit_price_cents: item.unit_price_cents,
+      image_url: item.image_url,
+    }));
+    const { error: itemErr } = await supabase
+      .from("order_items")
+      .insert(itemRows);
+    if (itemErr) throw itemErr;
+  }
+
+  return order as Order;
+}
+
+export async function fetchBuyerOrders(
+  buyerId: string,
+  opts: { status?: OrderStatus[]; limit?: number } = {}
+): Promise<Order[]> {
+  const supabase = getSupabase();
+  let q = supabase.from("orders").select(ORDER_SELECT).eq("buyer_id", buyerId);
+  if (opts.status && opts.status.length > 0) {
+    q = q.in("status", opts.status);
+  }
+  const { data, error } = await q
+    .order("created_at", { ascending: false })
+    .limit(opts.limit ?? 50);
+  if (error) throw error;
+  return (data ?? []).map((r) => normalizeOrder(r as Record<string, unknown>));
 }

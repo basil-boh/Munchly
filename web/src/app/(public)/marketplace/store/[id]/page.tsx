@@ -21,7 +21,6 @@ import {
   MapPin,
   ArrowLeft,
   ExternalLink,
-  Smartphone,
 } from "lucide-react";
 
 export default function StorePublicPage() {
@@ -233,16 +232,7 @@ export default function StorePublicPage() {
         )}
       </div>
 
-      {/* Download CTA */}
-      <div className="bg-accent rounded-xl p-6 mb-8 text-center">
-        <Smartphone className="h-8 w-8 text-primary mx-auto mb-2" />
-        <p className="font-medium">
-          Download the Ember app to order from this store
-        </p>
-        <p className="text-sm text-muted mt-1">
-          Cart, checkout, pickup coordination, and more
-        </p>
-      </div>
+      {/* spacer removed — ordering is now available on web */}
 
       {/* Reviews */}
       {reviews.length > 0 && (
