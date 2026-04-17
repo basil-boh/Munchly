@@ -31,8 +31,9 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
-  // Public routes that should NOT require auth (marketplace, checkout flow)
+  // Public routes that should NOT require auth (landing, marketplace, checkout flow, auth pages)
   const isPublicRoute =
+    pathname === "/" ||
     pathname.startsWith("/marketplace") ||
     pathname.startsWith("/checkout-complete") ||
     pathname.startsWith("/login") ||
@@ -42,7 +43,7 @@ export async function middleware(request: NextRequest) {
   // Protected dashboard routes require auth
   const isDashboardRoute =
     !isPublicRoute &&
-    (pathname === "/" ||
+    (pathname.startsWith("/dashboard") ||
       pathname.startsWith("/listings") ||
       pathname.startsWith("/orders") ||
       pathname.startsWith("/analytics") ||
@@ -57,7 +58,7 @@ export async function middleware(request: NextRequest) {
 
   if (user && (pathname === "/login" || pathname === "/signup")) {
     const url = request.nextUrl.clone();
-    url.pathname = "/";
+    url.pathname = "/dashboard";
     return NextResponse.redirect(url);
   }
 

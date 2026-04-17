@@ -32,7 +32,7 @@ export default function SignupPage() {
         },
       });
       if (error) throw error;
-      router.push("/");
+      router.push("/dashboard");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Signup failed");

@@ -13,8 +13,16 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Ember - Seller Dashboard",
-  description: "Manage your Ember store, listings, and orders",
+  title: {
+    default: "Ember — Home-cooked food from your neighbourhood",
+    template: "%s · Ember",
+  },
+  description:
+    "Ember is Singapore's marketplace for home-based food businesses. Discover homemade meals nearby, or turn your kitchen into a thriving business.",
+  icons: {
+    icon: "/ember-icon.png",
+    apple: "/ember-icon.png",
+  },
 };
 
 export default function RootLayout({
