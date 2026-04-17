@@ -62,7 +62,7 @@ function Hero() {
         <div className="grid gap-14 lg:grid-cols-2 lg:gap-10 items-center">
           {/* Left: copy */}
           <div className="relative">
-            <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-orange-700 backdrop-blur">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1.5 text-xs font-medium text-orange-700 shadow-sm backdrop-blur">
               <Sparkles className="h-3.5 w-3.5" />
               Now open in Singapore
             </div>
@@ -93,7 +93,7 @@ function Hero() {
               </Link>
               <Link
                 href="/signup"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-orange-200 bg-white px-6 text-sm font-semibold text-orange-950 shadow-sm transition-all hover:border-orange-300 hover:bg-orange-50/50 hover:shadow-md"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-orange-950 shadow-sm transition-all hover:bg-orange-50/50 hover:shadow-md"
               >
                 <ChefHat className="h-4 w-4" />
                 Start selling
@@ -141,7 +141,7 @@ function HeroVisual() {
   return (
     <div className="relative mx-auto w-full max-w-lg">
       {/* Main food image card */}
-      <div className="relative aspect-[4/5] overflow-hidden rounded-[28px] bg-stone-100 shadow-lg shadow-stone-200/80 ring-1 ring-stone-200/80">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-[28px] bg-stone-100 shadow-lg shadow-stone-200/80">
         <Image
           src="/hero-home-spread.jpg"
           alt="Colourful home-cooked dishes and fresh ingredients on a table"
@@ -192,7 +192,7 @@ function HeroVisual() {
 
       {/* Floating order confirmation card */}
       <div className="absolute -left-6 top-24 hidden sm:block">
-        <div className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-md shadow-stone-200/60 ring-1 ring-stone-200/80">
+        <div className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-md shadow-stone-200/60">
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-green-100">
             <ShoppingBag className="h-4 w-4 text-green-600" />
           </div>
@@ -205,7 +205,7 @@ function HeroVisual() {
 
       {/* Floating stats card */}
       <div className="absolute -right-4 bottom-10 hidden sm:block">
-        <div className="rounded-2xl bg-white px-4 py-3 shadow-md shadow-stone-200/60 ring-1 ring-stone-200/80">
+        <div className="rounded-2xl bg-white px-4 py-3 shadow-md shadow-stone-200/60">
           <p className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
             Today&apos;s sales
           </p>
@@ -233,7 +233,7 @@ function TrustBar() {
   ];
 
   return (
-    <section className="border-y border-stone-100 bg-stone-50/40">
+    <section className="bg-stone-50/40">
       <div className="mx-auto max-w-7xl px-6 py-10">
         <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
           {items.map((s) => (
@@ -286,7 +286,7 @@ function ForCustomers() {
           {features.map((f) => (
             <div
               key={f.title}
-              className="group relative overflow-hidden rounded-3xl border border-stone-200 bg-white p-8 shadow-sm transition-all hover:border-orange-200 hover:bg-orange-50/30 hover:shadow-md"
+              className="group relative overflow-hidden rounded-3xl bg-white p-8 shadow-sm transition-all hover:bg-orange-50/30 hover:shadow-md"
             >
               <div className="absolute top-0 right-0 h-32 w-32 rounded-full bg-gradient-to-br from-amber-200/40 to-orange-200/0 blur-2xl" />
               <div className="relative">
@@ -335,7 +335,7 @@ function HowItWorks() {
   ];
 
   return (
-    <section id="how-it-works" className="border-t border-stone-100 bg-stone-50/30 py-24 md:py-32">
+    <section id="how-it-works" className="bg-stone-50/30 py-24 md:py-32">
       <div className="mx-auto max-w-7xl px-6">
         <SectionHeader
           eyebrow="How it works"
@@ -348,7 +348,7 @@ function HowItWorks() {
 
           {steps.map((s) => (
             <div key={s.n} className="relative">
-              <div className="relative z-10 mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-white ring-4 ring-stone-100 shadow-md">
+              <div className="relative z-10 mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-md">
                 <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 via-orange-500 to-red-500 text-white">
                   <s.icon className="h-6 w-6" />
                 </div>
@@ -428,11 +428,11 @@ function ForSellers() {
   return (
     <section
       id="for-sellers"
-      className="border-t border-stone-100 bg-white py-20 md:py-28"
+      className="bg-white py-20 md:py-28"
     >
       <div className="mx-auto max-w-7xl px-6">
         <div className="max-w-3xl">
-          <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50/80 px-3 py-1.5 text-xs font-semibold text-orange-800">
+          <div className="inline-flex items-center gap-2 rounded-full bg-orange-50/80 px-3 py-1.5 text-xs font-semibold text-orange-800">
             <ChefHat className="h-3.5 w-3.5 text-primary" />
             For home chefs &amp; HBB sellers
           </div>
@@ -461,7 +461,7 @@ function ForSellers() {
                 {rhythmPills.map((pill) => (
                   <span
                     key={pill.label}
-                    className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white py-1.5 pl-1.5 pr-3.5 text-sm font-medium text-stone-700"
+                    className="inline-flex items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3.5 text-sm font-medium text-stone-700 shadow-sm"
                   >
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
                       <pill.icon className="h-3.5 w-3.5" strokeWidth={2.25} />
@@ -496,12 +496,12 @@ function ForSellers() {
               </div>
             </div>
 
-            {/* Features — single bordered list, rows instead of 4 mini-cards */}
+            {/* Features — single list with row dividers */}
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-stone-500">
                 What you get
               </p>
-              <ul className="mt-4 divide-y divide-stone-200 rounded-2xl border border-stone-200 bg-white">
+              <ul className="mt-4 divide-y divide-stone-100 rounded-2xl bg-white shadow-sm">
                 {points.map((p) => (
                   <li key={p.title} className="flex gap-4 p-5 first:pt-5 last:pb-5 sm:gap-5 sm:p-6">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
@@ -528,7 +528,7 @@ function ForSellers() {
               </Link>
               <Link
                 href="/login"
-                className="inline-flex h-11 items-center justify-center rounded-full border border-stone-300 bg-white px-6 text-sm font-semibold text-stone-700 transition-colors hover:border-orange-200 hover:bg-orange-50/50"
+                className="inline-flex h-11 items-center justify-center rounded-full bg-white px-6 text-sm font-semibold text-stone-700 shadow-sm transition-colors hover:bg-stone-50"
               >
                 I have an account
               </Link>
@@ -549,7 +549,7 @@ function ForSellers() {
 
 function SideHustleSnapshot() {
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+    <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-wide text-primary">
@@ -568,7 +568,7 @@ function SideHustleSnapshot() {
       <p className="mt-3 text-xs text-stone-500">
         Illustrative for sellers listing 2–3 slots per week.
       </p>
-      <ul className="mt-5 space-y-3 border-t border-stone-100 pt-5 text-sm text-stone-600">
+      <ul className="mt-5 space-y-3 pt-5 text-sm text-stone-600">
         <li className="flex gap-3">
           <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-primary" />
           <span>Map + dish discovery — buyers find you for what you cook.</span>
@@ -597,9 +597,9 @@ function DashboardMock() {
         aria-hidden
       />
 
-      <div className="relative rounded-2xl bg-white p-5 shadow-lg shadow-stone-200/70 ring-1 ring-stone-200/80 text-stone-800">
+      <div className="relative rounded-2xl bg-white p-5 shadow-lg shadow-stone-200/70 text-stone-800">
         {/* Window chrome */}
-        <div className="flex items-center gap-1.5 pb-4 border-b border-stone-100">
+        <div className="flex items-center gap-1.5 pb-4">
           <div className="h-2.5 w-2.5 rounded-full bg-red-400" />
           <div className="h-2.5 w-2.5 rounded-full bg-amber-400" />
           <div className="h-2.5 w-2.5 rounded-full bg-green-400" />
@@ -628,7 +628,7 @@ function DashboardMock() {
           ].map((s) => (
             <div
               key={s.label}
-              className="rounded-xl border border-stone-100 bg-stone-50/30 p-3"
+              className="rounded-xl bg-stone-50/50 p-3"
             >
               <p className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
                 {s.label}
@@ -640,7 +640,7 @@ function DashboardMock() {
         </div>
 
         {/* Chart */}
-        <div className="mt-4 rounded-xl border border-stone-100 bg-stone-50/20 p-4">
+        <div className="mt-4 rounded-xl bg-stone-50/30 p-4">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold">Revenue (14 days)</p>
             <p className="text-[10px] text-stone-500">
@@ -666,7 +666,7 @@ function DashboardMock() {
           ].map((o) => (
             <div
               key={o.n}
-              className="flex items-center justify-between rounded-xl border border-stone-100 bg-white px-3 py-2.5"
+              className="flex items-center justify-between rounded-xl bg-stone-50/40 px-3 py-2.5"
             >
               <div className="flex items-center gap-3">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-orange-600 text-[10px] font-bold">
@@ -734,7 +734,7 @@ function FeatureGrid() {
   ];
 
   return (
-    <section className="border-t border-stone-100 bg-white py-24 md:py-32">
+    <section className="bg-white py-24 md:py-32">
       <div className="mx-auto max-w-7xl px-6">
         <SectionHeader
           eyebrow="Everything you need"
@@ -742,11 +742,11 @@ function FeatureGrid() {
           description="A thoughtful, modern platform — with the reliability of the tools you already trust."
         />
 
-        <div className="mt-14 grid gap-px rounded-3xl overflow-hidden bg-stone-100 ring-1 ring-stone-200 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-14 grid gap-4 rounded-3xl sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {features.map((f) => (
             <div
               key={f.title}
-              className="group bg-white p-8 transition-colors hover:bg-orange-50/40"
+              className="group rounded-2xl bg-white p-8 shadow-sm transition-colors hover:bg-orange-50/40 hover:shadow-md"
             >
               <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-primary transition-colors group-hover:bg-orange-100">
                 <f.icon className="h-5 w-5" />
@@ -794,7 +794,7 @@ function Faq() {
   ];
 
   return (
-    <section id="faq" className="border-t border-stone-100 bg-stone-50/25 py-24 md:py-32">
+    <section id="faq" className="bg-stone-50/25 py-24 md:py-32">
       <div className="mx-auto max-w-3xl px-6">
         <SectionHeader
           eyebrow="FAQ"
@@ -806,7 +806,7 @@ function Faq() {
           {items.map((item, i) => (
             <details
               key={i}
-              className="group rounded-2xl border border-stone-200 bg-white px-6 py-5 transition-all open:shadow-sm"
+              className="group rounded-2xl bg-white px-6 py-5 shadow-sm transition-all open:shadow-md"
             >
               <summary className="flex cursor-pointer items-center justify-between gap-4 list-none">
                 <h4 className="font-semibold text-stone-800">{item.q}</h4>
@@ -831,9 +831,9 @@ function Faq() {
 
 function FinalCta() {
   return (
-    <section className="relative border-t border-stone-100 bg-white py-24 md:py-32">
+    <section className="relative bg-white py-24 md:py-32">
       <div className="mx-auto max-w-6xl px-6">
-        <div className="relative overflow-hidden rounded-[32px] border border-stone-200 bg-gradient-to-br from-orange-50/90 via-white to-amber-50/50 p-10 shadow-lg shadow-stone-200/50 md:p-16">
+        <div className="relative overflow-hidden rounded-[32px] bg-gradient-to-br from-orange-50/90 via-white to-amber-50/50 p-10 shadow-lg shadow-stone-200/50 md:p-16">
           <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-orange-100/40 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-12 -left-12 h-48 w-48 rounded-full bg-amber-100/50 blur-3xl" />
           <div className="absolute top-6 right-6 text-primary/15">
@@ -859,7 +859,7 @@ function FinalCta() {
               </Link>
               <Link
                 href="/signup"
-                className="inline-flex h-12 items-center justify-center rounded-full border border-stone-300 bg-white px-6 text-sm font-semibold text-stone-700 shadow-sm transition-all hover:border-orange-200 hover:bg-orange-50/50"
+                className="inline-flex h-12 items-center justify-center rounded-full bg-white px-6 text-sm font-semibold text-stone-700 shadow-sm transition-all hover:bg-stone-50"
               >
                 Become a seller
               </Link>

@@ -37,7 +37,7 @@ export function MarketingFooter() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-stone-200/80 bg-stone-50/40">
+    <footer className="bg-stone-50/40">
       <div className="mx-auto max-w-7xl px-6 py-16">
         <div className="grid gap-12 md:grid-cols-4">
           <div className="md:col-span-2">
@@ -57,14 +57,14 @@ export function MarketingFooter() {
               <a
                 href="#"
                 aria-label="Instagram"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-600 transition-colors hover:border-primary/40 hover:bg-orange-50 hover:text-primary"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-stone-600 shadow-sm transition-colors hover:bg-orange-50 hover:text-primary"
               >
                 <InstagramIcon className="h-4 w-4" />
               </a>
               <a
                 href="#"
                 aria-label="TikTok"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-600 transition-colors hover:border-primary/40 hover:bg-orange-50 hover:text-primary"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-stone-600 shadow-sm transition-colors hover:bg-orange-50 hover:text-primary"
               >
                 <TikTokIcon className="h-4 w-4" />
               </a>
@@ -118,7 +118,7 @@ export function MarketingFooter() {
           </div>
         </div>
 
-        <div className="mt-14 flex flex-col-reverse gap-4 border-t border-stone-200/80 pt-8 md:flex-row md:items-center md:justify-between">
+        <div className="mt-14 flex flex-col-reverse gap-4 pt-8 md:flex-row md:items-center md:justify-between">
           <p className="text-xs text-stone-500">
             © {year} Ember. Made with love in Singapore.
           </p>

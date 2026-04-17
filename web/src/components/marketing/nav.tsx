@@ -28,7 +28,7 @@ export function MarketingNav({ isAuthed }: { isAuthed: boolean }) {
       className={cn(
         "sticky top-0 z-40 w-full transition-all duration-300",
         scrolled
-          ? "bg-white/90 backdrop-blur-md border-b border-stone-200/80"
+          ? "bg-white/90 backdrop-blur-md shadow-sm shadow-stone-200/40"
           : "bg-transparent"
       )}
     >
@@ -90,7 +90,7 @@ export function MarketingNav({ isAuthed }: { isAuthed: boolean }) {
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-stone-200/80 bg-white">
+        <div className="md:hidden bg-white shadow-sm shadow-stone-200/30">
           <div className="mx-auto max-w-7xl px-6 py-4 flex flex-col gap-1">
             {navLinks.map((link) => (
               <Link
@@ -102,7 +102,7 @@ export function MarketingNav({ isAuthed }: { isAuthed: boolean }) {
                 {link.label}
               </Link>
             ))}
-            <div className="mt-2 pt-3 border-t border-stone-200/80 flex flex-col gap-2">
+            <div className="mt-2 flex flex-col gap-2 pt-3">
               {isAuthed ? (
                 <Link
                   href="/dashboard"
@@ -114,7 +114,7 @@ export function MarketingNav({ isAuthed }: { isAuthed: boolean }) {
                 <>
                   <Link
                     href="/login"
-                    className="inline-flex h-11 items-center justify-center rounded-full border border-stone-200 text-sm font-medium text-stone-700"
+                    className="inline-flex h-11 items-center justify-center rounded-full bg-stone-50 text-sm font-medium text-stone-700"
                   >
                     Sign in
                   </Link>
