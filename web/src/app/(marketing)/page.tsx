@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
+import { DashboardMockRevenueChart } from "@/components/marketing/dashboard-mock-revenue-chart";
 import {
   ArrowRight,
   MapPin,
@@ -140,11 +141,11 @@ function Hero() {
 function HeroVisual() {
   return (
     <div className="relative mx-auto w-full max-w-lg">
-      {/* Main food image card */}
+      {/* Hero listing preview image */}
       <div className="relative aspect-[4/5] overflow-hidden rounded-[28px] bg-stone-100 shadow-lg shadow-stone-200/80">
         <Image
-          src="/hero-home-spread.jpg"
-          alt="Colourful home-cooked dishes and fresh ingredients on a table"
+          src="/hero-landing-listing.png"
+          alt="Marketplace-style listing card preview with dish and details"
           fill
           priority
           sizes="(max-width: 1024px) 90vw, 500px"
@@ -169,7 +170,7 @@ function HeroVisual() {
             <div>
               <p className="text-xs font-medium text-orange-600">Weekend Kitchen Co.</p>
               <h3 className="mt-0.5 font-semibold text-stone-800 leading-snug">
-                Chef&apos;s weekend spread
+                Grilled Lamb Chops
               </h3>
               <div className="mt-1.5 flex items-center gap-3 text-xs text-stone-600">
                 <span className="flex items-center gap-1">
@@ -342,10 +343,7 @@ function HowItWorks() {
           title="From craving to first bite in three steps."
         />
 
-        <div className="mt-16 grid gap-8 md:grid-cols-3 md:gap-6 relative">
-          {/* Connecting line */}
-          <div className="hidden md:block absolute top-10 left-[16%] right-[16%] h-px bg-gradient-to-r from-transparent via-orange-300 to-transparent" />
-
+        <div className="mt-16 grid gap-8 md:grid-cols-3 md:gap-6">
           {steps.map((s) => (
             <div key={s.n} className="relative">
               <div className="relative z-10 mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-md">
@@ -401,10 +399,26 @@ function ForSellers() {
   ];
 
   const rhythmPills = [
-    { icon: Moon, label: "After-work listings" },
-    { icon: Sun, label: "Weekend-only menus" },
-    { icon: Package, label: "Self pickup" },
-    { icon: Banknote, label: "No shop rent" },
+    {
+      icon: Moon,
+      label: "After-work listings",
+      iconClass: "bg-purple-50 text-purple-600",
+    },
+    {
+      icon: Sun,
+      label: "Weekend-only menus",
+      iconClass: "bg-orange-50 text-primary",
+    },
+    {
+      icon: Package,
+      label: "Self pickup",
+      iconClass: "bg-stone-100 text-black",
+    },
+    {
+      icon: Banknote,
+      label: "No shop rent",
+      iconClass: "bg-green-50 text-green-600",
+    },
   ];
 
   const pathSteps = [
@@ -432,14 +446,14 @@ function ForSellers() {
     >
       <div className="mx-auto max-w-7xl px-6">
         <div className="max-w-3xl">
-          <div className="inline-flex items-center gap-2 rounded-full bg-orange-50/80 px-3 py-1.5 text-xs font-semibold text-orange-800">
-            <ChefHat className="h-3.5 w-3.5 text-primary" />
+          <div className="inline-flex items-center gap-2 rounded-full border border-red-200/60 bg-red-50/90 px-3 py-1.5 text-xs font-semibold text-seller-accent">
+            <ChefHat className="h-3.5 w-3.5 text-seller-accent" />
             For home chefs &amp; HBB sellers
           </div>
           <h2 className="mt-5 text-4xl font-bold tracking-tight text-stone-800 md:text-5xl md:leading-[1.12]">
             Earn from your kitchen on your own schedule.
           </h2>
-          <p className="mt-2 text-xl font-semibold text-primary md:text-2xl">
+          <p className="mt-2 text-xl font-semibold text-seller-accent md:text-2xl">
             Real income — without the restaurant grind.
           </p>
           <p className="mt-5 text-base leading-relaxed text-stone-600 md:text-lg">
@@ -463,7 +477,9 @@ function ForSellers() {
                     key={pill.label}
                     className="inline-flex items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3.5 text-sm font-medium text-stone-700 shadow-sm"
                   >
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <span
+                      className={`flex h-7 w-7 items-center justify-center rounded-full ${pill.iconClass}`}
+                    >
                       <pill.icon className="h-3.5 w-3.5" strokeWidth={2.25} />
                     </span>
                     {pill.label}
@@ -481,7 +497,7 @@ function ForSellers() {
                 <div className="grid gap-8 sm:grid-cols-3 sm:gap-10">
                   {pathSteps.map((s) => (
                     <div key={s.step}>
-                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-seller-accent text-sm font-bold text-white">
                         {s.step}
                       </div>
                       <h3 className="mt-3 text-sm font-semibold text-stone-800">
@@ -504,7 +520,7 @@ function ForSellers() {
               <ul className="mt-4 divide-y divide-stone-100 rounded-2xl bg-white shadow-sm">
                 {points.map((p) => (
                   <li key={p.title} className="flex gap-4 p-5 first:pt-5 last:pb-5 sm:gap-5 sm:p-6">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-seller-accent text-white">
                       <p.icon className="h-5 w-5" strokeWidth={2.25} />
                     </div>
                     <div className="min-w-0">
@@ -521,7 +537,7 @@ function ForSellers() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
                 href="/signup"
-                className="group inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-md shadow-orange-600/20 transition-colors hover:bg-primary/90"
+                className="group inline-flex h-11 items-center justify-center gap-2 rounded-full bg-seller-accent px-6 text-sm font-semibold text-white shadow-md shadow-red-900/20 transition-colors hover:bg-seller-accent/90"
               >
                 Open your store
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -535,8 +551,8 @@ function ForSellers() {
             </div>
           </div>
 
-          <aside className="lg:col-span-5 lg:sticky lg:top-24">
-            <div className="flex flex-col gap-5">
+          <aside className="min-w-0 lg:col-span-5 lg:sticky lg:top-24">
+            <div className="flex min-w-0 flex-col gap-5">
               <DashboardMock />
               <SideHustleSnapshot />
             </div>
@@ -552,7 +568,7 @@ function SideHustleSnapshot() {
     <div className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-primary">
+          <p className="text-xs font-bold uppercase tracking-wide text-seller-accent">
             Payout snapshot
           </p>
           <p className="mt-1 text-2xl font-bold tracking-tight text-stone-800">
@@ -570,15 +586,15 @@ function SideHustleSnapshot() {
       </p>
       <ul className="mt-5 space-y-3 pt-5 text-sm text-stone-600">
         <li className="flex gap-3">
-          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-primary" />
+          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-seller-accent" />
           <span>Map + dish discovery — buyers find you for what you cook.</span>
         </li>
         <li className="flex gap-3">
-          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-primary" />
+          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-seller-accent" />
           <span>One dashboard for web and app orders, payouts, and prep.</span>
         </li>
         <li className="flex gap-3">
-          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-primary" />
+          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-seller-accent" />
           <span>Built for self-pickup and pre-orders — how most HBBs operate.</span>
         </li>
       </ul>
@@ -587,21 +603,18 @@ function SideHustleSnapshot() {
 }
 
 function DashboardMock() {
-  const chartData = [40, 55, 42, 68, 75, 62, 88, 95, 82, 110, 98, 125, 118, 142];
-  const max = Math.max(...chartData);
-
   return (
     <div className="relative isolate">
       <div
-        className="pointer-events-none absolute -inset-3 rounded-[28px] bg-gradient-to-br from-orange-100/50 via-amber-50/40 to-transparent blur-2xl"
+        className="pointer-events-none absolute -inset-3 rounded-[28px] bg-gradient-to-br from-red-100/45 via-red-50/35 to-transparent blur-2xl"
         aria-hidden
       />
 
-      <div className="relative rounded-2xl bg-white p-5 shadow-lg shadow-stone-200/70 text-stone-800">
+      <div className="relative min-w-0 rounded-2xl bg-white p-5 shadow-lg shadow-stone-200/70 text-stone-800">
         {/* Window chrome */}
         <div className="flex items-center gap-1.5 pb-4">
-          <div className="h-2.5 w-2.5 rounded-full bg-red-400" />
-          <div className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+          <div className="h-2.5 w-2.5 rounded-full bg-seller-accent" />
+          <div className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
           <div className="h-2.5 w-2.5 rounded-full bg-green-400" />
           <div className="ml-3 text-[11px] font-medium text-stone-400">
             ember.sg / dashboard
@@ -609,18 +622,18 @@ function DashboardMock() {
         </div>
 
         {/* Header */}
-        <div className="pt-4 flex items-center justify-between">
-          <div>
+        <div className="flex items-center justify-between gap-3 pt-4">
+          <div className="min-w-0">
             <h4 className="text-sm font-semibold">Today&apos;s overview</h4>
             <p className="text-[11px] text-stone-500">Tuesday, 14:32</p>
           </div>
-          <div className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-[10px] font-semibold text-green-700">
+          <div className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-green-50 px-2 py-1 text-[10px] font-semibold text-green-700">
             ● Live
           </div>
         </div>
 
         {/* Stat cards */}
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-4 grid min-w-0 grid-cols-3 gap-2">
           {[
             { label: "Revenue", value: "$428", delta: "+18%" },
             { label: "Orders", value: "24", delta: "+6" },
@@ -628,7 +641,7 @@ function DashboardMock() {
           ].map((s) => (
             <div
               key={s.label}
-              className="rounded-xl bg-stone-50/50 p-3"
+              className="min-w-0 rounded-xl bg-stone-50/50 p-3"
             >
               <p className="text-[10px] font-medium uppercase tracking-wide text-stone-500">
                 {s.label}
@@ -640,48 +653,44 @@ function DashboardMock() {
         </div>
 
         {/* Chart */}
-        <div className="mt-4 rounded-xl bg-stone-50/30 p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold">Revenue (14 days)</p>
-            <p className="text-[10px] text-stone-500">
-              <span className="text-green-600 font-semibold">+32% ↑</span> vs last
+        <div className="mt-4 min-w-0 rounded-xl bg-stone-50/30 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 truncate text-xs font-semibold">
+              Revenue (14 days)
+            </p>
+            <p className="shrink-0 text-[10px] text-stone-500">
+              <span className="font-semibold text-green-600">+32% ↑</span> vs last
             </p>
           </div>
-          <div className="mt-3 flex h-24 items-end gap-1">
-            {chartData.map((v, i) => (
-              <div
-                key={i}
-                className="flex-1 rounded-t bg-gradient-to-t from-orange-500 to-amber-400"
-                style={{ height: `${(v / max) * 100}%` }}
-              />
-            ))}
+          <div className="relative z-0 mt-2 min-h-[260px] w-full min-w-0 overflow-hidden">
+            <DashboardMockRevenueChart />
           </div>
         </div>
 
         {/* Recent orders */}
-        <div className="mt-3 space-y-2">
+        <div className="relative z-10 mt-3 space-y-2">
           {[
             { n: "#2481", name: "Laksa bowl", price: "$12.80", status: "Preparing" },
             { n: "#2480", name: "Kueh lapis box", price: "$24.00", status: "Ready" },
           ].map((o) => (
             <div
               key={o.n}
-              className="flex items-center justify-between rounded-xl bg-stone-50/40 px-3 py-2.5"
+              className="flex min-w-0 items-center justify-between gap-2 rounded-xl bg-stone-50/40 px-3 py-2.5"
             >
-              <div className="flex items-center gap-3">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-orange-600 text-[10px] font-bold">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-50 text-[10px] font-bold text-seller-accent">
                   {o.n.slice(-3)}
                 </div>
-                <div>
-                  <p className="text-xs font-semibold">{o.name}</p>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold">{o.name}</p>
                   <p className="text-[10px] text-stone-500">{o.n}</p>
                 </div>
               </div>
-              <div className="text-right">
+              <div className="shrink-0 text-right">
                 <p className="text-xs font-semibold">{o.price}</p>
                 <p
                   className={`text-[10px] font-medium ${
-                    o.status === "Ready" ? "text-green-600" : "text-amber-600"
+                    o.status === "Ready" ? "text-green-600" : "text-seller-accent/90"
                   }`}
                 >
                   {o.status}

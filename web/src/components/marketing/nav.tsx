@@ -33,7 +33,11 @@ export function MarketingNav({ isAuthed }: { isAuthed: boolean }) {
       )}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
-        <Link href="/" className="flex items-center gap-2">
+        <Link
+          href="/"
+          className="flex items-center gap-2 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Ember — home"
+        >
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 via-orange-500 to-red-600 shadow-[0_4px_12px_-2px_rgba(234,88,12,0.4)]">
             <Flame className="h-4 w-4 text-white" strokeWidth={2.5} />
           </div>

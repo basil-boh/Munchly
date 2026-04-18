@@ -36,14 +36,18 @@ export function Sidebar() {
         collapsed ? "w-16" : "w-60"
       )}
     >
-      <div className="flex h-16 items-center gap-2 border-b border-border px-4">
+      <Link
+        href="/"
+        className="flex h-16 items-center gap-2 border-b border-border px-4 outline-none ring-offset-background transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Ember — home"
+      >
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary">
           <Flame className="h-4 w-4 text-white" />
         </div>
         {!collapsed && (
           <span className="text-lg font-bold text-foreground">Ember</span>
         )}
-      </div>
+      </Link>
 
       <nav className="flex-1 space-y-1 p-3">
         {navItems.map((item) => {

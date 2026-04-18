@@ -14,7 +14,11 @@ export default function PublicLayout({
         {/* Public navbar */}
         <header className="sticky top-0 z-30 border-b border-border bg-card">
           <div className="max-w-6xl mx-auto flex h-16 items-center justify-between px-6">
-            <Link href="/marketplace" className="flex items-center gap-2">
+            <Link
+              href="/"
+              className="flex items-center gap-2 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Ember — home"
+            >
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
                 <Flame className="h-4 w-4 text-white" />
               </div>
@@ -58,12 +62,16 @@ export default function PublicLayout({
         {/* Footer */}
         <footer className="border-t border-border bg-card py-8">
           <div className="max-w-6xl mx-auto px-6 text-center">
-            <div className="flex items-center justify-center gap-2 mb-3">
+            <Link
+              href="/"
+              className="inline-flex items-center justify-center gap-2 mb-3 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Ember — home"
+            >
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary">
                 <Flame className="h-3.5 w-3.5 text-white" />
               </div>
               <span className="font-bold text-foreground">Ember</span>
-            </div>
+            </Link>
             <p className="text-sm text-muted">
               Discover home-cooked food from your neighbours
             </p>
