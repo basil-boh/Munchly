@@ -5,13 +5,15 @@ const config: ExpoConfig = {
   slug: 'kindra',
   version: '1.0.0',
   updates: {
-    url: 'https://u.expo.dev/4969ca48-dff7-4883-936d-500cf0e6b263',
+    url:
+      process.env.EXPO_PUBLIC_UPDATES_URL ??
+      'https://u.expo.dev/0bd89bd1-77d6-42b2-840a-8a599a701117',
   },
   runtimeVersion: {
     policy: 'appVersion',
   },
   orientation: 'portrait',
-  icon: './assets/images/icon.png',
+  icon: './assets/icon/KindraIcon.png',
   scheme: 'kindra',
   userInterfaceStyle: 'light',
   splash: {
@@ -20,7 +22,7 @@ const config: ExpoConfig = {
     backgroundColor: '#ffffff',
   },
   ios: {
-    bundleIdentifier: 'com.basil.kindra.app',
+    bundleIdentifier: 'com.basil.kindra.app.mobile',
     supportsTablet: true,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
@@ -28,17 +30,15 @@ const config: ExpoConfig = {
     },
   },
   android: {
-    package: 'com.basil.kindra.app',
+    package: 'com.basil.kindra.app.mobile',
     config: {
       googleMaps: {
         apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY ?? '',
       },
     },
     adaptiveIcon: {
-      backgroundColor: '#E6F4FE',
-      foregroundImage: './assets/images/android-icon-foreground.png',
-      backgroundImage: './assets/images/android-icon-background.png',
-      monochromeImage: './assets/images/android-icon-monochrome.png',
+      foregroundImage: './assets/icon/KindraIcon.png',
+      backgroundColor: '#ffffff',
     },
     predictiveBackGestureEnabled: false,
   },
@@ -95,7 +95,7 @@ const config: ExpoConfig = {
     eas: {
       projectId:
         process.env.EXPO_PUBLIC_EAS_PROJECT_ID ??
-        '4969ca48-dff7-4883-936d-500cf0e6b263',
+        '0bd89bd1-77d6-42b2-840a-8a599a701117',
     },
   },
 };
