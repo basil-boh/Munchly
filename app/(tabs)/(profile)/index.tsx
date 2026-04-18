@@ -37,6 +37,7 @@ import {
     uploadProfileAvatar,
     usernameFormatError,
 } from '@/lib/api';
+import { openLegalDocument } from '@/lib/openLegalDocument';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -675,6 +676,16 @@ export default function ProfileScreen() {
               onPress={() => {
                 void Haptics.selectionAsync();
                 router.push('/saved-listings');
+              }}
+            />
+            <ActivityRow
+              iconColor={p.body}
+              icon="document-text-outline"
+              title="Legal & policies"
+              subtitle="Terms, privacy, refunds, and more"
+              onPress={() => {
+                void Haptics.selectionAsync();
+                void openLegalDocument('index');
               }}
             />
             <Pressable

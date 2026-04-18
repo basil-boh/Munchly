@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Flame, MapPin } from "lucide-react";
-import { CartProvider } from "@/contexts/cart-context";
 import { CartNavIcon } from "@/components/marketplace/cart-nav-icon";
+import { CartProvider } from "@/contexts/cart-context";
+import { legalPaths } from "@/lib/legal-paths";
 
 export default function PublicLayout({
   children,
@@ -75,6 +76,20 @@ export default function PublicLayout({
             <p className="text-sm text-muted">
               Discover home-cooked food from your neighbours
             </p>
+            <nav
+              aria-label="Legal"
+              className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-muted"
+            >
+              <Link href={legalPaths.privacy} className="hover:text-foreground transition-colors">
+                Privacy
+              </Link>
+              <Link href={legalPaths.terms} className="hover:text-foreground transition-colors">
+                Terms
+              </Link>
+              <Link href={legalPaths.index} className="hover:text-foreground transition-colors">
+                All policies
+              </Link>
+            </nav>
           </div>
         </footer>
       </div>

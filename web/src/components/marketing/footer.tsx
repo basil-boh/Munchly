@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Flame } from "lucide-react";
+import { legalPaths } from "@/lib/legal-paths";
 
 function InstagramIcon({ className }: { className?: string }) {
   return (
@@ -127,12 +128,15 @@ export function MarketingFooter() {
             © {year} Kindra. Made with love in Singapore.
           </p>
           <div className="flex items-center gap-6 text-xs text-stone-500">
-            <a href="#" className="hover:text-primary">
+            <Link href={legalPaths.privacy} className="hover:text-primary">
               Privacy
-            </a>
-            <a href="#" className="hover:text-primary">
+            </Link>
+            <Link href={legalPaths.terms} className="hover:text-primary">
               Terms
-            </a>
+            </Link>
+            <Link href={legalPaths.index} className="hover:text-primary">
+              All policies
+            </Link>
             <a href="#" className="hover:text-primary">
               Contact
             </a>

@@ -31,8 +31,9 @@ import {
     fetchStoreByOwnerId,
     requireAuthedUserId,
 } from '@/lib/api';
-import type { PickupSlot } from '@/lib/types';
 import { isStripeConfigured } from '@/lib/env';
+import { openLegalDocument } from '@/lib/openLegalDocument';
+import type { PickupSlot } from '@/lib/types';
 import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';
 
 /** Card stroke — aligned with cart / saved listings */
@@ -775,8 +776,20 @@ export default function CheckoutScreen() {
 
                 <Text style={styles.legalText}>
                   By placing you agree to our{' '}
-                  <Text style={styles.link}>Terms</Text> and{' '}
-                  <Text style={styles.link}>Privacy</Text>.
+                  <Text
+                    style={styles.link}
+                    accessibilityRole="link"
+                    onPress={() => void openLegalDocument('terms')}>
+                    Terms
+                  </Text>{' '}
+                  and{' '}
+                  <Text
+                    style={styles.link}
+                    accessibilityRole="link"
+                    onPress={() => void openLegalDocument('privacy')}>
+                    Privacy
+                  </Text>
+                  .
                 </Text>
               </View>
             </ScrollView>

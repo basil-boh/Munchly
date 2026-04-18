@@ -17,6 +17,7 @@ import {
   createCheckoutSession,
   isStripeConfigured,
 } from "@/lib/stripe";
+import { legalPaths } from "@/lib/legal-paths";
 import { formatCents, formatDate, formatTime } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -481,6 +482,18 @@ export default function CheckoutPage() {
               `Place Order — ${formatCents(grandTotalCents)}`
             )}
           </Button>
+
+          <p className="text-xs text-muted-foreground text-center mt-3 leading-relaxed">
+            By placing an order you agree to our{" "}
+            <Link href={legalPaths.terms} className="font-medium text-primary underline-offset-2 hover:underline">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link href={legalPaths.privacy} className="font-medium text-primary underline-offset-2 hover:underline">
+              Privacy Policy
+            </Link>
+            .
+          </p>
 
           {hasPreorders && preordersMissing && (
             <p className="text-xs text-warning text-center mt-2">
