@@ -54,7 +54,7 @@ const p = {
   body: '#475569',
   sand: '#E2E8F0',
   sandDark: '#F8FAFC',
-  /** Avatar photo edit badge — Ember orange (matches `ui.accent` / brand) */
+  /** Avatar photo edit badge — Kindra orange (matches `ui.accent` / brand) */
   editBadge: ui.accent,
   orange: '#F26B38',
   /** Activity card — white / neutral border (matches marketplace surfaces) */
@@ -338,7 +338,7 @@ export default function ProfileScreen() {
               ]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}>
-            <Text style={styles.guestBrandMark}>Ember</Text>
+            <Text style={styles.guestBrandMark}>Kindra</Text>
             <Text style={styles.guestTagline}>
               Turn your passion into a curated business
             </Text>
@@ -452,7 +452,7 @@ export default function ProfileScreen() {
           end={{ x: 0, y: 1 }}
           style={[styles.heroGradient, { paddingTop: insets.top + 6 }]}>
           <View style={styles.heroBlock}>
-            <Text style={styles.heroBrandMark}>Ember</Text>
+            <Text style={styles.heroBrandMark}>Kindra</Text>
             <Text style={styles.heroSubtitle}>
               Your hub for saved dishes, meal planning, and order history.
             </Text>

@@ -314,7 +314,7 @@ export default function SellerDashboardScreen() {
                 },
               ]}
               numberOfLines={1}>
-              Ember
+              Kindra
             </Text>
             <View style={[styles.topNavSide, { zIndex: 1 }]}>
               {avatarUrl ? (

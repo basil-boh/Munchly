@@ -12,7 +12,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import type { Listing } from "@/lib/types";
 
-const CART_STORAGE_KEY = "@ember/cart";
+const CART_STORAGE_KEY = "@kindra/cart";
 
 export type CartItem = {
   listingId: string;

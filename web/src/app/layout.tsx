@@ -14,14 +14,14 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Ember — Home-cooked food from your neighbourhood",
-    template: "%s · Ember",
+    default: "Kindra — Home-cooked food from your neighbourhood",
+    template: "%s · Kindra",
   },
   description:
-    "Ember is Singapore's marketplace for home-based food businesses. Discover homemade meals nearby, or turn your kitchen into a thriving business.",
+    "Kindra is Singapore's marketplace for home-based food businesses. Discover homemade meals nearby, or turn your kitchen into a thriving business.",
   icons: {
-    icon: "/ember-icon.png",
-    apple: "/ember-icon.png",
+    icon: "/kindra-icon.png",
+    apple: "/kindra-icon.png",
   },
 };
 

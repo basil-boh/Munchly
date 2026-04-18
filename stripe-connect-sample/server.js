@@ -257,15 +257,15 @@ app.use(express.json());
 // ── Stripe mobile checkout redirects (browser; no JWT) ──
 app.get('/api/checkout/mobile-return', (req, res) => {
   const sessionId = req.query.session_id || '';
-  res.redirect(`ember://checkout-complete?session_id=${sessionId}`);
+  res.redirect(`kindra://checkout-complete?session_id=${sessionId}`);
 });
 
 app.get('/api/checkout/mobile-cancel', (_req, res) => {
-  res.redirect('ember://checkout-cancel');
+  res.redirect('kindra://checkout-cancel');
 });
 
 // ────────────────────────────────────────────────────────────
-// Authenticated JSON API (Bearer Supabase access_token from Ember)
+// Authenticated JSON API (Bearer Supabase access_token from Kindra)
 // ────────────────────────────────────────────────────────────
 
 async function requireAuth(req, res, next) {
@@ -591,7 +591,7 @@ apiRouter.get('/products', async (req, res) => {
 //
 // When `mobile: true` is passed, the success/cancel URLs point
 // to endpoints that redirect back to the React Native app via
-// the `ember://` deep-link scheme.
+// the `kindra://` deep-link scheme.
 apiRouter.post('/checkout', async (req, res) => {
   try {
     const {

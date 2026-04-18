@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Ember — Home-cooked food from your neighbourhood",
+  title: "Kindra — Home-cooked food from your neighbourhood",
   description:
     "Singapore's marketplace for home-based food businesses. Discover homemade meals nearby, or turn your kitchen into a thriving business.",
 };
@@ -79,7 +79,7 @@ function Hero() {
             </h1>
 
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-stone-600">
-              Ember connects you to passionate home chefs in your neighbourhood.
+              Kindra connects you to passionate home chefs in your neighbourhood.
               Order fresh, authentic meals and bakes — or turn your kitchen into
               a thriving business.
             </p>
@@ -280,7 +280,7 @@ function ForCustomers() {
         <SectionHeader
           eyebrow="For food lovers"
           title="Food with a story. Delivered with soul."
-          description="Skip the chains. Ember helps you find passionate home cooks — and the dishes they've perfected over generations."
+          description="Skip the chains. Kindra helps you find passionate home cooks — and the dishes they've perfected over generations."
         />
 
         <div className="mt-14 grid gap-6 md:grid-cols-3">
@@ -457,7 +457,7 @@ function ForSellers() {
             Real income — without the restaurant grind.
           </p>
           <p className="mt-5 text-base leading-relaxed text-stone-600 md:text-lg">
-            Ember is for people who already cook well and want neighbours as
+            Kindra is for people who already cook well and want neighbours as
             customers — not another gig app. List when you have capacity; pause
             when life gets busy.
           </p>
@@ -617,7 +617,7 @@ function DashboardMock() {
           <div className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
           <div className="h-2.5 w-2.5 rounded-full bg-green-400" />
           <div className="ml-3 text-[11px] font-medium text-stone-400">
-            ember.sg / dashboard
+            kindra.sg / dashboard
           </div>
         </div>
 
@@ -781,7 +781,7 @@ function FeatureGrid() {
 function Faq() {
   const items = [
     {
-      q: "Is Ember free to join as a seller?",
+      q: "Is Kindra free to join as a seller?",
       a: "Yes — there's no subscription or setup fee. We take a small service fee on each order, which covers payment processing and platform costs. You keep the rest.",
     },
     {
@@ -790,7 +790,7 @@ function Faq() {
     },
     {
       q: "Do I need any licences to sell home-cooked food in Singapore?",
-      a: "For most small-scale home-based food businesses in Singapore, no licence is needed — but do check the SFA guidelines for the foods you plan to sell. Ember is designed to comply with SFA's home-based business framework.",
+      a: "For most small-scale home-based food businesses in Singapore, no licence is needed — but do check the SFA guidelines for the foods you plan to sell. Kindra is designed to comply with SFA's home-based business framework.",
     },
     {
       q: "Can buyers order on the web or do they need the app?",

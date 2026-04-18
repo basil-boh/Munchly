@@ -119,7 +119,7 @@ export default function MapPage() {
               onZoomChanged={(e) => setMapZoom(e.detail.zoom)}
               gestureHandling="greedy"
               disableDefaultUI={false}
-              mapId="ember-listings-map"
+              mapId="kindra-listings-map"
               className="w-full h-full"
             >
               {pins.map((pin) => (

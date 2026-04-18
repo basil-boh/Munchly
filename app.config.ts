@@ -1,8 +1,8 @@
 import type { ExpoConfig } from 'expo/config';
 
 const config: ExpoConfig = {
-  name: 'Ember',
-  slug: 'ember',
+  name: 'Kindra',
+  slug: 'kindra',
   version: '1.0.0',
   updates: {
     url: 'https://u.expo.dev/4969ca48-dff7-4883-936d-500cf0e6b263',
@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   },
   orientation: 'portrait',
   icon: './assets/images/icon.png',
-  scheme: 'ember',
+  scheme: 'kindra',
   userInterfaceStyle: 'light',
   splash: {
     image: './assets/images/splash-icon.png',
@@ -20,15 +20,15 @@ const config: ExpoConfig = {
     backgroundColor: '#ffffff',
   },
   ios: {
-    bundleIdentifier: 'com.basil.ember.app',
+    bundleIdentifier: 'com.basil.kindra.app',
     supportsTablet: true,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        'Ember can use your location to show nearby home cooks (optional).',
+        'Kindra can use your location to show nearby home cooks (optional).',
     },
   },
   android: {
-    package: 'com.basil.ember.app',
+    package: 'com.basil.kindra.app',
     config: {
       googleMaps: {
         apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY ?? '',
@@ -63,13 +63,13 @@ const config: ExpoConfig = {
     [
       'expo-camera',
       {
-        cameraPermission: 'Allow Ember to photograph food for listings.',
+        cameraPermission: 'Allow Kindra to photograph food for listings.',
       },
     ],
     [
       'expo-image-picker',
       {
-        photosPermission: 'Allow Ember to choose food photos.',
+        photosPermission: 'Allow Kindra to choose food photos.',
       },
     ],
     [
@@ -82,7 +82,7 @@ const config: ExpoConfig = {
       'expo-maps',
       {
         requestLocationPermission: true,
-        locationPermission: 'Ember uses your location to show where you are on the map.',
+        locationPermission: 'Kindra uses your location to show where you are on the map.',
       },
     ],
     'expo-font',

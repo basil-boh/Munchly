@@ -287,7 +287,7 @@ export default function CheckoutPage() {
 
         // Save pending data to localStorage for checkout-complete
         localStorage.setItem(
-          `@ember/pending_checkout_${sessionId}`,
+          `@kindra/pending_checkout_${sessionId}`,
           JSON.stringify({
             buyerId: userId,
             sellerAllocations,

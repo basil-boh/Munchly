@@ -350,8 +350,8 @@ export default function FamilyHomeScreen() {
                 </Pressable>
               </MealPlannerBackChrome>
             </View>
-            <Text style={[styles.emberMark, styles.emberMarkCenter]} numberOfLines={1}>
-              Ember
+            <Text style={[styles.kindraMark, styles.kindraMarkCenter]} numberOfLines={1}>
+              Kindra
             </Text>
             <View style={styles.headerNavSide}>
               <MealPlannerAddGlassBadge style={styles.glassAddButton}>
@@ -698,14 +698,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  emberMark: {
+  kindraMark: {
     fontSize: 24,
     lineHeight: 32,
     fontWeight: '800',
     letterSpacing: -0.6,
     color: c.rust,
   },
-  emberMarkCenter: {
+  kindraMarkCenter: {
     flex: 1,
     minWidth: 0,
     textAlign: 'center',

@@ -45,8 +45,8 @@ function CheckoutCompleteInner() {
     processedRef.current = true;
 
     async function process() {
-      const doneKey = `@ember/checkout_done_${sessionId}`;
-      const pendingKey = `@ember/pending_checkout_${sessionId}`;
+      const doneKey = `@kindra/checkout_done_${sessionId}`;
+      const pendingKey = `@kindra/pending_checkout_${sessionId}`;
 
       // Already processed
       if (localStorage.getItem(doneKey) === "1") {

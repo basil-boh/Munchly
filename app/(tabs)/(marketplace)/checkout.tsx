@@ -45,7 +45,7 @@ const CHECKOUT_PAGE_GRADIENT = [ui.marketHeroFrom, ui.marketLightBg, ui.marketLi
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
-const PENDING_CHECKOUT_PREFIX = '@ember/pending_checkout_';
+const PENDING_CHECKOUT_PREFIX = '@kindra/pending_checkout_';
 
 function formatSgd(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
@@ -417,7 +417,7 @@ export default function CheckoutScreen() {
         // If the OS returns without a deep-link, verify manually.
         // Skip if the deep link already navigated to checkout-complete.
         try {
-          const doneKey = `@ember/checkout_done_${sessionId}`;
+          const doneKey = `@kindra/checkout_done_${sessionId}`;
           const alreadyHandled = await AsyncStorage.getItem(doneKey);
           if (alreadyHandled) return;
 

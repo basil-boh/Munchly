@@ -48,13 +48,13 @@ export default function SignupPage() {
           <Link
             href="/"
             className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary outline-none ring-offset-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Ember — home"
+            aria-label="Kindra — home"
           >
             <Flame className="h-6 w-6 text-white" />
           </Link>
           <CardTitle className="text-2xl">Create your account</CardTitle>
           <CardDescription>
-            Start selling on Ember
+            Start selling on Kindra
           </CardDescription>
         </CardHeader>
         <CardContent>
