@@ -13,7 +13,20 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
-import { ShoppingBag, Package, Clock, MapPin } from "lucide-react";
+import {
+  ShoppingBag,
+  Package,
+  Clock,
+  MapPin,
+  ClipboardList,
+  CheckCircle2,
+  UtensilsCrossed,
+  PackageOpen,
+  HandPlatter,
+  Check,
+  type LucideIcon,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const ACTIVE_STATUSES: OrderStatus[] = [
   "pending",
@@ -40,48 +53,117 @@ const STATUS_CONFIG: Record<
   cancelled: { label: "Cancelled", variant: "destructive" },
 };
 
-const TIMELINE_STEPS: OrderStatus[] = [
-  "pending",
-  "confirmed",
-  "preparing",
-  "ready",
-  "picked_up",
+const TIMELINE_META: {
+  key: OrderStatus;
+  label: string;
+  short: string;
+  Icon: LucideIcon;
+}[] = [
+  { key: "pending", label: "Placed", short: "Placed", Icon: ClipboardList },
+  { key: "confirmed", label: "Confirmed", short: "OK", Icon: CheckCircle2 },
+  { key: "preparing", label: "Preparing", short: "Prep", Icon: UtensilsCrossed },
+  { key: "ready", label: "Ready", short: "Ready", Icon: PackageOpen },
+  { key: "picked_up", label: "Picked up", short: "Done", Icon: HandPlatter },
 ];
+
+const TIMELINE_STEPS: OrderStatus[] = TIMELINE_META.map((m) => m.key);
+
+const STATUS_PROGRESS_HINT: Partial<Record<OrderStatus, string>> = {
+  pending: "Waiting for the seller to confirm your order.",
+  confirmed: "Order confirmed — the seller will start preparing soon.",
+  preparing: "Your food is being prepared.",
+  ready: "Your order is ready for pickup at the agreed time.",
+  picked_up: "Enjoy your meal — thanks for ordering!",
+};
 
 function StatusTimeline({ status }: { status: OrderStatus }) {
   const activeIdx = TIMELINE_STEPS.indexOf(status);
   if (activeIdx === -1) return null;
 
+  const hint = STATUS_PROGRESS_HINT[status];
+
+  const stepCount = TIMELINE_META.length;
+  const lastStepIndex = stepCount - 1;
+  const trackInsetPct = 9;
+  const trackWidthPct = 100 - 2 * trackInsetPct;
+  const progressFraction =
+    lastStepIndex <= 0 ? 0 : Math.min(1, activeIdx / lastStepIndex);
+  const progressLineWidthPct = trackWidthPct * progressFraction;
+
   return (
-    <div className="flex items-center gap-1 mt-3">
-      {TIMELINE_STEPS.map((step, i) => {
-        const isActive = i <= activeIdx;
-        const labels: Record<string, string> = {
-          pending: "Placed",
-          confirmed: "Confirmed",
-          preparing: "Preparing",
-          ready: "Ready",
-          picked_up: "Picked Up",
-        };
-        return (
-          <div key={step} className="flex items-center gap-1 flex-1">
-            <div className="flex flex-col items-center flex-1">
+    <div className="mt-4 rounded-xl border border-border/70 bg-gradient-to-br from-accent/50 to-card px-3 py-4 sm:px-4 shadow-sm">
+      {hint ? (
+        <p className="text-xs text-foreground/90 leading-relaxed mb-4 pl-1 border-l-2 border-primary/80 pl-3">
+          {hint}
+        </p>
+      ) : null}
+
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted mb-3">
+        Order progress
+      </p>
+
+      {/* Continuous track + filled portion from first step through current */}
+      <div className="relative px-1 sm:px-2">
+        <div
+          className="pointer-events-none absolute left-[9%] right-[9%] top-[18px] z-0 h-[3px] rounded-full bg-border"
+          aria-hidden
+        />
+        <div
+          className="pointer-events-none absolute top-[18px] z-0 h-[3px] rounded-full bg-primary transition-[width] duration-500 ease-out"
+          style={{
+            left: `${trackInsetPct}%`,
+            width: `${progressLineWidthPct}%`,
+          }}
+          aria-hidden
+        />
+
+        <div className="relative z-10 flex w-full items-start">
+          {TIMELINE_META.map((step, i) => {
+            const done = i < activeIdx;
+            const current = i === activeIdx;
+            const upcoming = i > activeIdx;
+            const Icon = step.Icon;
+
+            return (
               <div
-                className={`h-2 w-full rounded-full ${
-                  isActive ? "bg-primary" : "bg-border"
-                }`}
-              />
-              <span
-                className={`text-[10px] mt-1 ${
-                  isActive ? "text-foreground font-medium" : "text-muted"
-                }`}
+                key={step.key}
+                className="flex min-w-0 flex-1 flex-col items-center"
               >
-                {labels[step]}
-              </span>
-            </div>
-          </div>
-        );
-      })}
+                <div
+                  className={cn(
+                    "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+                    done &&
+                      "border-primary bg-primary text-primary-foreground shadow-sm",
+                    current &&
+                      "border-primary bg-accent text-primary shadow-[0_0_0_3px_rgba(234,88,12,0.2)]",
+                    upcoming && "border-border bg-card text-muted-foreground"
+                  )}
+                  aria-current={current ? "step" : undefined}
+                >
+                  {done ? (
+                    <Check className="h-4 w-4 stroke-[3]" aria-hidden />
+                  ) : (
+                    <Icon
+                      className={cn("h-4 w-4", upcoming && "opacity-45")}
+                      aria-hidden
+                    />
+                  )}
+                </div>
+                <span
+                  className={cn(
+                    "mt-2 block w-full max-w-[4.5rem] text-center text-[10px] leading-tight sm:max-w-none sm:text-xs font-medium",
+                    (done || current) && "text-foreground",
+                    upcoming && "text-muted-foreground"
+                  )}
+                >
+                  <span className="sm:hidden">{step.short}</span>
+                  <span className="hidden sm:inline">{step.label}</span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

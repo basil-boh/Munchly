@@ -486,6 +486,17 @@ export async function fetchStoreById(storeId: string): Promise<Store | null> {
   return (data as Store) ?? null;
 }
 
+/** All stores for the marketplace "Stores" view (ordered by name). */
+export async function fetchAllStores(): Promise<Store[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("stores")
+    .select("*")
+    .order("name", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as Store[];
+}
+
 export async function createStore(input: {
   owner_id: string;
   name: string;
