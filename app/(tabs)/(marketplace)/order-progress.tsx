@@ -2,16 +2,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    ActivityIndicator,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
-    type ViewStyle,
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,6 +23,20 @@ import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchBuyerOrders } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import {
+  feesCents,
+  formatPickupWindow,
+  formatPlacedFriendly,
+  heroProgressPercent,
+  heroStageMeta,
+  mapsQueryUrl,
+  stepNumbers,
+  storeAddressLine,
+  storeDisplayName,
+  TIMELINE_FLOW,
+  VERTICAL_STEP_COPY,
+  statusToFlowIndex,
+} from '@/lib/orderProgressUi';
 import { formatTransactionId } from '@/lib/orderFormat';
 import type { Order, OrderStatus } from '@/lib/types';
 
@@ -28,66 +44,64 @@ const TITLE = '#201A18';
 const BODY = '#58423A';
 const ACCENT = '#A93702';
 const PRIMARY_CTA = '#F26B38';
-const WARM_BROWN = '#7A5C46';
+const MUTED = '#78716C';
 
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
 const ILLUSTRATION_SIZE = 326;
 
-/** Horizontal timeline: fixed geometry so the track bisects dots (avoids % + padding misalignment). */
-const TIMELINE_ROW_H = 24;
-const TIMELINE_BAR_H = 5;
-const TIMELINE_DOT = 22;
-const TIMELINE_BAR_TOP = (TIMELINE_ROW_H - TIMELINE_BAR_H) / 2;
-/** Minimal horizontal inset so the track runs nearly edge-to-edge inside the timeline panel. */
-const TIMELINE_BAR_SIDE_INSET = 4;
-/** Width used to center each dot + label on its anchor point (0% … 100% along the bar). */
-const TIMELINE_NODE_ANCHOR_W = 68;
-const TIMELINE_LABEL_BLOCK_H = 24;
+const RECENT_FETCH_LIMIT = 20;
 
-const ACTIVE_ORDER_STATUSES: OrderStatus[] = [
+/** Active pipeline + recently completed (reference Recent list). */
+const RECENT_ORDER_STATUSES: OrderStatus[] = [
   'pending',
   'confirmed',
   'preparing',
   'ready',
   'picked_up',
+  'completed',
 ];
 
-const TIMELINE_STATUSES: OrderStatus[] = [
-  'pending',
-  'confirmed',
-  'preparing',
-  'ready',
-  'picked_up',
-];
-
-const STATUS_BADGE: Record<
-  OrderStatus,
-  { label: string; bg: string; text: string }
-> = {
-  pending: { label: 'Pending', bg: 'rgba(245, 158, 11, 0.18)', text: '#B45309' },
-  confirmed: { label: 'Confirmed', bg: 'rgba(37, 99, 235, 0.14)', text: '#1D4ED8' },
-  preparing: { label: 'Preparing', bg: 'rgba(234, 88, 12, 0.16)', text: '#C2410C' },
-  ready: { label: 'Ready', bg: 'rgba(22, 163, 74, 0.16)', text: '#15803D' },
-  picked_up: { label: 'Picked up', bg: 'rgba(13, 148, 136, 0.16)', text: '#0F766E' },
-  completed: { label: 'Completed', bg: 'rgba(88, 66, 58, 0.12)', text: BODY },
-  cancelled: { label: 'Cancelled', bg: 'rgba(220, 38, 38, 0.12)', text: '#B91C1C' },
+const STATUS_TEXT: Record<OrderStatus, { label: string; text: string; bg: string }> = {
+  pending: { label: 'Pending', text: '#B45309', bg: 'rgba(245, 158, 11, 0.22)' },
+  confirmed: { label: 'Confirmed', text: '#1D4ED8', bg: 'rgba(59, 130, 246, 0.16)' },
+  preparing: { label: 'Preparing', text: '#C2410C', bg: 'rgba(249, 115, 22, 0.18)' },
+  ready: { label: 'Ready', text: '#15803D', bg: 'rgba(34, 197, 94, 0.16)' },
+  picked_up: { label: 'Picked up', text: '#0F766E', bg: 'rgba(45, 212, 191, 0.2)' },
+  completed: { label: 'Completed', text: BODY, bg: 'rgba(88, 66, 58, 0.12)' },
+  cancelled: { label: 'Cancelled', text: '#B91C1C', bg: 'rgba(248, 113, 113, 0.18)' },
 };
 
 const currency = (cents: number) =>
   new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
 
-function formatCreatedAt(iso: string) {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleString('en-SG', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-  } catch {
-    return iso;
+function stepIconName(step: OrderStatus): keyof typeof Ionicons.glyphMap {
+  switch (step) {
+    case 'pending':
+      return 'hourglass-outline';
+    case 'confirmed':
+      return 'receipt-outline';
+    case 'preparing':
+      return 'flame-outline';
+    case 'ready':
+      return 'cube-outline';
+    case 'picked_up':
+      return 'bag-handle-outline';
+    default:
+      return 'ellipse-outline';
   }
+}
+
+function timelineRowState(status: OrderStatus, stepIndex: number) {
+  if (status === 'cancelled') {
+    return { done: false, active: false, upcoming: true };
+  }
+  const cur = status === 'completed' ? TIMELINE_FLOW.length : statusToFlowIndex(status);
+  const done = stepIndex < cur;
+  const active = status !== 'completed' && stepIndex === cur;
+  const upcoming = stepIndex > cur;
+  return { done, active, upcoming };
 }
 
 function BackButtonChrome({
@@ -108,161 +122,269 @@ function BackButtonChrome({
   return <View style={[style, styles.backGlassFallback]}>{children}</View>;
 }
 
-function stepLabel(step: OrderStatus) {
-  return step === 'picked_up' ? 'Picked up' : step.charAt(0).toUpperCase() + step.slice(1);
-}
-
-/** Shorter labels so five columns fit without ugly wraps under the timeline. */
-function stepLabelCompact(step: OrderStatus) {
-  switch (step) {
-    case 'pending':
-      return 'Pending';
-    case 'confirmed':
-      return 'Confirmed';
-    case 'preparing':
-      return 'Preparing';
-    case 'ready':
-      return 'Ready';
-    case 'picked_up':
-      return 'Pickup';
-    default:
-      return stepLabel(step);
-  }
-}
-
-function OrderStatusTimeline({ status }: { status: OrderStatus }) {
-  const rawIdx = TIMELINE_STATUSES.indexOf(status);
-  const currentIdx = rawIdx >= 0 ? rawIdx : 0;
-  const progressPct =
-    TIMELINE_STATUSES.length <= 1 ? 100 : (currentIdx / (TIMELINE_STATUSES.length - 1)) * 100;
+function StatusHeroCard({ order }: { order: Order }) {
+  const meta = heroStageMeta(order.status);
+  const methodLabel = order.delivery_method === 'pickup' ? 'Pickup' : 'Standard delivery';
+  const pct = heroProgressPercent(order.status);
+  const { step, of } = stepNumbers(order.status);
+  const pickupLine = formatPickupWindow(order);
 
   return (
-    <View style={styles.timelineWrap}>
-      <View style={styles.timelineTrackBlock}>
-        <View style={styles.timelineBarBg}>
-          <View style={[styles.timelineBarFill, { width: `${progressPct}%` }]} />
+    <View style={styles.statusHeroCardShell}>
+      <LinearGradient
+        colors={[
+          'rgba(255, 218, 200, 0.42)',
+          'rgba(255, 236, 228, 0.94)',
+          'rgba(255, 244, 238, 0.98)',
+        ]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroGradientFill}>
+        <View style={styles.heroTopRow}>
+          <View style={styles.heroTopLeft}>
+            <Text style={styles.heroTxnId}>{formatTransactionId(order.order_number)}</Text>
+            <Text style={styles.heroStageTitle}>{meta.title}</Text>
+            <Text style={styles.heroStageDesc}>{meta.description}</Text>
+          </View>
+          <View style={styles.methodBadge}>
+            <Text style={styles.methodBadgeText}>{methodLabel}</Text>
+          </View>
         </View>
-        <View style={styles.timelineNodesLayer} pointerEvents="none">
-          {TIMELINE_STATUSES.map((step, i) => {
-            const done = i < currentIdx;
-            const current = i === currentIdx;
-            const upcoming = i > currentIdx;
-            const reached = i <= currentIdx;
-            const n = TIMELINE_STATUSES.length - 1;
-            const leftPct = n <= 0 ? 0 : (i / n) * 100;
-            return (
-              <View
-                key={step}
-                style={[styles.timelineNodeAt, { left: `${leftPct}%` }]}>
-                <View style={styles.timelineDotCellAbs}>
-                  <View
-                    style={[
-                      styles.hDot,
-                      done && styles.hDotDone,
-                      current && styles.hDotCurrent,
-                      upcoming && styles.hDotUpcoming,
-                    ]}>
-                    {done ? <Ionicons name="checkmark" size={11} color="#FFFFFF" /> : null}
-                  </View>
-                </View>
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.78}
+
+        <View style={styles.progressRow}>
+          <Text style={styles.progressLabel}>Progress</Text>
+          <Text style={styles.progressStepText}>
+            Step {step} of {of}
+          </Text>
+        </View>
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${pct}%` }]} />
+        </View>
+
+        {pickupLine ? (
+          <View style={styles.pickupWindowRow}>
+            <Ionicons name="time-outline" size={18} color={PRIMARY_CTA} />
+            <Text style={styles.pickupWindowMuted}>Pickup window:</Text>
+            <Text style={styles.pickupWindowValue} numberOfLines={2}>
+              {pickupLine}
+            </Text>
+          </View>
+        ) : null}
+      </LinearGradient>
+    </View>
+  );
+}
+
+function OrderVerticalTimeline({ order }: { order: Order }) {
+  const status = order.status;
+
+  return (
+    <View style={[styles.detailCard, styles.timelineCardPad]}>
+      <Text style={styles.cardSectionTitle}>Timeline</Text>
+      <View style={styles.vTimeline}>
+        {TIMELINE_FLOW.map((step, idx) => {
+          const { done, active, upcoming } = timelineRowState(status, idx);
+          const copy = VERTICAL_STEP_COPY[step];
+          const iconName = stepIconName(step);
+          const showTime = idx === 0 && order.created_at;
+          const timeLabel = showTime
+            ? new Date(order.created_at).toLocaleTimeString('en-SG', {
+                hour: 'numeric',
+                minute: '2-digit',
+              })
+            : null;
+
+          return (
+            <View key={step} style={styles.vRow}>
+              <View style={styles.vColLeft}>
+                <View
                   style={[
-                    styles.hLabel,
-                    reached ? styles.hLabelReached : styles.hLabelUpcoming,
-                    current && styles.hLabelCurrent,
+                    styles.vCircle,
+                    done && styles.vCircleDone,
+                    active && styles.vCircleActive,
+                    upcoming && styles.vCircleUpcoming,
                   ]}>
-                  {stepLabelCompact(step)}
-                </Text>
+                  {done ? (
+                    <Ionicons name="checkmark" size={18} color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name={iconName} size={18} color={active ? PRIMARY_CTA : MUTED} />
+                  )}
+                </View>
+                {idx < TIMELINE_FLOW.length - 1 ? (
+                  <View style={[styles.vConnector, done && styles.vConnectorDone]} />
+                ) : null}
               </View>
-            );
-          })}
-        </View>
+              <View style={styles.vColRight}>
+                <View style={styles.vTitleRow}>
+                  <Text style={[styles.vTitle, upcoming && styles.vTitleMuted]}>{copy.title}</Text>
+                  {timeLabel ? <Text style={styles.vTime}>{timeLabel}</Text> : null}
+                </View>
+                <Text style={styles.vDesc}>{copy.description}</Text>
+              </View>
+            </View>
+          );
+        })}
       </View>
     </View>
   );
 }
 
-function OrderCard({ order }: { order: Order }) {
-  const badge = STATUS_BADGE[order.status] ?? STATUS_BADGE.pending;
-  const sellerName = order.seller?.display_name?.trim() || 'Seller';
-  const items = order.items ?? [];
+function StoreCard({ order }: { order: Order }) {
+  const name = storeDisplayName(order);
+  const address = storeAddressLine(order);
+
+  const onDirections = () => {
+    void Linking.openURL(mapsQueryUrl(address));
+  };
 
   return (
-    <View style={styles.orderCard}>
-      <View style={styles.orderCardTop}>
-        <View style={styles.orderNumberBlock}>
-          <View style={styles.orderIconWrap}>
-            <Ionicons name="receipt-outline" size={20} color={WARM_BROWN} />
-          </View>
-          <View style={styles.orderNumberTextCol}>
-            <Text style={styles.orderNumberLabel}>Transaction</Text>
-            <Text style={styles.orderNumber}>{formatTransactionId(order.order_number)}</Text>
-          </View>
+    <View style={styles.detailCard}>
+      <View style={styles.storeRow}>
+        <View style={styles.storePinWrap}>
+          <Ionicons name="location-outline" size={22} color={PRIMARY_CTA} />
         </View>
-        <View style={styles.statusBlock}>
-          <Text style={styles.statusOverline}>Status</Text>
-          <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
-            <Text style={[styles.statusBadgeText, { color: badge.text }]}>{badge.label}</Text>
-          </View>
+        <View style={styles.storeTextCol}>
+          <Text style={styles.storeName}>{name}</Text>
+          <Text style={styles.storeAddress}>{address}</Text>
         </View>
       </View>
-
-      <View style={styles.sellerChip}>
-        <View style={styles.sellerChipIcon}>
-          <Ionicons name="storefront-outline" size={18} color={WARM_BROWN} />
-        </View>
-        <View style={styles.sellerChipText}>
-          <Text style={styles.sellerChipOverline}>From</Text>
-          <Text style={styles.sellerName} numberOfLines={1}>
-            {sellerName}
-          </Text>
-        </View>
+      <View style={styles.storeActions}>
+        <Pressable
+          onPress={onDirections}
+          style={({ pressed }) => [styles.outlineBtn, pressed && { opacity: 0.88 }]}>
+          <Ionicons name="navigate-outline" size={17} color={ACCENT} />
+          <Text style={styles.outlineBtnText}>Directions</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => Alert.alert('Coming soon', 'Calling the seller will be available in a future update.')}
+          style={({ pressed }) => [styles.outlineBtn, styles.outlineBtnDisabled, pressed && { opacity: 0.88 }]}>
+          <Ionicons name="call-outline" size={17} color={MUTED} />
+          <Text style={[styles.outlineBtnText, styles.outlineBtnTextMuted]}>Call</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => Alert.alert('Coming soon', 'Messaging will be available in a future update.')}
+          style={({ pressed }) => [styles.outlineBtn, styles.outlineBtnDisabled, pressed && { opacity: 0.88 }]}>
+          <Ionicons name="chatbubble-outline" size={17} color={MUTED} />
+          <Text style={[styles.outlineBtnText, styles.outlineBtnTextMuted]}>Message</Text>
+        </Pressable>
       </View>
+    </View>
+  );
+}
 
-      <OrderStatusTimeline status={order.status} />
+function OrderSummaryCard({ order }: { order: Order }) {
+  const items = order.items ?? [];
+  const feeTotal = feesCents(order);
 
-      <View style={styles.itemsSection}>
-        <Text style={styles.sectionLabel}>Items</Text>
-        <View style={styles.itemsPanel}>
-          {items.length === 0 ? (
-            <Text style={styles.itemsEmpty}>No line items loaded</Text>
-          ) : (
-            items.map((line, idx) => (
-              <View key={line.id} style={[styles.itemRow, idx > 0 && styles.itemRowDivider]}>
-                <Text style={styles.itemTitle} numberOfLines={2}>
-                  {line.title}
+  return (
+    <View style={styles.detailCard}>
+      <Text style={styles.cardSectionTitle}>Order summary</Text>
+      <View style={styles.summaryLines}>
+        {items.length === 0 ? (
+          <Text style={styles.summaryEmpty}>No line items loaded</Text>
+        ) : (
+          items.map((line) => {
+            const lineTotal = line.unit_price_cents * line.quantity;
+            return (
+              <View key={line.id} style={styles.summaryItemRow}>
+                <Text style={styles.summaryItemLeft} numberOfLines={2}>
+                  <Text style={styles.summaryQty}>{line.quantity}×</Text> {line.title}
                 </Text>
-                <Text style={styles.itemQty}>×{line.quantity}</Text>
+                <Text style={styles.summaryItemRight}>{currency(lineTotal)}</Text>
               </View>
-            ))
-          )}
+            );
+          })
+        )}
+      </View>
+      <View style={styles.summaryFees}>
+        <View style={styles.feeRow}>
+          <Text style={styles.feeLabel}>Subtotal</Text>
+          <Text style={styles.feeValue}>{currency(order.subtotal_cents)}</Text>
+        </View>
+        {feeTotal > 0 ? (
+          <View style={styles.feeRow}>
+            <Text style={styles.feeLabel}>Fees</Text>
+            <Text style={styles.feeValue}>{currency(feeTotal)}</Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={styles.summaryTotalRow}>
+        <Text style={styles.summaryTotalLabel}>Total</Text>
+        <Text style={styles.summaryTotalAmount}>{currency(order.total_cents)}</Text>
+      </View>
+    </View>
+  );
+}
+
+function ReviewPromptCard({ order, onReview }: { order: Order; onReview: () => void }) {
+  if (order.status !== 'completed') return null;
+  return (
+    <View style={styles.reviewCard}>
+      <View style={styles.reviewRow}>
+        <Ionicons name="star" size={28} color={PRIMARY_CTA} />
+        <View style={styles.reviewTextCol}>
+          <Text style={styles.reviewTitle}>How was your order?</Text>
+          <Text style={styles.reviewSubtitle}>Leave a review to help other customers.</Text>
         </View>
       </View>
+      <Pressable
+        onPress={onReview}
+        style={({ pressed }) => [styles.reviewCta, pressed && { opacity: 0.92 }]}>
+        <Text style={styles.reviewCtaText}>Write review</Text>
+      </Pressable>
+    </View>
+  );
+}
 
-      <View style={styles.metaRow}>
-        <View style={styles.deliveryPill}>
-          <Ionicons
-            name={order.delivery_method === 'pickup' ? 'bag-handle-outline' : 'bicycle-outline'}
-            size={16}
-            color={WARM_BROWN}
-          />
-          <Text style={styles.deliveryPillText}>
-            {order.delivery_method === 'pickup' ? 'Pickup' : 'Standard delivery'}
+function RecentOrderChip({
+  order,
+  selected,
+  onSelect,
+}: {
+  order: Order;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const badge = STATUS_TEXT[order.status] ?? STATUS_TEXT.pending;
+  const store = storeDisplayName(order);
+
+  return (
+    <Pressable
+      onPress={onSelect}
+      style={({ pressed }) => [
+        styles.recentChip,
+        selected && styles.recentChipSelected,
+        pressed && { opacity: 0.92 },
+      ]}>
+      <View style={styles.recentChipTop}>
+        <Text style={styles.recentChipId} numberOfLines={1}>
+          {formatTransactionId(order.order_number)}
+        </Text>
+        <View style={[styles.recentBadge, { backgroundColor: badge.bg }]}>
+          <Text style={[styles.recentBadgeTxt, { color: badge.text }]} numberOfLines={1}>
+            {badge.label}
           </Text>
         </View>
-        <View style={styles.createdAtBlock}>
-          <Text style={styles.createdAtOverline}>Placed</Text>
-          <Text style={styles.createdAt}>{formatCreatedAt(order.created_at)}</Text>
-        </View>
       </View>
+      <Text style={styles.recentChipStore} numberOfLines={2}>
+        {store}
+      </Text>
+      <Text style={styles.recentChipTime} numberOfLines={1}>
+        {formatPlacedFriendly(order.created_at)}
+      </Text>
+      <Text style={styles.recentChipPrice}>{currency(order.total_cents)}</Text>
+    </Pressable>
+  );
+}
 
-      <View style={styles.totalWrap}>
-        <Text style={styles.totalLabel}>Total</Text>
-        <Text style={styles.totalAmount}>{currency(order.total_cents)}</Text>
-      </View>
+function OrderDetailStack({ order, onWriteReview }: { order: Order; onWriteReview: () => void }) {
+  return (
+    <View style={styles.detailStack}>
+      <StatusHeroCard order={order} />
+      <OrderVerticalTimeline order={order} />
+      <StoreCard order={order} />
+      <OrderSummaryCard order={order} />
+      <ReviewPromptCard order={order} onReview={onWriteReview} />
     </View>
   );
 }
@@ -273,6 +395,7 @@ export default function OrderProgressScreen() {
   const { user, loading: authLoading } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!isSupabaseConfigured) {
@@ -291,7 +414,10 @@ export default function OrderProgressScreen() {
     }
     setLoading(true);
     try {
-      const rows = await fetchBuyerOrders(user.id, { status: ACTIVE_ORDER_STATUSES });
+      const rows = await fetchBuyerOrders(user.id, {
+        status: RECENT_ORDER_STATUSES,
+        limit: RECENT_FETCH_LIMIT,
+      });
       setOrders(rows);
     } catch {
       setOrders([]);
@@ -305,6 +431,31 @@ export default function OrderProgressScreen() {
       void load();
     }, [load])
   );
+
+  useEffect(() => {
+    if (orders.length === 0) {
+      setSelectedOrderId(null);
+      return;
+    }
+    setSelectedOrderId((prev) => {
+      if (prev && orders.some((o) => o.id === prev)) return prev;
+      return orders[0]!.id;
+    });
+  }, [orders]);
+
+  const selectedOrder = useMemo(
+    () => orders.find((o) => o.id === selectedOrderId) ?? null,
+    [orders, selectedOrderId]
+  );
+
+  const onWriteReview = useCallback(() => {
+    const firstListing = selectedOrder?.items?.[0]?.listing_id;
+    if (firstListing) {
+      router.push(`/(tabs)/(marketplace)/listing/${firstListing}` as const);
+    } else {
+      router.push('/(tabs)/(profile)/order-history' as const);
+    }
+  }, [router, selectedOrder]);
 
   const showLoading = loading;
   const showEmpty = !showLoading && orders.length === 0;
@@ -338,15 +489,24 @@ export default function OrderProgressScreen() {
           </View>
           <View style={styles.headerTitleBlock}>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              Order progress
+              Your orders
             </Text>
             {!showLoading && orders.length > 0 ? (
-              <Text style={styles.headerSubtitle} numberOfLines={1}>
-                {orders.length === 1 ? '1 active order' : `${orders.length} active orders`}
+              <Text style={styles.headerSubtitle} numberOfLines={2}>
+                Track your active and recent orders from home cooks.
               </Text>
             ) : null}
           </View>
-          <View style={styles.headerSide} />
+          <View style={[styles.headerSide, styles.headerSideEnd]}>
+            <Pressable
+              onPress={() => router.push('/(tabs)/(profile)/order-history' as const)}
+              accessibilityRole="button"
+              accessibilityLabel="Order history"
+              hitSlop={8}
+              style={({ pressed }) => [styles.headerHistoryBtn, pressed && { opacity: 0.85 }]}>
+              <Ionicons name="receipt-outline" size={20} color={ACCENT} />
+            </Pressable>
+          </View>
         </View>
       </LinearGradient>
 
@@ -367,18 +527,14 @@ export default function OrderProgressScreen() {
         ) : showEmpty ? (
           <>
             <View style={styles.illustrationSection}>
-              <View style={styles.illustrationFrame}>
-                <View style={styles.illustrationSvgWrap}>
-                  <OrderProgressEmptyIllustration size={ILLUSTRATION_SIZE} />
-                </View>
-              </View>
+              <OrderProgressEmptyIllustration size={ILLUSTRATION_SIZE} />
             </View>
 
             <View style={styles.emptyPanel}>
               <View style={styles.typographyBlock}>
-                <Text style={styles.heading}>No active orders</Text>
+                <Text style={styles.heading}>No orders yet</Text>
                 <Text style={styles.subtitle}>
-                  When you order from a home cook, preparation and pickup updates show up here in real time.
+                  When you order from a home cook, preparation and pickup updates show up here.
                 </Text>
               </View>
 
@@ -399,17 +555,34 @@ export default function OrderProgressScreen() {
                   accessibilityLabel="View past orders"
                   style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.88 }]}>
                   <Ionicons name="time-outline" size={18} color={ACCENT} />
-                  <Text style={styles.secondaryBtnText}>View past orders</Text>
+                  <Text style={styles.secondaryBtnText}>Order history</Text>
                 </Pressable>
               </View>
             </View>
           </>
         ) : (
-          <View style={styles.ordersList}>
-            {orders.map((o) => (
-              <OrderCard key={o.id} order={o} />
-            ))}
-          </View>
+          <>
+            <Text style={styles.recentHeading}>
+              RECENT ({orders.length})
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.recentStripContent}
+              style={styles.recentStrip}>
+              {orders.map((o) => (
+                <RecentOrderChip
+                  key={o.id}
+                  order={o}
+                  selected={o.id === selectedOrderId}
+                  onSelect={() => setSelectedOrderId(o.id)}
+                />
+              ))}
+            </ScrollView>
+            {selectedOrder ? (
+              <OrderDetailStack order={selectedOrder} onWriteReview={onWriteReview} />
+            ) : null}
+          </>
         )}
       </ScrollView>
     </Screen>
@@ -425,12 +598,25 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     minHeight: 44,
   },
   headerSide: {
     width: GLASS_BACK_SIZE,
     alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  headerSideEnd: {
+    alignItems: 'flex-end',
+  },
+  headerHistoryBtn: {
+    width: GLASS_BACK_SIZE,
+    height: GLASS_BACK_SIZE,
+    borderRadius: GLASS_BACK_RADIUS,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(169, 55, 2, 0.35)',
+    backgroundColor: 'rgba(255, 255, 255, 0.75)',
+    alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitleBlock: {
@@ -449,13 +635,13 @@ const styles = StyleSheet.create({
     color: TITLE,
   },
   headerSubtitle: {
-    marginTop: 2,
+    marginTop: 4,
     textAlign: 'center',
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500',
     color: BODY,
-    opacity: 0.62,
+    opacity: 0.72,
   },
   glassBackButton: {
     width: GLASS_BACK_SIZE,
@@ -482,8 +668,8 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 8,
+    paddingHorizontal: 20,
+    paddingTop: 12,
     maxWidth: 480,
     alignSelf: 'center',
     width: '100%',
@@ -503,373 +689,470 @@ const styles = StyleSheet.create({
     color: BODY,
     opacity: 0.85,
   },
-  ordersList: {
-    gap: 20,
+  recentHeading: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    color: MUTED,
+    marginBottom: 10,
+  },
+  recentStrip: {
+    marginHorizontal: -4,
+    marginBottom: 16,
+  },
+  recentStripContent: {
+    gap: 12,
+    paddingHorizontal: 4,
+    paddingBottom: 4,
+  },
+  recentChip: {
+    width: 268,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0, 0, 0, 0.06)',
+  },
+  recentChipSelected: {
+    borderColor: PRIMARY_CTA,
+    borderWidth: 2,
+    shadowColor: PRIMARY_CTA,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  recentChipTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+  },
+  recentChipId: {
+    flex: 1,
+    fontSize: 11,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    color: MUTED,
+    minWidth: 0,
+  },
+  recentBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    maxWidth: '52%',
+  },
+  recentBadgeTxt: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  recentChipStore: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: TITLE,
+    marginBottom: 4,
+  },
+  recentChipTime: {
+    fontSize: 12,
+    color: MUTED,
+    marginBottom: 8,
+  },
+  recentChipPrice: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: PRIMARY_CTA,
+  },
+  detailStack: {
+    gap: 16,
     paddingBottom: 8,
   },
-  orderCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.97)',
-    borderRadius: 20,
-    padding: 20,
+  /** Status hero: gradient fills entire card (no inset white ring). */
+  statusHeroCardShell: {
+    borderRadius: 16,
+    overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(169, 55, 2, 0.1)',
     shadowColor: '#201A18',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.07,
-    shadowRadius: 20,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
   },
-  orderCardTop: {
+  detailCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(169, 55, 2, 0.1)',
+    shadowColor: '#201A18',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
+  },
+  heroGradientFill: {
+    width: '100%',
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 18,
+  },
+  heroTopRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
     marginBottom: 16,
-    paddingBottom: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(88, 66, 58, 0.1)',
   },
-  orderNumberBlock: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minWidth: 0,
-  },
-  orderIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: 'rgba(120, 90, 70, 0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  orderNumberTextCol: {
+  heroTopLeft: {
     flex: 1,
     minWidth: 0,
   },
-  orderNumberLabel: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-    color: BODY,
-    opacity: 0.65,
-    textTransform: 'uppercase',
-    letterSpacing: 0.35,
-  },
-  orderNumber: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: '800',
-    letterSpacing: -0.35,
-    color: TITLE,
-  },
-  statusBlock: {
-    alignItems: 'center',
-    flexShrink: 0,
-    gap: 4,
-  },
-  statusOverline: {
+  heroTxnId: {
     fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '600',
-    color: BODY,
-    opacity: 0.5,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    color: MUTED,
+    marginBottom: 6,
   },
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  statusBadgeText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-  },
-  sellerChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 18,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    backgroundColor: 'rgba(120, 90, 70, 0.06)',
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(120, 90, 70, 0.08)',
-  },
-  sellerChipIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sellerChipText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  sellerChipOverline: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '600',
-    color: BODY,
-    opacity: 0.55,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-    marginBottom: 2,
-  },
-  sellerName: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-    color: TITLE,
-  },
-  timelineWrap: {
-    marginBottom: 18,
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(169, 55, 2, 0.07)',
-    overflow: 'visible',
-  },
-  timelineTrackBlock: {
-    position: 'relative',
-    height: TIMELINE_ROW_H + TIMELINE_LABEL_BLOCK_H,
-    marginBottom: 4,
-  },
-  timelineBarBg: {
-    position: 'absolute',
-    left: TIMELINE_BAR_SIDE_INSET,
-    right: TIMELINE_BAR_SIDE_INSET,
-    top: TIMELINE_BAR_TOP,
-    height: TIMELINE_BAR_H,
-    borderRadius: TIMELINE_BAR_H / 2,
-    backgroundColor: 'rgba(88, 66, 58, 0.12)',
-    overflow: 'hidden',
-    zIndex: 0,
-  },
-  timelineBarFill: {
-    height: '100%',
-    borderRadius: TIMELINE_BAR_H / 2,
-    backgroundColor: PRIMARY_CTA,
-  },
-  timelineNodesLayer: {
-    position: 'absolute',
-    left: TIMELINE_BAR_SIDE_INSET,
-    right: TIMELINE_BAR_SIDE_INSET,
-    top: 0,
-    zIndex: 1,
-    height: TIMELINE_ROW_H + TIMELINE_LABEL_BLOCK_H,
-  },
-  timelineNodeAt: {
-    position: 'absolute',
-    top: 0,
-    width: TIMELINE_NODE_ANCHOR_W,
-    marginLeft: -TIMELINE_NODE_ANCHOR_W / 2,
-    alignItems: 'center',
-  },
-  timelineDotCellAbs: {
-    height: TIMELINE_ROW_H,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  hDot: {
-    width: TIMELINE_DOT,
-    height: TIMELINE_DOT,
-    borderRadius: TIMELINE_DOT / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'rgba(88, 66, 58, 0.22)',
-    backgroundColor: '#FFFFFF',
-  },
-  hDotDone: {
-    backgroundColor: PRIMARY_CTA,
-    borderColor: PRIMARY_CTA,
-  },
-  hDotCurrent: {
-    borderWidth: 2,
-    borderColor: PRIMARY_CTA,
-    backgroundColor: '#FFFFFF',
-    shadowColor: PRIMARY_CTA,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  hDotUpcoming: {
-    backgroundColor: '#FFFFFF',
-    borderColor: 'rgba(88, 66, 58, 0.16)',
-  },
-  hLabel: {
-    marginTop: 4,
-    fontSize: 10,
-    lineHeight: 13,
-    textAlign: 'center',
-    fontWeight: '600',
-    width: TIMELINE_NODE_ANCHOR_W,
-    maxWidth: TIMELINE_NODE_ANCHOR_W,
-    alignSelf: 'center',
-  },
-  hLabelReached: {
-    color: BODY,
-    opacity: 0.85,
-  },
-  hLabelCurrent: {
-    color: ACCENT,
-    fontWeight: '800',
-    opacity: 1,
-  },
-  hLabelUpcoming: {
-    color: BODY,
-    opacity: 0.4,
-    fontWeight: '500',
-  },
-  itemsSection: {
-    marginBottom: 14,
-    gap: 10,
-  },
-  itemsPanel: {
-    backgroundColor: 'rgba(120, 90, 70, 0.05)',
-    borderRadius: 14,
-    paddingVertical: 4,
-    paddingHorizontal: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(120, 90, 70, 0.08)',
-  },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-    color: WARM_BROWN,
-    opacity: 0.75,
-  },
-  itemsEmpty: {
-    fontSize: 14,
-    lineHeight: 22,
-    paddingVertical: 12,
-    color: BODY,
-    opacity: 0.6,
-    fontStyle: 'italic',
-  },
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 12,
-  },
-  itemRowDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(88, 66, 58, 0.1)',
-  },
-  itemTitle: {
-    flex: 1,
-    fontSize: 15,
-    lineHeight: 22,
-    fontWeight: '500',
-    color: TITLE,
-  },
-  itemQty: {
-    fontSize: 14,
-    lineHeight: 22,
-    fontWeight: '700',
-    color: BODY,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: 4,
-    flexWrap: 'wrap',
-  },
-  deliveryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(120, 90, 70, 0.08)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  deliveryPillText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: BODY,
-  },
-  createdAtBlock: {
-    alignItems: 'flex-end',
-    flexShrink: 1,
-  },
-  createdAtOverline: {
-    fontSize: 10,
-    lineHeight: 14,
-    fontWeight: '700',
-    color: BODY,
-    opacity: 0.5,
-    textTransform: 'uppercase',
-    letterSpacing: 0.35,
-  },
-  createdAt: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: BODY,
-    opacity: 0.85,
-    textAlign: 'right',
-  },
-  totalWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 16,
-    paddingTop: 16,
-    paddingHorizontal: 4,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(88, 66, 58, 0.12)',
-  },
-  totalLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: BODY,
-    textTransform: 'uppercase',
-    letterSpacing: 0.35,
-    opacity: 0.75,
-  },
-  totalAmount: {
-    fontSize: 22,
+  heroStageTitle: {
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: '800',
     letterSpacing: -0.5,
     color: TITLE,
   },
-  illustrationSection: {
-    paddingBottom: 24,
+  heroStageDesc: {
+    marginTop: 6,
+    fontSize: 14,
+    lineHeight: 21,
+    color: BODY,
+    opacity: 0.88,
+  },
+  methodBadge: {
+    backgroundColor: PRIMARY_CTA,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    alignSelf: 'flex-start',
+  },
+  methodBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  progressLabel: {
+    fontSize: 13,
+    color: MUTED,
+    fontWeight: '500',
+  },
+  progressStepText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: TITLE,
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(88, 66, 58, 0.12)',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 4,
+    backgroundColor: PRIMARY_CTA,
+  },
+  pickupWindowRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.65)',
+  },
+  pickupWindowMuted: {
+    fontSize: 13,
+    color: MUTED,
+  },
+  pickupWindowValue: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: TITLE,
+    minWidth: '60%',
+  },
+  timelineCardPad: {
+    paddingTop: 16,
+  },
+  cardSectionTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: TITLE,
+    marginBottom: 14,
+    letterSpacing: -0.3,
+  },
+  vTimeline: {
+    gap: 0,
+  },
+  vRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  vColLeft: {
+    width: 44,
     alignItems: 'center',
   },
-  illustrationFrame: {
+  vCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderColor: 'rgba(120, 113, 108, 0.25)',
+  },
+  vCircleDone: {
+    backgroundColor: PRIMARY_CTA,
+    borderColor: PRIMARY_CTA,
+  },
+  vCircleActive: {
+    borderColor: PRIMARY_CTA,
+    backgroundColor: 'rgba(242, 107, 56, 0.12)',
+  },
+  vCircleUpcoming: {
+    backgroundColor: 'rgba(245, 245, 244, 0.9)',
+    borderColor: 'rgba(120, 113, 108, 0.2)',
+  },
+  vConnector: {
+    width: 3,
+    height: 28,
+    marginVertical: 2,
+    backgroundColor: 'rgba(120, 113, 108, 0.2)',
+    borderRadius: 2,
+  },
+  vConnectorDone: {
+    backgroundColor: PRIMARY_CTA,
+  },
+  vColRight: {
+    flex: 1,
+    paddingLeft: 12,
+    paddingBottom: 20,
+  },
+  vTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  vTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '700',
+    color: TITLE,
+  },
+  vTitleMuted: {
+    color: MUTED,
+    fontWeight: '600',
+  },
+  vTime: {
+    fontSize: 12,
+    color: MUTED,
+    fontWeight: '500',
+  },
+  vDesc: {
+    marginTop: 4,
+    fontSize: 13,
+    lineHeight: 19,
+    color: BODY,
+    opacity: 0.85,
+  },
+  storeRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  storePinWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(242, 107, 56, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storeTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  storeName: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: TITLE,
+  },
+  storeAddress: {
+    marginTop: 4,
+    fontSize: 14,
+    lineHeight: 20,
+    color: BODY,
+    opacity: 0.85,
+  },
+  storeActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 16,
+  },
+  outlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(169, 55, 2, 0.35)',
+    backgroundColor: 'rgba(255, 255, 255, 0.8)',
+  },
+  outlineBtnDisabled: {
+    opacity: 0.75,
+  },
+  outlineBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ACCENT,
+  },
+  outlineBtnTextMuted: {
+    color: MUTED,
+    fontWeight: '600',
+  },
+  summaryLines: {
+    gap: 12,
+    marginBottom: 12,
+  },
+  summaryEmpty: {
+    fontSize: 14,
+    color: BODY,
+    opacity: 0.65,
+    fontStyle: 'italic',
+  },
+  summaryItemRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  summaryItemLeft: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 21,
+    color: TITLE,
+    fontWeight: '500',
+  },
+  summaryQty: {
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontWeight: '700',
+    color: ACCENT,
+  },
+  summaryItemRight: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: TITLE,
+  },
+  summaryFees: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(88, 66, 58, 0.12)',
+    paddingTop: 12,
+    gap: 8,
+  },
+  feeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  feeLabel: {
+    fontSize: 13,
+    color: MUTED,
+    fontWeight: '500',
+  },
+  feeValue: {
+    fontSize: 13,
+    color: BODY,
+    fontWeight: '600',
+  },
+  summaryTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(88, 66, 58, 0.15)',
+  },
+  summaryTotalLabel: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: TITLE,
+  },
+  summaryTotalAmount: {
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    color: PRIMARY_CTA,
+  },
+  reviewCard: {
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(242, 107, 56, 0.35)',
+    backgroundColor: 'rgba(242, 107, 56, 0.06)',
+    marginBottom: 8,
+  },
+  reviewRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 14,
+  },
+  reviewTextCol: {
+    flex: 1,
+  },
+  reviewTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: TITLE,
+  },
+  reviewSubtitle: {
+    marginTop: 4,
+    fontSize: 13,
+    lineHeight: 19,
+    color: BODY,
+    opacity: 0.85,
+  },
+  reviewCta: {
+    backgroundColor: PRIMARY_CTA,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  reviewCtaText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  illustrationSection: {
     width: '100%',
     maxWidth: 384,
+    alignSelf: 'center',
     alignItems: 'center',
-    justifyContent: 'center',
     paddingVertical: 16,
-  },
-  illustrationSvgWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#201A18',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.04,
-    shadowRadius: 24,
-    elevation: 3,
+    paddingBottom: 24,
   },
   emptyPanel: {
     width: '100%',
