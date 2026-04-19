@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
@@ -104,17 +104,38 @@ function timelineRowState(status: OrderStatus, stepIndex: number) {
   return { done, active, upcoming };
 }
 
-function BackButtonChrome({
+/** iOS: liquid glass when available, else UIVibrancy regular glass; Android: frosted fallback. */
+function HeaderGlassCircle({
   children,
   style,
 }: {
   children: ReactNode;
   style?: ViewStyle | ViewStyle[];
 }) {
-  const useNativeGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
-  if (useNativeGlass) {
+  const liquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const nativeGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
+  const tintIdle = liquidGlass ? 'rgba(255, 255, 255, 0.42)' : '#ffffff';
+
+  if (liquidGlass) {
     return (
-      <GlassView glassEffectStyle="regular" isInteractive style={style}>
+      <GlassView
+        glassEffectStyle="clear"
+        isInteractive
+        colorScheme="light"
+        tintColor={tintIdle}
+        style={style}>
+        {children}
+      </GlassView>
+    );
+  }
+  if (nativeGlass) {
+    return (
+      <GlassView
+        glassEffectStyle="regular"
+        isInteractive
+        colorScheme="light"
+        tintColor="#ffffff"
+        style={style}>
         {children}
       </GlassView>
     );
@@ -476,16 +497,16 @@ export default function OrderProgressScreen() {
         ]}>
         <View style={styles.headerRow}>
           <View style={styles.headerSide}>
-            <BackButtonChrome style={styles.glassBackButton}>
+            <HeaderGlassCircle style={styles.glassBackButton}>
               <Pressable
                 onPress={() => router.replace('/(tabs)/(marketplace)' as const)}
                 accessibilityRole="button"
                 accessibilityLabel="Back"
                 hitSlop={12}
-                style={styles.backHit}>
+                style={({ pressed }) => [styles.backHit, pressed && styles.headerIconPressed]}>
                 <Ionicons name="chevron-back" size={26} color={ACCENT} />
               </Pressable>
-            </BackButtonChrome>
+            </HeaderGlassCircle>
           </View>
           <View style={styles.headerTitleBlock}>
             <Text style={styles.headerTitle} numberOfLines={1}>
@@ -498,14 +519,16 @@ export default function OrderProgressScreen() {
             ) : null}
           </View>
           <View style={[styles.headerSide, styles.headerSideEnd]}>
-            <Pressable
-              onPress={() => router.push('/(tabs)/(profile)/order-history' as const)}
-              accessibilityRole="button"
-              accessibilityLabel="Order history"
-              hitSlop={8}
-              style={({ pressed }) => [styles.headerHistoryBtn, pressed && { opacity: 0.85 }]}>
-              <Ionicons name="receipt-outline" size={20} color={ACCENT} />
-            </Pressable>
+            <HeaderGlassCircle style={styles.glassBackButton}>
+              <Pressable
+                onPress={() => router.push('/(tabs)/(profile)/order-history' as const)}
+                accessibilityRole="button"
+                accessibilityLabel="Order history"
+                hitSlop={8}
+                style={({ pressed }) => [styles.backHit, pressed && styles.headerIconPressed]}>
+                <Ionicons name="receipt-outline" size={20} color={ACCENT} />
+              </Pressable>
+            </HeaderGlassCircle>
           </View>
         </View>
       </LinearGradient>
@@ -609,16 +632,6 @@ const styles = StyleSheet.create({
   headerSideEnd: {
     alignItems: 'flex-end',
   },
-  headerHistoryBtn: {
-    width: GLASS_BACK_SIZE,
-    height: GLASS_BACK_SIZE,
-    borderRadius: GLASS_BACK_RADIUS,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(169, 55, 2, 0.35)',
-    backgroundColor: 'rgba(255, 255, 255, 0.75)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   headerTitleBlock: {
     flex: 1,
     alignItems: 'center',
@@ -661,6 +674,9 @@ const styles = StyleSheet.create({
     height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  headerIconPressed: {
+    opacity: 0.88,
   },
   scroll: {
     flex: 1,
