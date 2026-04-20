@@ -20,8 +20,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OrderProgressEmptyIllustration } from '@/components/icons/OrderProgressEmptyIllustration';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
+import { UnreadBadge } from '@/components/ui/UnreadBadge';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchBuyerOrders } from '@/lib/api';
+import { fetchBuyerOrders, isChatOpenForOrder } from '@/lib/api';
+import { useUnreadOrderCounts } from '@/lib/useUnreadOrderCounts';
 import { isSupabaseConfigured } from '@/lib/env';
 import {
   feesCents,
@@ -250,12 +252,31 @@ function OrderVerticalTimeline({ order }: { order: Order }) {
   );
 }
 
-function StoreCard({ order }: { order: Order }) {
+function StoreCard({ order, unreadCount }: { order: Order; unreadCount: number }) {
+  const router = useRouter();
   const name = storeDisplayName(order);
   const address = storeAddressLine(order);
+  const rawPhone = order.seller?.store?.phone?.trim() ?? '';
+  const phoneReady = rawPhone.length > 0;
+  const chatOpen = isChatOpenForOrder(order);
 
   const onDirections = () => {
     void Linking.openURL(mapsQueryUrl(address));
+  };
+
+  const onCall = () => {
+    if (!phoneReady) return;
+    const dialable = rawPhone.replace(/[^\d+]/g, '');
+    if (!dialable) {
+      Alert.alert('Invalid phone', 'This store has not set a valid phone number.');
+      return;
+    }
+    void Linking.openURL(`tel:${dialable}`);
+  };
+
+  const onMessage = () => {
+    if (!chatOpen) return;
+    router.push(`/chat/${order.id}`);
   };
 
   return (
@@ -277,16 +298,32 @@ function StoreCard({ order }: { order: Order }) {
           <Text style={styles.outlineBtnText}>Directions</Text>
         </Pressable>
         <Pressable
-          onPress={() => Alert.alert('Coming soon', 'Calling the seller will be available in a future update.')}
-          style={({ pressed }) => [styles.outlineBtn, styles.outlineBtnDisabled, pressed && { opacity: 0.88 }]}>
-          <Ionicons name="call-outline" size={17} color={MUTED} />
-          <Text style={[styles.outlineBtnText, styles.outlineBtnTextMuted]}>Call</Text>
+          disabled={!phoneReady}
+          onPress={onCall}
+          style={({ pressed }) => [
+            styles.outlineBtn,
+            !phoneReady && styles.outlineBtnDisabled,
+            pressed && { opacity: 0.88 },
+          ]}>
+          <Ionicons name="call-outline" size={17} color={phoneReady ? ACCENT : MUTED} />
+          <Text style={[styles.outlineBtnText, !phoneReady && styles.outlineBtnTextMuted]}>Call</Text>
         </Pressable>
         <Pressable
-          onPress={() => Alert.alert('Coming soon', 'Messaging will be available in a future update.')}
-          style={({ pressed }) => [styles.outlineBtn, styles.outlineBtnDisabled, pressed && { opacity: 0.88 }]}>
-          <Ionicons name="chatbubble-outline" size={17} color={MUTED} />
-          <Text style={[styles.outlineBtnText, styles.outlineBtnTextMuted]}>Message</Text>
+          disabled={!chatOpen}
+          onPress={onMessage}
+          style={({ pressed }) => [
+            styles.outlineBtn,
+            styles.messageBtnWithBadge,
+            !chatOpen && styles.outlineBtnDisabled,
+            pressed && { opacity: 0.88 },
+          ]}>
+          <Ionicons name="chatbubble-outline" size={17} color={chatOpen ? ACCENT : MUTED} />
+          <Text style={[styles.outlineBtnText, !chatOpen && styles.outlineBtnTextMuted]}>
+            {chatOpen ? 'Message' : 'Chat closed'}
+          </Text>
+          {chatOpen && unreadCount > 0 ? (
+            <UnreadBadge count={unreadCount} style={styles.msgBadgeInBtn} />
+          ) : null}
         </Pressable>
       </View>
     </View>
@@ -360,10 +397,12 @@ function ReviewPromptCard({ order, onReview }: { order: Order; onReview: () => v
 function RecentOrderChip({
   order,
   selected,
+  unreadCount,
   onSelect,
 }: {
   order: Order;
   selected: boolean;
+  unreadCount: number;
   onSelect: () => void;
 }) {
   const badge = STATUS_TEXT[order.status] ?? STATUS_TEXT.pending;
@@ -381,10 +420,13 @@ function RecentOrderChip({
         <Text style={styles.recentChipId} numberOfLines={1}>
           {formatTransactionId(order.order_number)}
         </Text>
-        <View style={[styles.recentBadge, { backgroundColor: badge.bg }]}>
-          <Text style={[styles.recentBadgeTxt, { color: badge.text }]} numberOfLines={1}>
-            {badge.label}
-          </Text>
+        <View style={styles.recentChipTopRight}>
+          {unreadCount > 0 ? <UnreadBadge count={unreadCount} /> : null}
+          <View style={[styles.recentBadge, { backgroundColor: badge.bg }]}>
+            <Text style={[styles.recentBadgeTxt, { color: badge.text }]} numberOfLines={1}>
+              {badge.label}
+            </Text>
+          </View>
         </View>
       </View>
       <Text style={styles.recentChipStore} numberOfLines={2}>
@@ -398,12 +440,20 @@ function RecentOrderChip({
   );
 }
 
-function OrderDetailStack({ order, onWriteReview }: { order: Order; onWriteReview: () => void }) {
+function OrderDetailStack({
+  order,
+  unreadCount,
+  onWriteReview,
+}: {
+  order: Order;
+  unreadCount: number;
+  onWriteReview: () => void;
+}) {
   return (
     <View style={styles.detailStack}>
       <StatusHeroCard order={order} />
       <OrderVerticalTimeline order={order} />
-      <StoreCard order={order} />
+      <StoreCard order={order} unreadCount={unreadCount} />
       <OrderSummaryCard order={order} />
       <ReviewPromptCard order={order} onReview={onWriteReview} />
     </View>
@@ -417,6 +467,7 @@ export default function OrderProgressScreen() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const { counts: unreadByOrder } = useUnreadOrderCounts();
 
   const load = useCallback(async () => {
     if (!isSupabaseConfigured) {
@@ -598,12 +649,17 @@ export default function OrderProgressScreen() {
                   key={o.id}
                   order={o}
                   selected={o.id === selectedOrderId}
+                  unreadCount={unreadByOrder[o.id] ?? 0}
                   onSelect={() => setSelectedOrderId(o.id)}
                 />
               ))}
             </ScrollView>
             {selectedOrder ? (
-              <OrderDetailStack order={selectedOrder} onWriteReview={onWriteReview} />
+              <OrderDetailStack
+                order={selectedOrder}
+                unreadCount={unreadByOrder[selectedOrder.id] ?? 0}
+                onWriteReview={onWriteReview}
+              />
             ) : null}
           </>
         )}
@@ -729,6 +785,20 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(0, 0, 0, 0.06)',
   },
+  recentChipTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  messageBtnWithBadge: {
+    position: 'relative',
+  },
+  msgBadgeInBtn: {
+    position: 'absolute',
+    top: 4,
+    right: 6,
+  },
   recentChipSelected: {
     borderColor: PRIMARY_CTA,
     borderWidth: 2,
@@ -756,7 +826,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
-    maxWidth: '52%',
+    maxWidth: 110,
+    flexShrink: 1,
   },
   recentBadgeTxt: {
     fontSize: 11,

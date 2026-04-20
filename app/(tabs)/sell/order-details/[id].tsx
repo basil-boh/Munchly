@@ -18,7 +18,9 @@ import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchSellerOrderById } from '@/lib/api';
+import { UnreadBadge } from '@/components/ui/UnreadBadge';
+import { fetchSellerOrderById, isChatOpenForOrder } from '@/lib/api';
+import { useUnreadOrderCounts } from '@/lib/useUnreadOrderCounts';
 import { isSupabaseConfigured } from '@/lib/env';
 import { formatTransactionId } from '@/lib/orderFormat';
 import type { Order, OrderStatus } from '@/lib/types';
@@ -72,6 +74,7 @@ export default function SellerOrderDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  const { counts: unreadByOrder } = useUnreadOrderCounts();
 
   const load = useCallback(async () => {
     if (!id || !user?.id || !isSupabaseConfigured) {
@@ -196,6 +199,36 @@ export default function SellerOrderDetailsScreen() {
                     <Text style={s.buyerUsername}>@{order.buyer.username}</Text>
                   ) : null}
                 </View>
+                {(() => {
+                  const chatOpen = isChatOpenForOrder(order);
+                  const unread = unreadByOrder[order.id] ?? 0;
+                  return (
+                    <Pressable
+                      disabled={!chatOpen}
+                      onPress={() => router.push(`/chat/${order.id}`)}
+                      accessibilityRole="button"
+                      accessibilityLabel={chatOpen ? 'Message customer' : 'Chat closed'}
+                      style={({ pressed }) => [
+                        s.messageBtn,
+                        !chatOpen && s.messageBtnDisabled,
+                        pressed && chatOpen && { opacity: 0.88 },
+                      ]}>
+                      <Ionicons
+                        name="chatbubble-outline"
+                        size={16}
+                        color={chatOpen ? ACCENT : MUTED}
+                      />
+                      <Text
+                        style={[
+                          s.messageBtnText,
+                          !chatOpen && s.messageBtnTextDisabled,
+                        ]}>
+                        {chatOpen ? 'Message' : 'Closed'}
+                      </Text>
+                      {chatOpen && unread > 0 ? <UnreadBadge count={unread} /> : null}
+                    </Pressable>
+                  );
+                })()}
               </View>
               <View style={s.sectionDivider} />
               <Text style={s.sectionKicker}>Items ordered</Text>
@@ -438,6 +471,23 @@ const s = StyleSheet.create({
   buyerTextCol: { flex: 1, gap: 2 },
   buyerName: { fontSize: 16, fontWeight: '700', color: INK },
   buyerUsername: { fontSize: 13, fontWeight: '500', color: MUTED },
+  messageBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(198,40,40,0.35)',
+    backgroundColor: 'rgba(198,40,40,0.06)',
+  },
+  messageBtnDisabled: {
+    borderColor: 'rgba(32,26,24,0.15)',
+    backgroundColor: 'rgba(32,26,24,0.04)',
+  },
+  messageBtnText: { fontSize: 13, fontWeight: '700', color: ACCENT },
+  messageBtnTextDisabled: { color: MUTED, fontWeight: '600' },
 
   /* Items */
   itemDivider: {

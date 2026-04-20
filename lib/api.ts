@@ -4,6 +4,7 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { supabase } from '@/lib/supabase';
 import { BUYER_ORDER_HISTORY_STATUSES } from '@/lib/types';
 import type {
+  Conversation,
   DishReaction,
   Family,
   FamilyDish,
@@ -12,6 +13,7 @@ import type {
   Listing,
   ListingMapPin,
   ListingType,
+  Message,
   Order,
   OrderItem,
   OrderStatus,
@@ -849,6 +851,7 @@ export async function createStore(input: {
   tiktok_url?: string | null;
   instagram_url?: string | null;
   meta_url?: string | null;
+  phone: string;
 }): Promise<Store> {
   const { data, error } = await supabase
     .from('stores')
@@ -865,6 +868,7 @@ export async function createStore(input: {
       tiktok_url: input.tiktok_url ?? null,
       instagram_url: input.instagram_url ?? null,
       meta_url: input.meta_url ?? null,
+      phone: input.phone,
     })
     .select('*')
     .single();
@@ -886,6 +890,7 @@ export async function updateStore(
     tiktok_url?: string | null;
     instagram_url?: string | null;
     meta_url?: string | null;
+    phone: string;
   }
 ): Promise<Store> {
   const { data, error } = await supabase
@@ -902,6 +907,7 @@ export async function updateStore(
       tiktok_url: input.tiktok_url ?? null,
       instagram_url: input.instagram_url ?? null,
       meta_url: input.meta_url ?? null,
+      phone: input.phone,
       updated_at: new Date().toISOString(),
     })
     .eq('id', storeId)
@@ -1105,7 +1111,7 @@ function normalizeOrderSeller(raw: unknown): Order['seller'] {
   if (!r || typeof r !== 'object') return null;
   const s = r as Record<string, unknown>;
   const { store: rawStore, ...sellerFields } = s;
-  let store: { name: string; location: string | null } | null = null;
+  let store: { name: string; location: string | null; phone: string | null } | null = null;
   if (rawStore != null) {
     const st = Array.isArray(rawStore) ? rawStore[0] : rawStore;
     if (st && typeof st === 'object') {
@@ -1118,6 +1124,12 @@ function normalizeOrderSeller(raw: unknown): Order['seller'] {
             : typeof o.location === 'string'
               ? o.location
               : String(o.location),
+        phone:
+          o.phone === null || o.phone === undefined
+            ? null
+            : typeof o.phone === 'string'
+              ? o.phone
+              : String(o.phone),
       };
     }
   }
@@ -1144,7 +1156,7 @@ const ORDER_SELECT = `
   seller:profiles!orders_seller_id_fkey(
     display_name,
     avatar_url,
-    store:stores!stores_owner_id_fkey(name, location)
+    store:stores!stores_owner_id_fkey(name, location, phone)
   ),
   order_items(*)
 `;
@@ -1194,6 +1206,18 @@ export async function fetchSellerOrders(
     .limit(opts.limit ?? 50);
   if (error) throw error;
   return (data ?? []).map((r) => normalizeOrder(r as Record<string, unknown>));
+}
+
+/** Fetch a single order the current user can see (either buyer or seller; RLS-enforced). */
+export async function fetchOrderById(orderId: string): Promise<Order | null> {
+  const { data, error } = await supabase
+    .from('orders')
+    .select(ORDER_SELECT)
+    .eq('id', orderId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return normalizeOrder(data as Record<string, unknown>);
 }
 
 /** Fetch one seller order by id (includes buyer + items payload). */
@@ -1917,4 +1941,208 @@ export async function hasPurchasedFromStore(buyerId: string, sellerId: string): 
     .limit(1);
   if (error) throw error;
   return (data ?? []).length > 0;
+}
+
+// ===== Per-order messaging =====
+
+/** Buyer↔seller chat is only open while the order is in an active state. */
+export function isChatOpenForOrder(order: Pick<Order, 'status'>): boolean {
+  return (
+    order.status !== 'picked_up' &&
+    order.status !== 'completed' &&
+    order.status !== 'cancelled'
+  );
+}
+
+/** Fetch the conversation row for an order, or null if none exists yet. */
+export async function fetchConversationByOrder(orderId: string): Promise<Conversation | null> {
+  const { data, error } = await supabase
+    .from('conversations')
+    .select('*')
+    .eq('order_id', orderId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Conversation) ?? null;
+}
+
+/**
+ * Get the conversation for an order, creating it on first access.
+ * Uses the order's buyer_id / seller_id (which the caller must be one of, per RLS).
+ */
+export async function getOrCreateConversation(orderId: string): Promise<Conversation> {
+  const existing = await fetchConversationByOrder(orderId);
+  if (existing) return existing;
+
+  const { data: orderRow, error: orderErr } = await supabase
+    .from('orders')
+    .select('id, buyer_id, seller_id, status')
+    .eq('id', orderId)
+    .single();
+  if (orderErr) throw orderErr;
+  const o = orderRow as { id: string; buyer_id: string; seller_id: string; status: OrderStatus };
+
+  const locked = !isChatOpenForOrder({ status: o.status });
+
+  const { data: inserted, error: insertErr } = await supabase
+    .from('conversations')
+    .insert({
+      order_id: o.id,
+      buyer_id: o.buyer_id,
+      seller_id: o.seller_id,
+      locked,
+    })
+    .select('*')
+    .single();
+  if (insertErr) {
+    // Race: another participant created it first — refetch.
+    const raced = await fetchConversationByOrder(orderId);
+    if (raced) return raced;
+    throw insertErr;
+  }
+  return inserted as Conversation;
+}
+
+/** Oldest → newest list of messages in a conversation. */
+export async function fetchMessages(
+  conversationId: string,
+  opts: { limit?: number } = {}
+): Promise<Message[]> {
+  const limit = opts.limit ?? 50;
+  const { data, error } = await supabase
+    .from('messages')
+    .select('*')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  const rows = (data ?? []) as Message[];
+  return rows.slice().reverse();
+}
+
+export async function sendMessage(
+  conversationId: string,
+  senderId: string,
+  body: string
+): Promise<Message> {
+  const trimmed = body.trim();
+  if (!trimmed) throw new Error('Message body is empty.');
+  const { data, error } = await supabase
+    .from('messages')
+    .insert({
+      conversation_id: conversationId,
+      sender_id: senderId,
+      body: trimmed,
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Message;
+}
+
+/** Subscribe to new messages + conversation lock changes; returns an unsubscribe fn. */
+export function subscribeToConversation(
+  conversationId: string,
+  handlers: {
+    onMessage?: (m: Message) => void;
+    onConversationUpdate?: (c: Conversation) => void;
+  }
+): () => void {
+  const channel = supabase
+    .channel(`conversation:${conversationId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'messages',
+        filter: `conversation_id=eq.${conversationId}`,
+      },
+      (payload) => {
+        const row = payload.new as Message | null;
+        if (row && handlers.onMessage) handlers.onMessage(row);
+      }
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'conversations',
+        filter: `id=eq.${conversationId}`,
+      },
+      (payload) => {
+        const row = payload.new as Conversation | null;
+        if (row && handlers.onConversationUpdate) handlers.onConversationUpdate(row);
+      }
+    )
+    .subscribe();
+
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}
+
+/**
+ * Fetch unread message counts grouped by order_id for a viewer (buyer or seller).
+ * A message is "unread" when it was sent by the counterparty and `read_at` is null.
+ */
+export async function fetchUnreadCountsByOrder(userId: string): Promise<Record<string, number>> {
+  const { data, error } = await supabase
+    .from('messages')
+    .select('sender_id, read_at, conversation:conversations!inner(order_id, buyer_id, seller_id)')
+    .is('read_at', null)
+    .neq('sender_id', userId);
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as Array<{
+    sender_id: string;
+    read_at: string | null;
+    conversation:
+      | { order_id: string; buyer_id: string; seller_id: string }
+      | Array<{ order_id: string; buyer_id: string; seller_id: string }>
+      | null;
+  }>;
+  const counts: Record<string, number> = {};
+  for (const row of rows) {
+    const rawC = row.conversation;
+    const c = Array.isArray(rawC) ? rawC[0] : rawC;
+    if (!c) continue;
+    if (c.buyer_id !== userId && c.seller_id !== userId) continue;
+    counts[c.order_id] = (counts[c.order_id] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** Mark all messages from the other participant as read (sets `read_at` = now). */
+export async function markConversationRead(conversationId: string, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('messages')
+    .update({ read_at: new Date().toISOString() })
+    .eq('conversation_id', conversationId)
+    .neq('sender_id', userId)
+    .is('read_at', null);
+  if (error) throw error;
+}
+
+/**
+ * Subscribe to realtime events on `messages` the current user can read (RLS-scoped).
+ * Fires `onChange` on any insert/update so callers can refetch unread counts.
+ */
+export function subscribeToUserInboxEvents(onChange: () => void): () => void {
+  const channel = supabase
+    .channel('user-inbox-events')
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'messages' },
+      () => onChange(),
+    )
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'messages' },
+      () => onChange(),
+    )
+    .subscribe();
+
+  return () => {
+    void supabase.removeChannel(channel);
+  };
 }

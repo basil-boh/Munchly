@@ -92,6 +92,7 @@ export type Store = {
   tiktok_url: string | null;
   instagram_url: string | null;
   meta_url: string | null;
+  phone: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -154,7 +155,7 @@ export type Order = {
   seller?: {
     display_name: string | null;
     avatar_url: string | null;
-    store?: { name: string; location: string | null } | null;
+    store?: { name: string; location: string | null; phone: string | null } | null;
   } | null;
 };
 

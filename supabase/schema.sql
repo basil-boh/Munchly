@@ -63,7 +63,7 @@ CREATE TABLE public.listing_reviews (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   listing_id uuid NOT NULL,
   reviewer_id uuid NOT NULL,
-  rating numeric(3, 1) NOT NULL CHECK (rating >= 1 AND rating <= 5 AND (rating * 2) = round(rating * 2)),
+  rating numeric NOT NULL CHECK (rating >= 1::numeric AND rating <= 5::numeric AND (rating * 2::numeric) = round(rating * 2::numeric)),
   comment text,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
@@ -162,6 +162,18 @@ CREATE TABLE public.saved_sellers (
   CONSTRAINT saved_sellers_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id),
   CONSTRAINT saved_sellers_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES public.profiles(id)
 );
+CREATE TABLE public.store_reviews (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  store_id uuid NOT NULL,
+  reviewer_id uuid NOT NULL,
+  rating numeric NOT NULL CHECK (rating >= 1::numeric AND rating <= 5::numeric AND (rating * 2::numeric) = round(rating * 2::numeric)),
+  comment text,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT store_reviews_pkey PRIMARY KEY (id),
+  CONSTRAINT store_reviews_store_id_fkey FOREIGN KEY (store_id) REFERENCES public.stores(id),
+  CONSTRAINT store_reviews_reviewer_id_fkey FOREIGN KEY (reviewer_id) REFERENCES public.profiles(id)
+);
 CREATE TABLE public.stores (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL UNIQUE,
@@ -179,21 +191,31 @@ CREATE TABLE public.stores (
   tiktok_url text,
   instagram_url text,
   meta_url text,
+  phone text,
   CONSTRAINT stores_pkey PRIMARY KEY (id),
   CONSTRAINT stores_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.profiles(id)
 );
-CREATE TABLE public.store_reviews (
+CREATE TABLE public.conversations (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
-  store_id uuid NOT NULL,
-  reviewer_id uuid NOT NULL,
-  rating numeric(3, 1) NOT NULL CHECK (rating >= 1 AND rating <= 5 AND (rating * 2) = round(rating * 2)),
-  comment text,
+  order_id uuid NOT NULL UNIQUE,
+  buyer_id uuid NOT NULL,
+  seller_id uuid NOT NULL,
+  locked boolean NOT NULL DEFAULT false,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   updated_at timestamp with time zone NOT NULL DEFAULT now(),
-  CONSTRAINT store_reviews_pkey PRIMARY KEY (id),
-  CONSTRAINT store_reviews_store_id_fkey FOREIGN KEY (store_id) REFERENCES public.stores(id) ON DELETE CASCADE,
-  CONSTRAINT store_reviews_reviewer_id_fkey FOREIGN KEY (reviewer_id) REFERENCES public.profiles(id),
-  CONSTRAINT store_reviews_store_reviewer_unique UNIQUE (store_id, reviewer_id)
+  CONSTRAINT conversations_pkey PRIMARY KEY (id),
+  CONSTRAINT conversations_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE CASCADE,
+  CONSTRAINT conversations_buyer_id_fkey FOREIGN KEY (buyer_id) REFERENCES public.profiles(id),
+  CONSTRAINT conversations_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES public.profiles(id)
 );
--- RLS: add DELETE for reviewers or deletes silently remove 0 rows. See:
--- supabase/migrations/20260210140000_store_reviews_delete_policy.sql
+CREATE TABLE public.messages (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  conversation_id uuid NOT NULL,
+  sender_id uuid NOT NULL,
+  body text NOT NULL CHECK (char_length(body) >= 1 AND char_length(body) <= 2000),
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  read_at timestamp with time zone,
+  CONSTRAINT messages_pkey PRIMARY KEY (id),
+  CONSTRAINT messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE,
+  CONSTRAINT messages_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES public.profiles(id)
+);

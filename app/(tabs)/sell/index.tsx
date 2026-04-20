@@ -161,6 +161,7 @@ export default function SellScreen() {
   const [storeTiktok, setStoreTiktok] = useState('');
   const [storeInstagram, setStoreInstagram] = useState('');
   const [storeMeta, setStoreMeta] = useState('');
+  const [storePhone, setStorePhone] = useState('');
 
   const [editStoreModal, setEditStoreModal] = useState(false);
   const [editStoreName, setEditStoreName] = useState('');
@@ -175,6 +176,7 @@ export default function SellScreen() {
   const [editStoreTiktok, setEditStoreTiktok] = useState('');
   const [editStoreInstagram, setEditStoreInstagram] = useState('');
   const [editStoreMeta, setEditStoreMeta] = useState('');
+  const [editStorePhone, setEditStorePhone] = useState('');
 
   const [title, setTitle] = useState('');
   const [productDescription, setProductDescription] = useState('');
@@ -273,6 +275,7 @@ export default function SellScreen() {
     setEditStoreTiktok(myStore.tiktok_url ?? '');
     setEditStoreInstagram(myStore.instagram_url ?? '');
     setEditStoreMeta(myStore.meta_url ?? '');
+    setEditStorePhone(myStore.phone ?? '');
   }, [editStoreModal, myStore]);
 
   const loadActiveListingCount = useCallback(async () => {
@@ -432,6 +435,10 @@ export default function SellScreen() {
       Alert.alert('Store name', 'Enter a name for your store.');
       return;
     }
+    if (!storePhone.trim()) {
+      Alert.alert('Phone required', 'Add a phone number buyers can reach you on.');
+      return;
+    }
     setSavingStore(true);
     try {
       let imageUrl: string | null = null;
@@ -457,6 +464,7 @@ export default function SellScreen() {
         tiktok_url: storeTiktok.trim() || null,
         instagram_url: storeInstagram.trim() || null,
         meta_url: storeMeta.trim() || null,
+        phone: storePhone.trim(),
       });
 
       // Create a Stripe connected account for the new seller.
@@ -483,6 +491,7 @@ export default function SellScreen() {
       setStoreTiktok('');
       setStoreInstagram('');
       setStoreMeta('');
+      setStorePhone('');
       setStoreSaveSuccess(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
@@ -496,6 +505,10 @@ export default function SellScreen() {
     if (!user || !myStore) return;
     if (!editStoreName.trim()) {
       Alert.alert('Store name', 'Enter a name for your store.');
+      return;
+    }
+    if (!editStorePhone.trim()) {
+      Alert.alert('Phone required', 'Add a phone number buyers can reach you on.');
       return;
     }
     setSavingEditStore(true);
@@ -522,6 +535,7 @@ export default function SellScreen() {
         tiktok_url: editStoreTiktok.trim() || null,
         instagram_url: editStoreInstagram.trim() || null,
         meta_url: editStoreMeta.trim() || null,
+        phone: editStorePhone.trim(),
       });
       setMyStore(updated);
       setEditStoreModal(false);
@@ -847,6 +861,19 @@ export default function SellScreen() {
                     placeholder="Search address or area (Singapore)"
                     apiKey={googlePlacesApiKey}
                     colors={LOCATION_FIELD_COLORS}
+                  />
+                </View>
+                <View style={styles.fieldBlock}>
+                  <FieldLabel>Phone</FieldLabel>
+                  <TextInput
+                    value={editStorePhone}
+                    onChangeText={setEditStorePhone}
+                    placeholder="+65 9123 4567"
+                    placeholderTextColor={sell.placeholder}
+                    style={styles.textInput}
+                    keyboardType="phone-pad"
+                    autoComplete="tel"
+                    textContentType="telephoneNumber"
                   />
                 </View>
 
@@ -1263,6 +1290,19 @@ export default function SellScreen() {
                   placeholder="Search address or area (Singapore)"
                   apiKey={googlePlacesApiKey}
                   colors={LOCATION_FIELD_COLORS}
+                />
+              </View>
+              <View style={styles.fieldBlock}>
+                <FieldLabel>Phone</FieldLabel>
+                <TextInput
+                  value={storePhone}
+                  onChangeText={setStorePhone}
+                  placeholder="+65 9123 4567"
+                  placeholderTextColor={sell.placeholder}
+                  style={styles.textInput}
+                  keyboardType="phone-pad"
+                  autoComplete="tel"
+                  textContentType="telephoneNumber"
                 />
               </View>
               <View style={styles.tipBox}>

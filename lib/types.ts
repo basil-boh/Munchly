@@ -141,6 +141,8 @@ export type Store = {
   instagram_url: string | null;
   /** Optional Meta/Facebook profile URL. */
   meta_url: string | null;
+  /** Store contact phone; shown on buyer order progress to enable tel: call. */
+  phone: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -196,8 +198,27 @@ export type Order = {
   seller?: {
     display_name: string | null;
     avatar_url: string | null;
-    store?: { name: string; location: string | null } | null;
+    store?: { name: string; location: string | null; phone: string | null } | null;
   } | null;
+};
+
+export type Conversation = {
+  id: string;
+  order_id: string;
+  buyer_id: string;
+  seller_id: string;
+  locked: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Message = {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
 };
 
 export type OrderItem = {

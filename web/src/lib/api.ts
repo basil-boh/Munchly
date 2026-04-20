@@ -510,6 +510,7 @@ export async function createStore(input: {
   tiktok_url?: string | null;
   instagram_url?: string | null;
   meta_url?: string | null;
+  phone: string;
 }): Promise<Store> {
   const supabase = getSupabase();
   const { data, error } = await supabase
@@ -527,6 +528,7 @@ export async function createStore(input: {
       tiktok_url: input.tiktok_url ?? null,
       instagram_url: input.instagram_url ?? null,
       meta_url: input.meta_url ?? null,
+      phone: input.phone,
     })
     .select("*")
     .single();
@@ -548,6 +550,7 @@ export async function updateStore(
     tiktok_url?: string | null;
     instagram_url?: string | null;
     meta_url?: string | null;
+    phone: string;
   }
 ): Promise<Store> {
   const supabase = getSupabase();
@@ -565,6 +568,7 @@ export async function updateStore(
       tiktok_url: input.tiktok_url ?? null,
       instagram_url: input.instagram_url ?? null,
       meta_url: input.meta_url ?? null,
+      phone: input.phone,
       updated_at: new Date().toISOString(),
     })
     .eq("id", storeId)
@@ -593,7 +597,7 @@ const ORDER_SELECT = `
   buyer:profiles!orders_buyer_id_fkey(display_name, avatar_url, username),
   seller:profiles!orders_seller_id_fkey(
     display_name, avatar_url,
-    store:stores!stores_owner_id_fkey(name, location)
+    store:stores!stores_owner_id_fkey(name, location, phone)
   ),
   order_items(*)
 `;
@@ -604,7 +608,7 @@ function normalizeOrderSeller(raw: unknown): Order["seller"] {
   if (!r || typeof r !== "object") return null;
   const s = r as Record<string, unknown>;
   const { store: rawStore, ...sellerFields } = s;
-  let store: { name: string; location: string | null } | null = null;
+  let store: { name: string; location: string | null; phone: string | null } | null = null;
   if (rawStore != null) {
     const st = Array.isArray(rawStore) ? rawStore[0] : rawStore;
     if (st && typeof st === "object") {
@@ -612,6 +616,7 @@ function normalizeOrderSeller(raw: unknown): Order["seller"] {
       store = {
         name: typeof o.name === "string" ? o.name : String(o.name ?? ""),
         location: (o.location as string | null) ?? null,
+        phone: (o.phone as string | null) ?? null,
       };
     }
   }

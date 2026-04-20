@@ -56,6 +56,7 @@ export default function StoreSettingsPage() {
   const [tiktokUrl, setTiktokUrl] = useState("");
   const [instagramUrl, setInstagramUrl] = useState("");
   const [metaUrl, setMetaUrl] = useState("");
+  const [phone, setPhone] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
 
@@ -85,6 +86,7 @@ export default function StoreSettingsPage() {
         setTiktokUrl(s.tiktok_url ?? "");
         setInstagramUrl(s.instagram_url ?? "");
         setMetaUrl(s.meta_url ?? "");
+        setPhone(s.phone ?? "");
         setImageUrl(s.image_url);
         setBannerUrl(s.banner_url);
 
@@ -107,6 +109,10 @@ export default function StoreSettingsPage() {
     if (!userId) return;
     setError(null);
     setSuccess(null);
+    if (!phone.trim()) {
+      setError("Phone number is required so buyers can reach you.");
+      return;
+    }
     setSaving(true);
 
     try {
@@ -123,6 +129,7 @@ export default function StoreSettingsPage() {
           tiktok_url: tiktokUrl || null,
           instagram_url: instagramUrl || null,
           meta_url: metaUrl || null,
+          phone: phone.trim(),
         });
         setStore(updated);
       } else {
@@ -139,6 +146,7 @@ export default function StoreSettingsPage() {
           tiktok_url: tiktokUrl || null,
           instagram_url: instagramUrl || null,
           meta_url: metaUrl || null,
+          phone: phone.trim(),
         });
         setStore(created);
       }
@@ -280,6 +288,23 @@ export default function StoreSettingsPage() {
                   Coordinates: {locationLat.toFixed(5)}, {locationLng.toFixed(5)}
                 </p>
               )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="storePhone">Phone</Label>
+              <Input
+                id="storePhone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+65 9123 4567"
+                required
+              />
+              <p className="text-xs text-muted">
+                Buyers will see this on their order page so they can call you.
+              </p>
             </div>
 
             {/* Images */}

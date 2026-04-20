@@ -20,9 +20,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
+import { UnreadBadge } from '@/components/ui/UnreadBadge';
 import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchSellerOrders, fetchSellerStats, updateOrderStatus } from '@/lib/api';
+import { fetchSellerOrders, fetchSellerStats, isChatOpenForOrder, updateOrderStatus } from '@/lib/api';
+import { useUnreadOrderCounts } from '@/lib/useUnreadOrderCounts';
 import { isSupabaseConfigured } from '@/lib/env';
 import { formatTransactionId } from '@/lib/orderFormat';
 import type { Order, OrderStatus } from '@/lib/types';
@@ -357,6 +359,7 @@ export default function ManageOrdersScreen() {
   const [loading, setLoading] = useState(true);
   const [statsLoading, setStatsLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const { counts: unreadByOrder } = useUnreadOrderCounts();
   const [historyTimeRange, setHistoryTimeRange] = useState<HistoryTimeRange>('all');
   const [historyMonthY, setHistoryMonthY] = useState(() => {
     const n = new Date();
@@ -718,18 +721,46 @@ export default function ManageOrdersScreen() {
                         <Text style={styles.totalValue}>{formatSgd(order.total_cents)}</Text>
                       </View>
 
-                      <Pressable
-                        style={[styles.primaryBtn, busy && styles.primaryBtnDisabled]}
-                        accessibilityRole="button"
-                        accessibilityState={{ disabled: busy }}
-                        disabled={busy}
-                        onPress={() => void advanceStatus(order.id, 'ready')}>
-                        {busy ? (
-                          <ActivityIndicator color="#FFF7F5" />
-                        ) : (
-                          <Text style={styles.primaryBtnText}>Mark as Ready</Text>
-                        )}
-                      </Pressable>
+                      <View style={styles.orderActionsRow}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Message customer"
+                          disabled={!isChatOpenForOrder(order)}
+                          onPress={() => router.push(`/chat/${order.id}`)}
+                          style={({ pressed }) => [
+                            styles.secondaryBtn,
+                            !isChatOpenForOrder(order) && styles.secondaryBtnDisabled,
+                            pressed && isChatOpenForOrder(order) && { opacity: 0.88 },
+                          ]}>
+                          <Ionicons
+                            name="chatbubble-outline"
+                            size={16}
+                            color={isChatOpenForOrder(order) ? BUTTON : MUTED}
+                          />
+                          <Text
+                            style={[
+                              styles.secondaryBtnText,
+                              !isChatOpenForOrder(order) && styles.secondaryBtnTextDisabled,
+                            ]}>
+                            Message
+                          </Text>
+                          {isChatOpenForOrder(order) ? (
+                            <UnreadBadge count={unreadByOrder[order.id] ?? 0} />
+                          ) : null}
+                        </Pressable>
+                        <Pressable
+                          style={[styles.primaryBtn, styles.primaryBtnFlex, busy && styles.primaryBtnDisabled]}
+                          accessibilityRole="button"
+                          accessibilityState={{ disabled: busy }}
+                          disabled={busy}
+                          onPress={() => void advanceStatus(order.id, 'ready')}>
+                          {busy ? (
+                            <ActivityIndicator color="#FFF7F5" />
+                          ) : (
+                            <Text style={styles.primaryBtnText}>Mark as Ready</Text>
+                          )}
+                        </Pressable>
+                      </View>
                     </View>
                   );
                 })
@@ -856,18 +887,46 @@ export default function ManageOrdersScreen() {
                         <Text style={styles.totalValue}>{formatSgd(order.total_cents)}</Text>
                       </View>
 
-                      <Pressable
-                        style={[styles.primaryBtn, busy && styles.primaryBtnDisabled]}
-                        accessibilityRole="button"
-                        accessibilityState={{ disabled: busy }}
-                        disabled={busy}
-                        onPress={() => void advanceStatus(order.id, 'picked_up')}>
-                        {busy ? (
-                          <ActivityIndicator color="#FFF7F5" />
-                        ) : (
-                          <Text style={styles.primaryBtnText}>Mark as Picked Up</Text>
-                        )}
-                      </Pressable>
+                      <View style={styles.orderActionsRow}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Message customer"
+                          disabled={!isChatOpenForOrder(order)}
+                          onPress={() => router.push(`/chat/${order.id}`)}
+                          style={({ pressed }) => [
+                            styles.secondaryBtn,
+                            !isChatOpenForOrder(order) && styles.secondaryBtnDisabled,
+                            pressed && isChatOpenForOrder(order) && { opacity: 0.88 },
+                          ]}>
+                          <Ionicons
+                            name="chatbubble-outline"
+                            size={16}
+                            color={isChatOpenForOrder(order) ? BUTTON : MUTED}
+                          />
+                          <Text
+                            style={[
+                              styles.secondaryBtnText,
+                              !isChatOpenForOrder(order) && styles.secondaryBtnTextDisabled,
+                            ]}>
+                            Message
+                          </Text>
+                          {isChatOpenForOrder(order) ? (
+                            <UnreadBadge count={unreadByOrder[order.id] ?? 0} />
+                          ) : null}
+                        </Pressable>
+                        <Pressable
+                          style={[styles.primaryBtn, styles.primaryBtnFlex, busy && styles.primaryBtnDisabled]}
+                          accessibilityRole="button"
+                          accessibilityState={{ disabled: busy }}
+                          disabled={busy}
+                          onPress={() => void advanceStatus(order.id, 'picked_up')}>
+                          {busy ? (
+                            <ActivityIndicator color="#FFF7F5" />
+                          ) : (
+                            <Text style={styles.primaryBtnText}>Mark as Picked Up</Text>
+                          )}
+                        </Pressable>
+                      </View>
                     </View>
                   );
                 })
@@ -1760,6 +1819,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 48,
   },
+  primaryBtnFlex: {
+    flex: 1,
+    marginTop: 0,
+  },
   primaryBtnDisabled: {
     opacity: 0.7,
   },
@@ -1767,6 +1830,37 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: '#FFF7F5',
+  },
+  orderActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 10,
+    marginTop: 4,
+  },
+  secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(198,40,40,0.35)',
+    backgroundColor: 'rgba(198,40,40,0.06)',
+  },
+  secondaryBtnDisabled: {
+    borderColor: 'rgba(93,96,95,0.25)',
+    backgroundColor: 'rgba(93,96,95,0.06)',
+  },
+  secondaryBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: BUTTON,
+  },
+  secondaryBtnTextDisabled: {
+    color: MUTED,
+    fontWeight: '600',
   },
   histBentoWrap: {
     marginBottom: 4,
