@@ -49,6 +49,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    'expo-apple-authentication',
     'react-native-bottom-tabs',
     [
       'expo-build-properties',

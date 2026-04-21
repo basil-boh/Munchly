@@ -1,4 +1,5 @@
 import type { Session, User } from '@supabase/supabase-js';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import {
@@ -10,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Platform } from 'react-native';
 
 import { isSupabaseConfigured } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
@@ -95,7 +97,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (result.type !== 'success') return { error: null };
 
-    const fragment = result.url.split('#')[1];
+    const returnUrl = result.url;
+    const hashIdx = returnUrl.indexOf('#');
+    const baseUrl = hashIdx >= 0 ? returnUrl.slice(0, hashIdx) : returnUrl;
+    const fragment = hashIdx >= 0 ? returnUrl.slice(hashIdx + 1) : '';
+
+    let code: string | null = null;
+    try {
+      code = new URL(baseUrl).searchParams.get('code');
+    } catch {
+      /* non-standard URL; fall through to fragment parsing */
+    }
+
+    if (code) {
+      const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+      return { error: exchangeErr ? new Error(exchangeErr.message) : null };
+    }
+
     if (!fragment) return { error: new Error('No auth tokens in response') };
 
     const params = new URLSearchParams(fragment);
@@ -122,8 +140,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithApple = useCallback(async () => {
     try {
-      return await completeOAuthRedirect('apple');
+      if (Platform.OS !== 'ios') {
+        return await completeOAuthRedirect('apple');
+      }
+
+      const available = await AppleAuthentication.isAvailableAsync();
+      if (!available) {
+        return { error: new Error('Sign in with Apple is not available on this device') };
+      }
+
+      const credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+
+      const idToken = credential.identityToken;
+      if (!idToken) {
+        return { error: new Error('Apple did not return an identity token') };
+      }
+
+      const { error } = await supabase.auth.signInWithIdToken({
+        provider: 'apple',
+        token: idToken,
+      });
+
+      if (error) {
+        return { error: new Error(error.message) };
+      }
+
+      if (credential.fullName) {
+        const { givenName, familyName, middleName } = credential.fullName;
+        const nameParts = [givenName, middleName, familyName].filter(Boolean) as string[];
+        const fullName = nameParts.join(' ');
+        if (fullName) {
+          await supabase.auth.updateUser({
+            data: {
+              full_name: fullName,
+              given_name: givenName ?? undefined,
+              family_name: familyName ?? undefined,
+            },
+          });
+        }
+      }
+
+      return { error: null };
     } catch (e) {
+      if (typeof e === 'object' && e !== null && 'code' in e) {
+        const code = (e as { code?: string }).code;
+        if (code === 'ERR_REQUEST_CANCELED') {
+          return { error: null };
+        }
+      }
       return { error: e instanceof Error ? e : new Error('Apple sign-in failed') };
     }
   }, [completeOAuthRedirect]);

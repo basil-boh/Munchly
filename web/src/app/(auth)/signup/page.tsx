@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Flame } from "lucide-react";
+import { SocialAuthSection } from "./social-auth-section";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -92,13 +93,15 @@ export default function SignupPage() {
                 required
               />
             </div>
-            {error && (
-              <p className="text-sm text-destructive">{error}</p>
-            )}
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? "Creating account..." : "Create account"}
             </Button>
           </form>
+
+          {error ? <p className="mt-4 text-sm text-destructive">{error}</p> : null}
+
+          <SocialAuthSection onError={setError} />
+
           <p className="mt-6 text-center text-sm text-muted">
             Already have an account?{" "}
             <Link href="/login" className="text-primary hover:underline font-medium">
