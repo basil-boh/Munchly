@@ -1,15 +1,34 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { createClient } from "@/lib/supabase/client";
 import { Flame } from "lucide-react";
-import { SocialAuthSection } from "./social-auth-section";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { SocialAuthSection } from "../social-auth-section";
+
+function LoginErrorFromQuery({ onError }: { onError: (message: string) => void }) {
+  const params = useSearchParams();
+  useEffect(() => {
+    const err = params.get("error");
+    const desc = params.get("error_description");
+    if (!err) return;
+    const pretty =
+      err === "exchange_failed"
+        ? `Sign-in failed: ${desc ?? "could not complete OAuth."}`
+        : err === "missing_code"
+          ? "Sign-in was cancelled or the provider did not return a code."
+          : desc
+            ? `${err}: ${desc}`
+            : err;
+    onError(pretty);
+  }, [params, onError]);
+  return null;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -53,6 +72,9 @@ export default function LoginPage() {
           <CardDescription>Sign in to your Kindra seller dashboard</CardDescription>
         </CardHeader>
         <CardContent>
+          <Suspense fallback={null}>
+            <LoginErrorFromQuery onError={setError} />
+          </Suspense>
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
