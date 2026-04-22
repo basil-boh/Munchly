@@ -107,7 +107,7 @@ function avatarInitials(email: string | undefined, displayName: string | null): 
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, configured, signOut, signIn, signUp, signInWithGoogle, signInWithApple } = useAuth();
+  const { user, configured, signOut, signIn, signUp, signInWithGoogle, signInWithApple, deleteAccount } = useAuth();
   const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -125,6 +125,7 @@ export default function ProfileScreen() {
   const [authName, setAuthName] = useState('');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [authFormBusy, setAuthFormBusy] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const refreshProfile = useCallback(async () => {
     if (!configured || !user) return;
@@ -303,6 +304,50 @@ export default function ProfileScreen() {
     } finally {
       setAuthFormBusy(false);
     }
+  }
+
+  async function performAccountDeletion() {
+    if (deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      const { error } = await deleteAccount();
+      if (error) {
+        Alert.alert('Could not delete account', error.message);
+        return;
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
+  function confirmDeleteAccount() {
+    if (deleteBusy) return;
+    Alert.alert(
+      'Delete account?',
+      'This permanently removes your profile, listings, and storefront. Your order history is preserved for bookkeeping. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              'Are you sure?',
+              'This is your last chance. Deleting your account is permanent.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete account',
+                  style: 'destructive',
+                  onPress: () => void performAccountDeletion(),
+                },
+              ]
+            );
+          },
+        },
+      ]
+    );
   }
 
   const scrollBottomPad = tabScrollContentPaddingBottom(insets);
@@ -700,6 +745,25 @@ export default function ProfileScreen() {
                 <Ionicons name="log-out-outline" size={18} color={p.danger} />
               </View>
               <Text style={styles.signOutText}>Sign Out</Text>
+              <Ionicons name="chevron-forward" size={14} color={p.chevron} style={styles.rowChevron} />
+            </Pressable>
+
+            <Pressable
+              style={styles.signOutRow}
+              onPress={confirmDeleteAccount}
+              disabled={deleteBusy}
+              accessibilityRole="button"
+              accessibilityLabel="Delete account">
+              <View style={styles.activityIconPlain}>
+                {deleteBusy ? (
+                  <ActivityIndicator size="small" color={p.danger} />
+                ) : (
+                  <Ionicons name="trash-outline" size={18} color={p.danger} />
+                )}
+              </View>
+              <Text style={styles.signOutText}>
+                {deleteBusy ? 'Deleting...' : 'Delete Account'}
+              </Text>
               <Ionicons name="chevron-forward" size={14} color={p.chevron} style={styles.rowChevron} />
             </Pressable>
           </View>

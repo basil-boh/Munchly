@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   fetchMyProfile,
@@ -14,9 +15,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
-import { User, Mail, Camera } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { User, Mail, Camera, Trash2, AlertTriangle } from "lucide-react";
 
 export default function SettingsPage() {
+  const router = useRouter();
   const [userId, setUserId] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -26,6 +35,10 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     async function init() {
@@ -74,6 +87,36 @@ export default function SettingsPage() {
       setError(err instanceof Error ? err.message : "Upload failed");
     }
     e.target.value = "";
+  }
+
+  function openDeleteDialog() {
+    setDeleteError(null);
+    setDeleteConfirmText("");
+    setDeleteOpen(true);
+  }
+
+  async function handleDeleteAccount() {
+    if (deleteConfirmText.trim() !== "DELETE") return;
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      const supabase = createClient();
+      const { error: fnError } = await supabase.functions.invoke(
+        "delete-account",
+        { method: "POST" }
+      );
+      if (fnError) throw new Error(fnError.message);
+      await supabase.auth.signOut();
+      setDeleteOpen(false);
+      router.push("/");
+      router.refresh();
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Failed to delete account"
+      );
+    } finally {
+      setDeleting(false);
+    }
   }
 
   if (loading) {
@@ -193,6 +236,78 @@ export default function SettingsPage() {
           </form>
         </CardContent>
       </Card>
+
+      <Card className="border-destructive/40">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-destructive">
+            <AlertTriangle className="h-5 w-5" />
+            Danger zone
+          </CardTitle>
+          <CardDescription>
+            Permanently delete your account. Your profile, listings, and
+            storefront will be removed from Kindra. Past order history is
+            preserved for bookkeeping and will show &quot;Deleted user&quot; to
+            the other party.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button variant="destructive" onClick={openDeleteDialog}>
+            <Trash2 className="h-4 w-4 mr-2" />
+            Delete account
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" />
+              Delete your account?
+            </DialogTitle>
+            <DialogDescription>
+              This action is permanent and cannot be undone. Your profile,
+              listings, and storefront will be removed. Order history is
+              preserved for bookkeeping.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3">
+            <Label htmlFor="delete-confirm">
+              Type <span className="font-mono font-bold">DELETE</span> to
+              confirm
+            </Label>
+            <Input
+              id="delete-confirm"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="DELETE"
+              autoComplete="off"
+              disabled={deleting}
+            />
+            {deleteError && (
+              <p className="text-sm text-destructive">{deleteError}</p>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setDeleteOpen(false)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteAccount}
+              disabled={deleting || deleteConfirmText.trim() !== "DELETE"}
+            >
+              {deleting ? "Deleting..." : "Delete my account"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

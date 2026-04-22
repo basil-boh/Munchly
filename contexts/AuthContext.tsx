@@ -26,6 +26,7 @@ type AuthContextValue = {
   signInWithGoogle: () => Promise<{ error: Error | null }>;
   signInWithApple: () => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<{ error: Error | null }>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -201,6 +202,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    try {
+      const { error } = await supabase.functions.invoke('delete-account', {
+        method: 'POST',
+      });
+      if (error) {
+        return { error: new Error(error.message) };
+      }
+      await supabase.auth.signOut();
+      return { error: null };
+    } catch (e) {
+      return { error: e instanceof Error ? e : new Error('Failed to delete account') };
+    }
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -212,8 +228,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signInWithApple,
       signOut,
+      deleteAccount,
     }),
-    [session, loading, signIn, signUp, signInWithGoogle, signInWithApple, signOut]
+    [session, loading, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

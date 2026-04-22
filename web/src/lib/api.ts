@@ -137,6 +137,7 @@ export async function fetchListings(): Promise<Listing[]> {
     .from("listings")
     .select(LISTING_SELLER_EMBED)
     .eq("is_available", true)
+    .is("deleted_at", null)
     .order("created_at", { ascending: false });
   if (error) throw error;
   return (data ?? []).map((r) =>
@@ -150,6 +151,7 @@ export async function fetchListingById(id: string): Promise<Listing | null> {
     .from("listings")
     .select(LISTING_SELLER_EMBED)
     .eq("id", id)
+    .is("deleted_at", null)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
@@ -481,6 +483,7 @@ export async function fetchStoreById(storeId: string): Promise<Store | null> {
     .from("stores")
     .select("*")
     .eq("id", storeId)
+    .is("deleted_at", null)
     .maybeSingle();
   if (error) throw error;
   return (data as Store) ?? null;
@@ -492,6 +495,7 @@ export async function fetchAllStores(): Promise<Store[]> {
   const { data, error } = await supabase
     .from("stores")
     .select("*")
+    .is("deleted_at", null)
     .order("name", { ascending: true });
   if (error) throw error;
   return (data ?? []) as Store[];
@@ -1002,6 +1006,7 @@ export async function fetchListingsByStoreOwnerId(
     .select(LISTING_SELLER_EMBED)
     .eq("seller_id", sellerId)
     .eq("is_available", true)
+    .is("deleted_at", null)
     .order("created_at", { ascending: false });
   if (error) throw error;
   return (data ?? []).map((r) =>
@@ -1059,7 +1064,8 @@ export async function fetchListingStockRows(
   const { data, error } = await supabase
     .from("listings")
     .select("id, quantity, is_available, title")
-    .in("id", listingIds);
+    .in("id", listingIds)
+    .is("deleted_at", null);
   if (error) throw error;
   return (data ?? []).map((r) => ({
     id: r.id as string,
@@ -1097,6 +1103,7 @@ export async function fetchStoreByOwnerId(
     .from("stores")
     .select("*")
     .eq("owner_id", ownerId)
+    .is("deleted_at", null)
     .maybeSingle();
   if (error) throw error;
   return (data as Store) ?? null;
@@ -1214,7 +1221,8 @@ export async function fetchListingMapPins(): Promise<ListingMapPin[]> {
       )
     `
     )
-    .eq("is_available", true);
+    .eq("is_available", true)
+    .is("deleted_at", null);
   if (error) throw error;
 
   const pins: ListingMapPin[] = [];
