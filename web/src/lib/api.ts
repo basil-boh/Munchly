@@ -1195,6 +1195,15 @@ export async function fetchBuyerOrders(
   return (data ?? []).map((r) => normalizeOrder(r as Record<string, unknown>));
 }
 
+/** Buyer↔seller chat is only open while the order is in an active state. */
+export function isChatOpenForOrder(order: Pick<Order, "status">): boolean {
+  return (
+    order.status !== "picked_up" &&
+    order.status !== "completed" &&
+    order.status !== "cancelled"
+  );
+}
+
 // ─── Map Pins ─────────────────────────────────────────
 
 export async function fetchListingMapPins(): Promise<ListingMapPin[]> {
