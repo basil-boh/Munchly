@@ -13,20 +13,21 @@ import { SocialAuthSection } from "../social-auth-section";
 
 function LoginErrorFromQuery({ onError }: { onError: (message: string) => void }) {
   const params = useSearchParams();
+  const errCode = params.get("error");
+  const errDesc = params.get("error_description");
+
   useEffect(() => {
-    const err = params.get("error");
-    const desc = params.get("error_description");
-    if (!err) return;
+    if (!errCode) return;
     const pretty =
-      err === "exchange_failed"
-        ? `Sign-in failed: ${desc ?? "could not complete OAuth."}`
-        : err === "missing_code"
+      errCode === "exchange_failed"
+        ? `Sign-in failed: ${errDesc ?? "could not complete OAuth."}`
+        : errCode === "missing_code"
           ? "Sign-in was cancelled or the provider did not return a code."
-          : desc
-            ? `${err}: ${desc}`
-            : err;
+          : errDesc
+            ? `${errCode}: ${errDesc}`
+            : errCode;
     onError(pretty);
-  }, [params, onError]);
+  }, [errCode, errDesc, onError]);
   return null;
 }
 

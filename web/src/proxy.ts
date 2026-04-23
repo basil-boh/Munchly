@@ -1,7 +1,38 @@
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-export async function middleware(request: NextRequest) {
+/**
+ * `getUser()` may refresh the session; those cookies are applied to `sessionResponse`.
+ * A bare `NextResponse.redirect()` drops them and the browser/server session desyncs
+ * (redirect loops, /login appearing to "refresh" forever).
+ */
+function redirectPreservingAuthCookies(
+  request: NextRequest,
+  sessionResponse: NextResponse,
+  pathname: string
+): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  const redirect = NextResponse.redirect(url);
+
+  const withGetSetCookie = sessionResponse.headers as Headers & {
+    getSetCookie?: () => string[];
+  };
+  const serialized = withGetSetCookie.getSetCookie?.() ?? [];
+  if (serialized.length > 0) {
+    for (const line of serialized) {
+      redirect.headers.append("Set-Cookie", line);
+    }
+    return redirect;
+  }
+
+  sessionResponse.cookies.getAll().forEach((c) => {
+    redirect.cookies.set(c.name, c.value);
+  });
+  return redirect;
+}
+
+export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -13,12 +44,12 @@ export async function middleware(request: NextRequest) {
           return request.cookies.getAll();
         },
         setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          );
+          cookiesToSet.forEach(({ name, value, options }) => {
+            request.cookies.set({ name, value, ...(options as CookieOptions) });
+          });
           supabaseResponse = NextResponse.next({ request });
           cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
+            supabaseResponse.cookies.set(name, value, options as CookieOptions)
           );
         },
       },
@@ -31,7 +62,6 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
-  // Public routes that should NOT require auth (landing, marketplace, checkout flow, auth pages)
   const isPublicRoute =
     pathname === "/" ||
     pathname.startsWith("/marketplace") ||
@@ -40,7 +70,6 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/signup") ||
     pathname.startsWith("/auth");
 
-  // Protected dashboard routes require auth
   const isDashboardRoute =
     !isPublicRoute &&
     (pathname.startsWith("/dashboard") ||
@@ -51,15 +80,11 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/settings"));
 
   if (!user && isDashboardRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
+    return redirectPreservingAuthCookies(request, supabaseResponse, "/login");
   }
 
   if (user && (pathname === "/login" || pathname === "/signup")) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
-    return NextResponse.redirect(url);
+    return redirectPreservingAuthCookies(request, supabaseResponse, "/dashboard");
   }
 
   return supabaseResponse;
