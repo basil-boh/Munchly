@@ -23,13 +23,6 @@ import {
   storeDisplayName,
 } from "@/lib/orderProgressUi";
 import { OrderProgressEmptyIllustration } from "@/components/marketplace/OrderProgressEmptyIllustration";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import {
   Check,
@@ -329,13 +322,7 @@ function OrderVerticalTimeline({ order }: { order: Order }) {
   );
 }
 
-function StoreCard({
-  order,
-  onMessageClick,
-}: {
-  order: Order;
-  onMessageClick: () => void;
-}) {
+function StoreCard({ order }: { order: Order }) {
   const name = storeDisplayName(order);
   const address = storeAddressLine(order);
   const rawPhone = order.seller?.store?.phone?.trim() ?? "";
@@ -396,18 +383,26 @@ function StoreCard({
           <Phone className="h-4 w-4" />
           Call
         </button>
-        <button
-          type="button"
-          className={cn(outlineBtn, "relative")}
-          style={{ color: chatOpen ? ACCENT : MUTED }}
-          disabled={!chatOpen}
-          onClick={() => {
-            if (chatOpen) onMessageClick();
-          }}
-        >
-          <MessageCircle className="h-4 w-4" />
-          {chatOpen ? "Message" : "Chat closed"}
-        </button>
+        {chatOpen ? (
+          <Link
+            href={`/marketplace/chat/${order.id}`}
+            className={cn(outlineBtn, "relative")}
+            style={{ color: ACCENT }}
+          >
+            <MessageCircle className="h-4 w-4" />
+            Message
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className={cn(outlineBtn, "relative")}
+            style={{ color: MUTED }}
+            disabled
+          >
+            <MessageCircle className="h-4 w-4" />
+            Chat closed
+          </button>
+        )}
       </div>
     </div>
   );
@@ -568,17 +563,15 @@ function RecentOrderChip({
 function OrderDetailStack({
   order,
   onWriteReview,
-  onMessageClick,
 }: {
   order: Order;
   onWriteReview: () => void;
-  onMessageClick: () => void;
 }) {
   return (
     <div className="flex flex-col gap-4 pb-2">
       <StatusHeroCard order={order} />
       <OrderVerticalTimeline order={order} />
-      <StoreCard order={order} onMessageClick={onMessageClick} />
+      <StoreCard order={order} />
       <OrderSummaryCard order={order} />
       <ReviewPromptCard order={order} onReview={onWriteReview} />
     </div>
@@ -591,7 +584,6 @@ export function BuyerOrderProgress() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [messageOpen, setMessageOpen] = useState(false);
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -746,28 +738,12 @@ export function BuyerOrderProgress() {
             </aside>
             <section className="min-w-0 max-w-3xl lg:max-w-none">
               {selectedOrder ? (
-                <OrderDetailStack
-                  order={selectedOrder}
-                  onWriteReview={onWriteReview}
-                  onMessageClick={() => setMessageOpen(true)}
-                />
+                <OrderDetailStack order={selectedOrder} onWriteReview={onWriteReview} />
               ) : null}
             </section>
           </div>
         )}
       </div>
-
-      <Dialog open={messageOpen} onOpenChange={setMessageOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Message your seller</DialogTitle>
-            <DialogDescription>
-              Live chat with sellers is available in the Munchly mobile app. Open the app and open
-              this order to continue the conversation.
-            </DialogDescription>
-          </DialogHeader>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

@@ -169,6 +169,25 @@ export type OrderItem = {
   image_url: string | null;
 };
 
+export type Conversation = {
+  id: string;
+  order_id: string;
+  buyer_id: string;
+  seller_id: string;
+  locked: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Message = {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+};
+
 export type SavedListing = {
   user_id: string;
   listing_id: string;
