@@ -1,8 +1,8 @@
 import type { ExpoConfig } from 'expo/config';
 
 const config: ExpoConfig = {
-  name: 'Kindra',
-  slug: 'kindra',
+  name: 'Munchly',
+  slug: 'munchly',
   version: '1.0.0',
   updates: {
     url:
@@ -13,8 +13,8 @@ const config: ExpoConfig = {
     policy: 'appVersion',
   },
   orientation: 'portrait',
-  icon: './assets/icon/KindraIcon.png',
-  scheme: 'kindra',
+  icon: './assets/icon/MunchlyIcon.png',
+  scheme: 'munchly',
   userInterfaceStyle: 'light',
   splash: {
     image: './assets/images/splash-icon.png',
@@ -22,22 +22,22 @@ const config: ExpoConfig = {
     backgroundColor: '#ffffff',
   },
   ios: {
-    bundleIdentifier: 'com.basil.kindra.app.mobile',
+    bundleIdentifier: 'com.basil.munchly.app.mobile',
     supportsTablet: true,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        'Kindra can use your location to show nearby home cooks (optional).',
+        'Munchly can use your location to show nearby home cooks (optional).',
     },
   },
   android: {
-    package: 'com.basil.kindra.app.mobile',
+    package: 'com.basil.munchly.app.mobile',
     config: {
       googleMaps: {
         apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY ?? '',
       },
     },
     adaptiveIcon: {
-      foregroundImage: './assets/icon/KindraIcon.png',
+      foregroundImage: './assets/icon/MunchlyIcon.png',
       backgroundColor: '#ffffff',
     },
     predictiveBackGestureEnabled: false,
@@ -64,13 +64,13 @@ const config: ExpoConfig = {
     [
       'expo-camera',
       {
-        cameraPermission: 'Allow Kindra to photograph food for listings.',
+        cameraPermission: 'Allow Munchly to photograph food for listings.',
       },
     ],
     [
       'expo-image-picker',
       {
-        photosPermission: 'Allow Kindra to choose food photos.',
+        photosPermission: 'Allow Munchly to choose food photos.',
       },
     ],
     [
@@ -83,7 +83,7 @@ const config: ExpoConfig = {
       'expo-maps',
       {
         requestLocationPermission: true,
-        locationPermission: 'Kindra uses your location to show where you are on the map.',
+        locationPermission: 'Munchly uses your location to show where you are on the map.',
       },
     ],
     'expo-font',

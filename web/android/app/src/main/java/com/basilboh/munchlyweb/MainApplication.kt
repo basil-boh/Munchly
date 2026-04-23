@@ -1,4 +1,4 @@
-package com.basilboh.kindraweb
+package com.basilboh.munchlyweb
 
 import android.app.Application
 import android.content.res.Configuration

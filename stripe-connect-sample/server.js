@@ -257,15 +257,15 @@ app.use(express.json());
 // ── Stripe mobile checkout redirects (browser; no JWT) ──
 app.get('/api/checkout/mobile-return', (req, res) => {
   const sessionId = req.query.session_id || '';
-  res.redirect(`kindra://checkout-complete?session_id=${sessionId}`);
+  res.redirect(`munchly://checkout-complete?session_id=${sessionId}`);
 });
 
 app.get('/api/checkout/mobile-cancel', (_req, res) => {
-  res.redirect('kindra://checkout-cancel');
+  res.redirect('munchly://checkout-cancel');
 });
 
 // ────────────────────────────────────────────────────────────
-// Authenticated JSON API (Bearer Supabase access_token from Kindra)
+// Authenticated JSON API (Bearer Supabase access_token from Munchly)
 // ────────────────────────────────────────────────────────────
 
 async function requireAuth(req, res, next) {
@@ -591,7 +591,7 @@ apiRouter.get('/products', async (req, res) => {
 //
 // When `mobile: true` is passed, the success/cancel URLs point
 // to endpoints that redirect back to the React Native app via
-// the `kindra://` deep-link scheme.
+// the `munchly://` deep-link scheme.
 apiRouter.post('/checkout', async (req, res) => {
   try {
     const {

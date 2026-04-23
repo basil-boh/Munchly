@@ -5,8 +5,8 @@ import { LEGAL_LAST_UPDATED_ISO } from "@/lib/legal-meta";
 import { legalPaths } from "@/lib/legal-paths";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Kindra",
-  description: "Draft privacy policy for Kindra (Singapore PDPA-oriented).",
+  title: "Privacy Policy — Munchly",
+  description: "Draft privacy policy for Munchly (Singapore PDPA-oriented).",
 };
 
 export default function PrivacyPage() {
@@ -18,16 +18,16 @@ export default function PrivacyPage() {
       </header>
 
       <p className="text-muted-foreground">
-        This draft describes how Kindra intends to collect, use, and disclose personal data in
-        connection with the Kindra marketplace. It is structured for review against Singapore&apos;s
-        Personal Data Protection Act 2012 (PDPA). Kindra will publish a counsel-approved version
+        This draft describes how Munchly intends to collect, use, and disclose personal data in
+        connection with the Munchly marketplace. It is structured for review against Singapore&apos;s
+        Personal Data Protection Act 2012 (PDPA). Munchly will publish a counsel-approved version
         before relying on this policy.
       </p>
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold">1. Who holds your data</h2>
         <p className="text-muted-foreground">
-          The data controller will be the Kindra operating entity identified on this page once
+          The data controller will be the Munchly operating entity identified on this page once
           incorporated. Contact details for privacy inquiries will be added here.
         </p>
       </section>
@@ -76,7 +76,7 @@ export default function PrivacyPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold">4. Disclosure and subprocessors</h2>
         <p className="text-muted-foreground">
-          We disclose data to service providers who help us run Kindra, such as hosting, database,
+          We disclose data to service providers who help us run Munchly, such as hosting, database,
           authentication, maps, analytics, and payments. A non-exhaustive list appears on our{" "}
           <Link href={legalPaths.subprocessors} className="font-medium text-primary hover:underline">
             Subprocessors
@@ -89,7 +89,7 @@ export default function PrivacyPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold">5. Cross-border transfers</h2>
         <p className="text-muted-foreground">
-          Some providers may process data outside Singapore. Kindra will describe the safeguards
+          Some providers may process data outside Singapore. Munchly will describe the safeguards
           required under the PDPA (for example, standard contractual clauses or comparable
           measures) in the final policy.
         </p>
@@ -108,7 +108,7 @@ export default function PrivacyPage() {
         <p className="text-muted-foreground">
           Subject to exceptions in the PDPA, you may have rights to access and correct your
           personal data, withdraw consent for certain optional uses, and lodge a complaint with
-          the relevant regulator. Kindra will provide contact instructions for requests in the
+          the relevant regulator. Munchly will provide contact instructions for requests in the
           final policy.
         </p>
       </section>

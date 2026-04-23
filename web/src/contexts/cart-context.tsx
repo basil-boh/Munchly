@@ -12,7 +12,8 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import type { Listing } from "@/lib/types";
 
-const CART_STORAGE_KEY = "@kindra/cart";
+const CART_STORAGE_KEY = "@munchly/cart";
+const LEGACY_CART_STORAGE_KEY = "@kindra/cart";
 
 export type CartItem = {
   listingId: string;
@@ -55,7 +56,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(CART_STORAGE_KEY);
+      let raw = localStorage.getItem(CART_STORAGE_KEY);
+      if (raw == null) {
+        const legacy = localStorage.getItem(LEGACY_CART_STORAGE_KEY);
+        if (legacy != null) {
+          localStorage.setItem(CART_STORAGE_KEY, legacy);
+          localStorage.removeItem(LEGACY_CART_STORAGE_KEY);
+          raw = legacy;
+        }
+      }
       if (raw) setItems(JSON.parse(raw));
     } catch {
       /* corrupt data — start fresh */

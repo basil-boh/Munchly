@@ -350,8 +350,8 @@ export default function FamilyHomeScreen() {
                 </Pressable>
               </MealPlannerBackChrome>
             </View>
-            <Text style={[styles.kindraMark, styles.kindraMarkCenter]} numberOfLines={1}>
-              Kindra
+            <Text style={[styles.munchlyMark, styles.munchlyMarkCenter]} numberOfLines={1}>
+              Munchly
             </Text>
             <View style={styles.headerNavSide}>
               <MealPlannerAddGlassBadge style={styles.glassAddButton}>
@@ -698,14 +698,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  kindraMark: {
+  munchlyMark: {
     fontSize: 24,
     lineHeight: 32,
     fontWeight: '800',
     letterSpacing: -0.6,
     color: c.rust,
   },
-  kindraMarkCenter: {
+  munchlyMarkCenter: {
     flex: 1,
     minWidth: 0,
     textAlign: 'center',

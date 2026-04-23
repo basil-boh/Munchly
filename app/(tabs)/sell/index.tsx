@@ -678,7 +678,7 @@ export default function SellScreen() {
               ]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}>
-              <RNText style={styles.sellGuestBrandMark}>Kindra</RNText>
+              <RNText style={styles.sellGuestBrandMark}>Munchly</RNText>
               <RNText style={styles.sellGuestTagline}>
                 Sign in to photograph your food and sell from home.
               </RNText>

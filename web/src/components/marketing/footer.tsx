@@ -45,13 +45,13 @@ export function MarketingFooter() {
             <Link
               href="/"
               className="inline-flex items-center gap-2 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Kindra — home"
+              aria-label="Munchly — home"
             >
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 via-orange-500 to-red-600">
                 <Flame className="h-4 w-4 text-white" strokeWidth={2.5} />
               </div>
               <span className="text-lg font-bold tracking-tight text-stone-800">
-                Kindra
+                Munchly
               </span>
             </Link>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-stone-600">
@@ -125,7 +125,7 @@ export function MarketingFooter() {
 
         <div className="mt-14 flex flex-col-reverse gap-4 pt-8 md:flex-row md:items-center md:justify-between">
           <p className="text-xs text-stone-500">
-            © {year} Kindra. Made with love in Singapore.
+            © {year} Munchly. Made with love in Singapore.
           </p>
           <div className="flex items-center gap-6 text-xs text-stone-500">
             <Link href={legalPaths.privacy} className="hover:text-primary">

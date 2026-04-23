@@ -87,9 +87,9 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace 'com.basilboh.kindraweb'
+    namespace 'com.basilboh.munchlyweb'
     defaultConfig {
-        applicationId 'com.basilboh.kindraweb'
+        applicationId 'com.basilboh.munchlyweb'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

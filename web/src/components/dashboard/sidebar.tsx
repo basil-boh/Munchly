@@ -39,13 +39,13 @@ export function Sidebar() {
       <Link
         href="/"
         className="flex h-16 items-center gap-2 border-b border-border px-4 outline-none ring-offset-background transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label="Kindra — home"
+        aria-label="Munchly — home"
       >
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary">
           <Flame className="h-4 w-4 text-white" />
         </div>
         {!collapsed && (
-          <span className="text-lg font-bold text-foreground">Kindra</span>
+          <span className="text-lg font-bold text-foreground">Munchly</span>
         )}
       </Link>
 

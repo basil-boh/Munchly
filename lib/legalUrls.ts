@@ -1,6 +1,6 @@
 /**
  * Public legal document paths (served by the Next.js web app).
- * Set EXPO_PUBLIC_SITE_URL (no trailing slash) so the native app can open absolute URLs, e.g. https://www.kindra.sg
+ * Set EXPO_PUBLIC_SITE_URL (no trailing slash) so the native app can open absolute URLs, e.g. https://www.munchly.sg
  */
 
 export const legalPaths = {

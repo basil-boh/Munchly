@@ -14,14 +14,14 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Kindra — Home-cooked food from your neighbourhood",
-    template: "%s · Kindra",
+    default: "Munchly — Home-cooked food from your neighbourhood",
+    template: "%s · Munchly",
   },
   description:
-    "Kindra is Singapore's marketplace for home-based food businesses. Discover homemade meals nearby, or turn your kitchen into a thriving business.",
+    "Munchly is Singapore's marketplace for home-based food businesses. Discover homemade meals nearby, or turn your kitchen into a thriving business.",
   icons: {
-    icon: "/kindra-icon.png",
-    apple: "/kindra-icon.png",
+    icon: "/munchly-icon.png",
+    apple: "/munchly-icon.png",
   },
 };
 

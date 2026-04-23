@@ -3,8 +3,8 @@ import { LegalDraftNotice } from "@/components/legal/draft-notice";
 import { LegalNav } from "@/components/legal/legal-nav";
 
 export const metadata: Metadata = {
-  title: "Legal — Kindra",
-  description: "Terms, privacy, and related policies for Kindra.",
+  title: "Legal — Munchly",
+  description: "Terms, privacy, and related policies for Munchly.",
 };
 
 export default function LegalLayout({ children }: { children: React.ReactNode }) {

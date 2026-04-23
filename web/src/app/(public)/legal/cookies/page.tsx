@@ -3,8 +3,8 @@ import { LastUpdated } from "@/components/legal/last-updated";
 import { LEGAL_LAST_UPDATED_ISO } from "@/lib/legal-meta";
 
 export const metadata: Metadata = {
-  title: "Cookies — Kindra",
-  description: "Draft cookies and similar technologies notice for Kindra web.",
+  title: "Cookies — Munchly",
+  description: "Draft cookies and similar technologies notice for Munchly web.",
 };
 
 export default function CookiesPage() {
@@ -16,7 +16,7 @@ export default function CookiesPage() {
       </header>
 
       <p className="text-muted-foreground">
-        This page describes how Kindra&apos;s website may use cookies and similar technologies.
+        This page describes how Munchly&apos;s website may use cookies and similar technologies.
         Update it when you add analytics or advertising pixels that require consent under the PDPA
         or ePrivacy-style expectations for your audience.
       </p>
@@ -41,7 +41,7 @@ export default function CookiesPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold">3. Managing cookies</h2>
         <p className="text-muted-foreground">
-          Users can control cookies through browser settings. Kindra may provide a preference
+          Users can control cookies through browser settings. Munchly may provide a preference
           centre if non-essential cookies are used at scale.
         </p>
       </section>

@@ -1,4 +1,4 @@
-# Kindra — internal legal / compliance factsheet
+# Munchly — internal legal / compliance factsheet
 
 **Purpose:** Single source of truth for counsel, Stripe, and Apple App Store Connect. Update when product or data flows change.
 
@@ -13,7 +13,7 @@
 | **Product** | Two-sided marketplace: home cooks / small sellers list food; buyers discover, order, pay, and collect (self-pickup; preorder with pickup windows). |
 | **Primary market** | Singapore-first; English-language app and web. |
 | **Operating entity** | _[Add legal name + UEN after incorporation]_ |
-| **Consumer-facing brand** | Kindra |
+| **Consumer-facing brand** | Munchly |
 | **App platforms** | iOS (Expo / React Native), web (Next.js on Vercel). |
 | **Revenue model** | _[Platform fee % / fixed fee / none — confirm]_ via Stripe Connect destination charges or equivalent. |
 
@@ -77,8 +77,8 @@ Cross-border transfers: _[Supabase region + whether PDPA transfer obligations ap
 
 ## 6. Seller eligibility (intended)
 
-- Sellers are independent third parties; Kindra does not prepare food.
-- Sellers represent compliance with **Singapore** food / home-based business rules where applicable; Kindra does not warrant licensing status.
+- Sellers are independent third parties; Munchly does not prepare food.
+- Sellers represent compliance with **Singapore** food / home-based business rules where applicable; Munchly does not warrant licensing status.
 - Listings must be accurate (allergens, ingredients, pickup instructions — _expand with product team_).
 
 ---

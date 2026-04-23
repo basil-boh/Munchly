@@ -3,8 +3,8 @@ import { LastUpdated } from "@/components/legal/last-updated";
 import { LEGAL_LAST_UPDATED_ISO } from "@/lib/legal-meta";
 
 export const metadata: Metadata = {
-  title: "Subprocessors — Kindra",
-  description: "Infrastructure and service providers used by Kindra.",
+  title: "Subprocessors — Munchly",
+  description: "Infrastructure and service providers used by Munchly.",
 };
 
 const rows: { name: string; purpose: string }[] = [
@@ -27,7 +27,7 @@ export default function SubprocessorsPage() {
       </header>
 
       <p className="text-muted-foreground">
-        Kindra uses third-party services to operate the platform. This list is a technical draft
+        Munchly uses third-party services to operate the platform. This list is a technical draft
         for transparency and should be reconciled with your Privacy Policy and vendor DPAs after
         legal review.
       </p>

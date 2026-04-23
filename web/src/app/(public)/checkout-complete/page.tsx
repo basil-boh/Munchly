@@ -15,6 +15,12 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CheckCircle, XCircle, Loader2, ShoppingBag } from "lucide-react";
+import {
+  legacyPendingCheckoutKey,
+  migrateLegacyCheckoutKeys,
+  primaryCheckoutDoneKey,
+  primaryPendingCheckoutKey,
+} from "@/lib/checkout-storage";
 
 type Phase = "loading" | "success" | "error";
 
@@ -45,8 +51,11 @@ function CheckoutCompleteInner() {
     processedRef.current = true;
 
     async function process() {
-      const doneKey = `@kindra/checkout_done_${sessionId}`;
-      const pendingKey = `@kindra/pending_checkout_${sessionId}`;
+      if (!sessionId) return;
+      const sid = sessionId;
+      migrateLegacyCheckoutKeys(sid);
+      const doneKey = primaryCheckoutDoneKey(sid);
+      const pendingKey = primaryPendingCheckoutKey(sid);
 
       // Already processed
       if (localStorage.getItem(doneKey) === "1") {
@@ -58,7 +67,7 @@ function CheckoutCompleteInner() {
       try {
         // Verify Stripe payment
         if (isStripeConfigured) {
-          const session = await getCheckoutSession(sessionId!);
+          const session = await getCheckoutSession(sid);
           if (session.paymentStatus !== "paid") {
             throw new Error("Payment was not completed.");
           }
@@ -98,7 +107,7 @@ function CheckoutCompleteInner() {
         ) {
           try {
             await createPostPaymentTransfers({
-              sessionId: sessionId!,
+              sessionId: sid,
               transfers: sellerAllocations,
             });
           } catch (err) {
@@ -117,6 +126,7 @@ function CheckoutCompleteInner() {
         // Mark done and cleanup
         localStorage.setItem(doneKey, "1");
         localStorage.removeItem(pendingKey);
+        localStorage.removeItem(legacyPendingCheckoutKey(sid));
         clearCart();
         setPhase("success");
       } catch (err) {

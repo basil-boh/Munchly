@@ -1,4 +1,4 @@
-# Brief for Singapore counsel — Kindra launch
+# Brief for Singapore counsel — Munchly launch
 
 Use this checklist when engaging a lawyer to draft or review **Terms of Service**, **Privacy Policy (PDPA)**, **Seller / Merchant Terms**, and related policies.
 
@@ -30,7 +30,7 @@ Use this checklist when engaging a lawyer to draft or review **Terms of Service*
 
 ## 3. Regulatory flags to discuss
 
-- **NEA / SFA / home-based small business scheme** — whether Kindra’s role creates obligations as intermediary; how disclaimers and seller warranties should be framed.
+- **NEA / SFA / home-based small business scheme** — whether Munchly’s role creates obligations as intermediary; how disclaimers and seller warranties should be framed.
 - **Consumer protection / unfair contract terms** — caps and exclusions in B2C ToS.
 - **PDPA** — consent basis for marketing vs transactional messages; DPIA if high-risk processing.
 
@@ -54,4 +54,4 @@ Use this checklist when engaging a lawyer to draft or review **Terms of Service*
 
 ---
 
-_Internal document for Kindra. Not legal advice._
+_Internal document for Munchly. Not legal advice._

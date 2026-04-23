@@ -3,8 +3,8 @@ import Link from "next/link";
 import { legalPaths } from "@/lib/legal-paths";
 
 export const metadata: Metadata = {
-  title: "Legal centre — Kindra",
-  description: "Index of Kindra legal and policy documents.",
+  title: "Legal centre — Munchly",
+  description: "Index of Munchly legal and policy documents.",
 };
 
 export default function LegalIndexPage() {
@@ -13,7 +13,7 @@ export default function LegalIndexPage() {
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Legal centre</h1>
         <p className="mt-2 text-muted-foreground">
-          Kindra connects buyers with independent home cooks in Singapore. Use the links below
+          Munchly connects buyers with independent home cooks in Singapore. Use the links below
           for draft policies pending lawyer review.
         </p>
       </header>
@@ -22,7 +22,7 @@ export default function LegalIndexPage() {
           <Link href={legalPaths.terms} className="font-medium text-primary hover:underline">
             Terms of Service
           </Link>
-          <p className="text-muted-foreground">Rules for using Kindra as a buyer or visitor.</p>
+          <p className="text-muted-foreground">Rules for using Munchly as a buyer or visitor.</p>
         </li>
         <li>
           <Link href={legalPaths.privacy} className="font-medium text-primary hover:underline">

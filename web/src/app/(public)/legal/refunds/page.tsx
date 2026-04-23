@@ -3,8 +3,8 @@ import { LastUpdated } from "@/components/legal/last-updated";
 import { LEGAL_LAST_UPDATED_ISO } from "@/lib/legal-meta";
 
 export const metadata: Metadata = {
-  title: "Refunds & cancellations — Kindra",
-  description: "Draft refund and cancellation policy for Kindra orders.",
+  title: "Refunds & cancellations — Munchly",
+  description: "Draft refund and cancellation policy for Munchly orders.",
 };
 
 export default function RefundsPage() {
@@ -24,8 +24,8 @@ export default function RefundsPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold">1. General</h2>
         <p className="text-muted-foreground">
-          Kindra is a marketplace. Many refund decisions involve the Seller who fulfilled the order.
-          Kindra may intervene where needed for policy violations, fraud, or chargebacks handled
+          Munchly is a marketplace. Many refund decisions involve the Seller who fulfilled the order.
+          Munchly may intervene where needed for policy violations, fraud, or chargebacks handled
           under payment network rules.
         </p>
       </section>
@@ -49,7 +49,7 @@ export default function RefundsPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold">4. Quality and safety issues</h2>
         <p className="text-muted-foreground">
-          Buyers should contact Sellers first for order issues. Kindra may support dispute
+          Buyers should contact Sellers first for order issues. Munchly may support dispute
           handling where the product flow allows. Serious safety concerns may be escalated and may
           result in account action.
         </p>

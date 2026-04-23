@@ -36,13 +36,13 @@ export function MarketingNav({ isAuthed }: { isAuthed: boolean }) {
         <Link
           href="/"
           className="flex items-center gap-2 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Kindra — home"
+          aria-label="Munchly — home"
         >
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 via-orange-500 to-red-600 shadow-[0_4px_12px_-2px_rgba(234,88,12,0.4)]">
             <Flame className="h-4 w-4 text-white" strokeWidth={2.5} />
           </div>
           <span className="text-lg font-bold tracking-tight text-stone-800">
-            Kindra
+            Munchly
           </span>
         </Link>
 

@@ -34,6 +34,11 @@ import {
 import { isStripeConfigured } from '@/lib/env';
 import { openLegalDocument } from '@/lib/openLegalDocument';
 import type { PickupSlot } from '@/lib/types';
+import {
+    legacyCheckoutDoneKey,
+    primaryCheckoutDoneKey,
+    primaryPendingCheckoutKey,
+} from '@/lib/checkoutStorage';
 import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';
 
 /** Card stroke — aligned with cart / saved listings */
@@ -45,8 +50,6 @@ const CHECKOUT_PAGE_GRADIENT = [ui.marketHeroFrom, ui.marketLightBg, ui.marketLi
 
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
-
-const PENDING_CHECKOUT_PREFIX = '@kindra/pending_checkout_';
 
 function formatSgd(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
@@ -409,7 +412,7 @@ export default function CheckoutScreen() {
 
         // Persist everything the completion screen needs.
         await AsyncStorage.setItem(
-          `${PENDING_CHECKOUT_PREFIX}${sessionId}`,
+          primaryPendingCheckoutKey(sessionId),
           JSON.stringify({ buyerId, sellerAllocations, pendingOrders }),
         );
 
@@ -418,8 +421,10 @@ export default function CheckoutScreen() {
         // If the OS returns without a deep-link, verify manually.
         // Skip if the deep link already navigated to checkout-complete.
         try {
-          const doneKey = `@kindra/checkout_done_${sessionId}`;
-          const alreadyHandled = await AsyncStorage.getItem(doneKey);
+          const doneKey = primaryCheckoutDoneKey(sessionId);
+          const alreadyHandled =
+            (await AsyncStorage.getItem(doneKey)) ??
+            (await AsyncStorage.getItem(legacyCheckoutDoneKey(sessionId)));
           if (alreadyHandled) return;
 
           const session = await getCheckoutSession(sessionId);

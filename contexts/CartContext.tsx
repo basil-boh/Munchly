@@ -13,7 +13,8 @@ import { Alert } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Listing } from '@/lib/types';
 
-const CART_STORAGE_KEY = '@kindra/cart';
+const CART_STORAGE_KEY = '@munchly/cart';
+const LEGACY_CART_STORAGE_KEY = '@kindra/cart';
 
 export type CartItem = {
   listingId: string;
@@ -56,6 +57,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     AsyncStorage.getItem(CART_STORAGE_KEY)
+      .then((raw) =>
+        raw != null
+          ? raw
+          : AsyncStorage.getItem(LEGACY_CART_STORAGE_KEY).then((legacy) => {
+              if (legacy != null) {
+                void AsyncStorage.setItem(CART_STORAGE_KEY, legacy);
+                void AsyncStorage.removeItem(LEGACY_CART_STORAGE_KEY);
+              }
+              return legacy;
+            }),
+      )
       .then((raw) => {
         if (raw) {
           try {

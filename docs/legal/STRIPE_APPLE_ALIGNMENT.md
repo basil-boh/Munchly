@@ -1,4 +1,4 @@
-# Stripe & Apple alignment — Kindra
+# Stripe & Apple alignment — Munchly
 
 **Purpose:** Keep public policies, App Store disclosures, and Stripe’s requirements consistent with the real product. Update when you change payments, data collection, or hosting.
 
@@ -45,7 +45,7 @@ If payments are **not** solely through Stripe, document the **actual** flow (man
 
 ### App Privacy (nutrition labels)
 
-The questionnaire must match **actual** data collection. Cross-check against [FACTSHEET.md](./FACTSHEET.md) and the published **Privacy Policy**. Common categories for Kindra:
+The questionnaire must match **actual** data collection. Cross-check against [FACTSHEET.md](./FACTSHEET.md) and the published **Privacy Policy**. Common categories for Munchly:
 
 | Data type | Example use | Linked to user? |
 |-----------|-------------|-----------------|
@@ -75,4 +75,4 @@ When you ship a feature that touches **payments**, **location**, **health** (unl
 
 ---
 
-_Internal document for Kindra._
+_Internal document for Munchly._

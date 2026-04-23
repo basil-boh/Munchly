@@ -18,13 +18,13 @@ export default function PublicLayout({
             <Link
               href="/"
               className="flex items-center gap-2 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Kindra — home"
+              aria-label="Munchly — home"
             >
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
                 <Flame className="h-4 w-4 text-white" />
               </div>
               <span className="text-lg font-bold text-foreground">
-                Kindra
+                Munchly
               </span>
             </Link>
             <nav className="flex items-center gap-4">
@@ -66,12 +66,12 @@ export default function PublicLayout({
             <Link
               href="/"
               className="inline-flex items-center justify-center gap-2 mb-3 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Kindra — home"
+              aria-label="Munchly — home"
             >
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary">
                 <Flame className="h-3.5 w-3.5 text-white" />
               </div>
-              <span className="font-bold text-foreground">Kindra</span>
+              <span className="font-bold text-foreground">Munchly</span>
             </Link>
             <p className="text-sm text-muted">
               Discover home-cooked food from your neighbours

@@ -11,10 +11,13 @@ import { ui } from '@/components/ui/theme';
 import { useCart } from '@/contexts/CartContext';
 import { createOrder, ensureUserProfile, requireAuthedUserId } from '@/lib/api';
 import { isStripeConfigured } from '@/lib/env';
+import {
+  legacyCheckoutDoneKey,
+  legacyPendingCheckoutKey,
+  primaryCheckoutDoneKey,
+  primaryPendingCheckoutKey,
+} from '@/lib/checkoutStorage';
 import { createPostPaymentTransfers, getCheckoutSession } from '@/lib/stripe';
-
-const CHECKOUT_DONE_PREFIX = '@kindra/checkout_done_';
-const PENDING_CHECKOUT_PREFIX = '@kindra/pending_checkout_';
 
 const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 const INK = '#201A18';
@@ -65,11 +68,22 @@ export default function CheckoutCompleteScreen() {
     let cancelled = false;
 
     async function run() {
+      if (!sessionId) return;
+      const sid = sessionId;
       try {
-        const doneKey = `${CHECKOUT_DONE_PREFIX}${sessionId}`;
+        const doneKey = primaryCheckoutDoneKey(sid);
+        let existing = await AsyncStorage.getItem(doneKey);
+        if (existing == null) {
+          const legacyDone = legacyCheckoutDoneKey(sid);
+          const fromLegacy = await AsyncStorage.getItem(legacyDone);
+          if (fromLegacy != null) {
+            await AsyncStorage.setItem(doneKey, fromLegacy);
+            await AsyncStorage.removeItem(legacyDone);
+            existing = fromLegacy;
+          }
+        }
 
         // Prevent double-processing (e.g. deep-link + manual return).
-        const existing = await AsyncStorage.getItem(doneKey);
         if (existing === '1') {
           clearCart();
           setPhase('success');
@@ -90,7 +104,7 @@ export default function CheckoutCompleteScreen() {
         await AsyncStorage.setItem(doneKey, 'pending');
 
         // ── Verify payment with Stripe ──
-        const session = await getCheckoutSession(sessionId!);
+        const session = await getCheckoutSession(sid);
         if (cancelled) return;
 
         if (session.amountTotal != null) {
@@ -105,9 +119,17 @@ export default function CheckoutCompleteScreen() {
         }
 
         // ── Load pending checkout data ──
-        const pendingStr = await AsyncStorage.getItem(
-          `${PENDING_CHECKOUT_PREFIX}${sessionId}`,
-        );
+        const pendingKey = primaryPendingCheckoutKey(sid);
+        let pendingStr = await AsyncStorage.getItem(pendingKey);
+        if (pendingStr == null) {
+          const legP = legacyPendingCheckoutKey(sid);
+          const fromLeg = await AsyncStorage.getItem(legP);
+          if (fromLeg != null) {
+            await AsyncStorage.setItem(pendingKey, fromLeg);
+            await AsyncStorage.removeItem(legP);
+            pendingStr = fromLeg;
+          }
+        }
 
         if (pendingStr) {
           const { buyerId, sellerAllocations, pendingOrders } = JSON.parse(pendingStr);
@@ -140,7 +162,8 @@ export default function CheckoutCompleteScreen() {
             )
           ) {
             await AsyncStorage.removeItem(doneKey);
-            await AsyncStorage.removeItem(`${PENDING_CHECKOUT_PREFIX}${sessionId}`);
+            await AsyncStorage.removeItem(pendingKey);
+            await AsyncStorage.removeItem(legacyPendingCheckoutKey(sid));
             setPhase('error');
             setErrorMessage('You cannot purchase your own listing.');
             return;
@@ -150,7 +173,7 @@ export default function CheckoutCompleteScreen() {
           if (Array.isArray(sellerAllocations) && sellerAllocations.length > 0) {
             try {
               await createPostPaymentTransfers({
-                sessionId: sessionId!,
+                sessionId: sid,
                 transfers: sellerAllocations,
               });
             } catch (e) {
@@ -178,7 +201,8 @@ export default function CheckoutCompleteScreen() {
             });
           }
 
-          await AsyncStorage.removeItem(`${PENDING_CHECKOUT_PREFIX}${sessionId}`);
+          await AsyncStorage.removeItem(pendingKey);
+          await AsyncStorage.removeItem(legacyPendingCheckoutKey(sid));
           await AsyncStorage.setItem(doneKey, '1');
 
           if (!cancelled) {
@@ -274,9 +298,10 @@ export default function CheckoutCompleteScreen() {
           }
         }
       } catch (e) {
-        if (sessionId) {
+        if (sid) {
           try {
-            await AsyncStorage.removeItem(`${CHECKOUT_DONE_PREFIX}${sessionId}`);
+            await AsyncStorage.removeItem(primaryCheckoutDoneKey(sid));
+            await AsyncStorage.removeItem(legacyCheckoutDoneKey(sid));
           } catch {
             /* ignore */
           }

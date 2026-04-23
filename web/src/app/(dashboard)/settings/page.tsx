@@ -245,7 +245,7 @@ export default function SettingsPage() {
           </CardTitle>
           <CardDescription>
             Permanently delete your account. Your profile, listings, and
-            storefront will be removed from Kindra. Past order history is
+            storefront will be removed from Munchly. Past order history is
             preserved for bookkeeping and will show &quot;Deleted user&quot; to
             the other party.
           </CardDescription>

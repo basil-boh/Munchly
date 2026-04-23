@@ -17,6 +17,7 @@ import {
   createCheckoutSession,
   isStripeConfigured,
 } from "@/lib/stripe";
+import { primaryPendingCheckoutKey } from "@/lib/checkout-storage";
 import { legalPaths } from "@/lib/legal-paths";
 import { formatCents, formatDate, formatTime } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -288,7 +289,7 @@ export default function CheckoutPage() {
 
         // Save pending data to localStorage for checkout-complete
         localStorage.setItem(
-          `@kindra/pending_checkout_${sessionId}`,
+          primaryPendingCheckoutKey(sessionId),
           JSON.stringify({
             buyerId: userId,
             sellerAllocations,

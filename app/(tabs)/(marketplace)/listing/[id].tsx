@@ -200,7 +200,7 @@ export default function ListingDetailScreen() {
                 </BackButtonChrome>
               </View>
               <Text style={[styles.topNavTitle, { zIndex: 1, fontSize: 20, letterSpacing: 0.5, fontWeight: '800' }]}>
-                Kindra
+                Munchly
               </Text>
               <View style={[styles.topNavSide, { zIndex: 1 }]} />
             </View>
@@ -245,7 +245,7 @@ export default function ListingDetailScreen() {
                 </BackButtonChrome>
               </View>
               <Text style={[styles.topNavTitle, { zIndex: 1, fontSize: 20, letterSpacing: 0.5, fontWeight: '800' }]}>
-                Kindra
+                Munchly
               </Text>
               <View style={[styles.topNavSide, { zIndex: 1 }]} />
             </View>
@@ -303,7 +303,7 @@ export default function ListingDetailScreen() {
                   fontWeight: '800',
                 },
               ]}>
-              Kindra
+              Munchly
             </Text>
             <View style={[styles.topNavSide, { zIndex: 1 }]} />
           </View>

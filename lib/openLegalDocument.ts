@@ -9,7 +9,7 @@ export async function openLegalDocument(key: LegalPathKey) {
   if (!url.startsWith('http')) {
     Alert.alert(
       'Legal documents',
-      'Set EXPO_PUBLIC_SITE_URL to your deployed Kindra website (no trailing slash) to open legal pages from the app.',
+      'Set EXPO_PUBLIC_SITE_URL to your deployed Munchly website (no trailing slash) to open legal pages from the app.',
     );
     return;
   }

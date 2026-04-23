@@ -1,8 +1,8 @@
 {
   "android": {
-    "package": "com.basilboh.kindraweb"
+    "package": "com.basilboh.munchlyweb"
   },
   "ios": {
-    "bundleIdentifier": "com.basilboh.kindraweb"
+    "bundleIdentifier": "com.basilboh.munchlyweb"
   }
 }

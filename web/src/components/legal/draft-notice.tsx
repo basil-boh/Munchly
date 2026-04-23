@@ -6,7 +6,7 @@ export function LegalDraftNotice() {
     >
       <p className="font-semibold">Draft — not legal advice</p>
       <p className="mt-1 text-amber-900/90">
-        Kindra will replace this page with counsel-reviewed text before relying on it for
+        Munchly will replace this page with counsel-reviewed text before relying on it for
         launch. Do not treat this as binding legal documentation.
       </p>
     </aside>
