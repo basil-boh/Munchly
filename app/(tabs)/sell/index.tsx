@@ -1156,6 +1156,9 @@ export default function SellScreen() {
                 {/* Store Banner */}
                 <View style={styles.fieldBlock}>
                   <FieldLabel>Store Banner</FieldLabel>
+                  <GSText style={styles.bannerDimsHint}>
+                    Recommended 1600 × 600 px · 8:3 aspect ratio
+                  </GSText>
                   <Pressable
                     onPress={() => void pickSingleImage(setEditStoreBannerPick, { aspect: [8, 3] })}
                     style={({ pressed }) => [styles.storeBannerPicker, pressed && { opacity: 0.8 }]}>
@@ -1688,6 +1691,9 @@ export default function SellScreen() {
               {/* Store Banner */}
               <View style={styles.fieldBlock}>
                 <FieldLabel>Store Banner</FieldLabel>
+                <GSText style={styles.bannerDimsHint}>
+                  Recommended 1600 × 600 px · 8:3 aspect ratio
+                </GSText>
                 <Pressable
                   onPress={() => void pickSingleImage(setStoreBannerPick, { aspect: [8, 3] })}
                   style={({ pressed }) => [styles.storeBannerPicker, pressed && { opacity: 0.8 }]}>
@@ -3457,6 +3463,14 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: sell.border,
     backgroundColor: sell.inputBg,
+  },
+  bannerDimsHint: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500',
+    color: sell.muted,
+    marginTop: -6,
+    marginBottom: 8,
   },
   storeBannerPreview: {
     width: '100%',

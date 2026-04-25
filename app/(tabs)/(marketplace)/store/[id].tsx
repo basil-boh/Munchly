@@ -97,7 +97,18 @@ function SocialButton({ url, platform }: { url: string; platform: SocialPlatform
   );
 }
 
-function ReviewCard({ review }: { review: StoreReview }) {
+function ReviewCard({
+  review,
+  onEdit,
+  onDelete,
+  deleting,
+}: {
+  review: StoreReview;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  deleting?: boolean;
+}) {
+  const showActions = !!onEdit || !!onDelete;
   return (
     <View style={s.reviewCard}>
       <View style={s.reviewHeader}>
@@ -116,7 +127,39 @@ function ReviewCard({ review }: { review: StoreReview }) {
           </Text>
           <Text style={s.reviewDate}>{formatDate(review.created_at)}</Text>
         </View>
-        <RatingStarsDisplay rating={review.rating} size={14} color={ui.listingStar} gap={2} />
+        <View style={s.reviewRightCol}>
+          <RatingStarsDisplay rating={review.rating} size={14} color={ui.listingStar} gap={2} />
+          {showActions ? (
+            <View style={s.reviewActionsRow}>
+              {onEdit ? (
+                <Pressable
+                  onPress={onEdit}
+                  disabled={deleting}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit your review"
+                  style={({ pressed }) => [s.reviewActionIcon, pressed && { opacity: 0.6 }]}>
+                  <Ionicons name="create-outline" size={16} color={ui.accent} />
+                </Pressable>
+              ) : null}
+              {onDelete ? (
+                <Pressable
+                  onPress={onDelete}
+                  disabled={deleting}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete your review"
+                  style={({ pressed }) => [s.reviewActionIcon, deleting && { opacity: 0.5 }, pressed && { opacity: 0.6 }]}>
+                  {deleting ? (
+                    <ActivityIndicator color={ui.danger} size="small" />
+                  ) : (
+                    <Ionicons name="trash-outline" size={16} color={ui.danger} />
+                  )}
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
       </View>
       {review.comment ? <Text style={s.reviewComment}>{review.comment}</Text> : null}
     </View>
@@ -143,6 +186,9 @@ export default function StoreScreen() {
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
   const [deletingReview, setDeletingReview] = useState(false);
+  /** When the user already has a review, the form stays collapsed behind a
+   *  compact summary card; setting this true reveals the editor. */
+  const [editingMyReview, setEditingMyReview] = useState(false);
   const [savedListingIds, setSavedListingIds] = useState<Set<string>>(() => new Set());
 
   const bannerHeight = screenWidth / BANNER_ASPECT;
@@ -283,6 +329,7 @@ export default function StoreScreen() {
       ]);
       setRatingStats(statsRes);
       setReviews(reviewsRes);
+      setEditingMyReview(false);
     } catch (e) {
       Alert.alert('Error', e instanceof Error ? e.message : 'Could not submit review.');
     } finally {
@@ -447,13 +494,19 @@ export default function StoreScreen() {
         <View style={s.reviewsSection}>
           <Text style={s.sectionTitle}>Store reviews ({reviews.length})</Text>
 
-          {/* Review form */}
-          {showReviewForm ? (
+          {/* Editor — shown only when adding a new review or after the user
+              taps Edit on their own card. */}
+          {showReviewForm && (!existingStoreReview || editingMyReview) ? (
             <View style={s.reviewForm}>
               <Text style={s.reviewFormTitle}>
-                {existingStoreReview ? 'Your review' : 'Rate this store'}
+                {existingStoreReview ? 'Update your review' : 'Rate this store'}
               </Text>
-              <RatingStarsPicker value={reviewRating} onChange={setReviewRating} size={32} color={ui.listingStar} />
+              <RatingStarsPicker
+                value={reviewRating}
+                onChange={setReviewRating}
+                size={26}
+                color={ui.listingStar}
+              />
               <TextInput
                 value={reviewComment}
                 onChangeText={setReviewComment}
@@ -464,6 +517,20 @@ export default function StoreScreen() {
                 textAlignVertical="top"
               />
               <View style={s.reviewFormActions}>
+                {existingStoreReview ? (
+                  <Pressable
+                    onPress={() => {
+                      setEditingMyReview(false);
+                      setReviewRating(existingStoreReview.rating);
+                      setReviewComment(existingStoreReview.comment ?? '');
+                    }}
+                    disabled={submittingReview}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel"
+                    style={({ pressed }) => [s.reviewCancelBtn, pressed && { opacity: 0.8 }]}>
+                    <Text style={s.reviewCancelBtnText}>Cancel</Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
                   onPress={() => void submitReview()}
                   disabled={submittingReview || deletingReview || reviewRating < 1}
@@ -477,31 +544,10 @@ export default function StoreScreen() {
                     <ActivityIndicator color="#FFFFFF" size="small" />
                   ) : (
                     <Text style={s.reviewSubmitBtnText}>
-                      {existingStoreReview ? 'Update review' : 'Submit review'}
+                      {existingStoreReview ? 'Update' : 'Submit review'}
                     </Text>
                   )}
                 </Pressable>
-                {existingStoreReview ? (
-                  <Pressable
-                    onPress={handleDeleteStoreReview}
-                    disabled={submittingReview || deletingReview}
-                    accessibilityRole="button"
-                    accessibilityLabel="Delete your review"
-                    style={({ pressed }) => [
-                      s.reviewDeleteBtn,
-                      (submittingReview || deletingReview) && { opacity: 0.5 },
-                      pressed && { opacity: 0.8 },
-                    ]}>
-                    {deletingReview ? (
-                      <ActivityIndicator color={ui.danger} size="small" />
-                    ) : (
-                      <>
-                        <Ionicons name="trash-outline" size={18} color={ui.danger} />
-                        <Text style={s.reviewDeleteBtnText}>Delete</Text>
-                      </>
-                    )}
-                  </Pressable>
-                ) : null}
               </View>
             </View>
           ) : null}
@@ -509,7 +555,26 @@ export default function StoreScreen() {
           {reviews.length === 0 ? (
             <Text style={s.emptyProducts}>No reviews yet.</Text>
           ) : (
-            reviews.map((r) => <ReviewCard key={r.id} review={r} />)
+            <>
+              {/* User's own review pinned at the top with edit/delete icons. */}
+              {existingStoreReview && !editingMyReview ? (
+                <ReviewCard
+                  review={existingStoreReview}
+                  onEdit={() => {
+                    setReviewRating(existingStoreReview.rating);
+                    setReviewComment(existingStoreReview.comment ?? '');
+                    setEditingMyReview(true);
+                  }}
+                  onDelete={handleDeleteStoreReview}
+                  deleting={deletingReview}
+                />
+              ) : null}
+              {reviews
+                .filter((r) => r.reviewer_id !== user?.id)
+                .map((r) => (
+                  <ReviewCard key={r.id} review={r} />
+                ))}
+            </>
           )}
         </View>
       </ScrollView>
@@ -672,63 +737,82 @@ const s = StyleSheet.create({
   reviewForm: {
     backgroundColor: ui.surface,
     borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-    gap: 12,
+    padding: 12,
+    marginBottom: 14,
+    gap: 10,
   },
   reviewFormTitle: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
     color: ui.text,
+    letterSpacing: 0.1,
   },
   reviewInput: {
     borderWidth: 1,
     borderColor: ui.border,
     borderRadius: 10,
-    padding: 12,
-    fontSize: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    lineHeight: 18,
     color: ui.text,
-    minHeight: 72,
+    minHeight: 56,
     backgroundColor: ui.screenBg,
   },
   reviewFormActions: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: 10,
+    gap: 8,
+  },
+  reviewCancelBtn: {
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: ui.border,
+    backgroundColor: ui.screenBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 38,
+  },
+  reviewCancelBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ui.textMuted,
   },
   reviewSubmitBtn: {
     backgroundColor: ui.accent,
     borderRadius: 10,
-    paddingVertical: 12,
+    paddingVertical: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 38,
   },
   reviewSubmitBtnFlex: {
     flex: 1,
   },
   reviewSubmitBtnText: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  reviewDeleteBtn: {
+  /* === Right column on review cards: stars on top, then optional edit/delete icons === */
+  reviewRightCol: {
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  reviewActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(220, 38, 38, 0.25)',
-    backgroundColor: 'rgba(220, 38, 38, 0.06)',
-    minHeight: 48,
+    gap: 4,
   },
-  reviewDeleteBtnText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: ui.danger,
+  reviewActionIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.04)',
   },
   reviewCard: {
     backgroundColor: ui.surface,
@@ -738,7 +822,7 @@ const s = StyleSheet.create({
   },
   reviewHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 10,
   },
   reviewAvatar: {
