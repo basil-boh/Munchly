@@ -2,7 +2,7 @@ import type { ExpoConfig } from 'expo/config';
 
 const config: ExpoConfig = {
   name: 'Munchly',
-  slug: 'munchly',
+  slug: 'kindra',
   owner: 'basil-boh',
   version: '1.0.0',
   updates: {
