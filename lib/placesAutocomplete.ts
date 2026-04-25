@@ -16,6 +16,28 @@ export function newPlacesSessionToken(): string {
   });
 }
 
+/**
+ * User-visible copy when Places REST returns an error. The app calls the **legacy** Places Web Service
+ * from the device (`place/autocomplete/json`). That is not a browser: “website” key restrictions and
+ * wrong API restrictions both return REQUEST_DENIED even when “Places API” is enabled on the project.
+ */
+export function userFacingPlacesError(err: unknown): string {
+  const m = err instanceof Error ? err.message : String(err);
+  if (/referrer|referer|HTTP referr|website not allowed/i.test(m)) {
+    return 'This Google API key is restricted to websites. The app cannot send a web referrer. In Google Cloud → Credentials → your key → Application restrictions: choose iOS (bundle id) + Android (package + SHA-1), or None for testing—not “HTTP referrers”.';
+  }
+  if (/IP address|This IP/i.test(m)) {
+    return 'This Google API key is restricted to server IP addresses. Use a different key for the app: Application restrictions = iOS + Android, or None for testing.';
+  }
+  if (/REQUEST_DENIED|not valid|API key|not enabled|The provided API key|API key not valid/i.test(m)) {
+    return 'Google blocked address lookup for this key. In Credentials: (1) API restrictions must include “Places API” (legacy web service, not only “Places API (New)”). (2) Application restrictions must not be “HTTP referrers” for mobile—use iOS + Android, or None. (3) Confirm EXPO_PUBLIC_GOOGLE_MAPS_API_KEY in EAS is the key you edited.';
+  }
+  if (/OVER_QUERY|over_query|RESOURCE_EXHAUSTED|quota/i.test(m)) {
+    return 'Too many address lookups. Try again in a moment.';
+  }
+  return 'Could not load address suggestions. Check your connection and try again.';
+}
+
 type AutocompleteResponse = {
   status: string;
   predictions?: {

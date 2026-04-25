@@ -24,7 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PlacesAutocomplete } from "@/components/ui/places-autocomplete";
 import type { PlaceResult } from "@/lib/places";
 import { APIProvider } from "@vis.gl/react-google-maps";
-import { googleMapsKey } from "@/lib/maps";
+import { googleMapsKey, isGoogleMapsConfigured } from "@/lib/maps";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -222,8 +222,7 @@ export default function StoreSettingsPage() {
     );
   }
 
-  return (
-    <APIProvider apiKey={googleMapsKey} libraries={["places"]}>
+  const content = (
     <div className="space-y-6 max-w-3xl">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Store</h1>
@@ -513,6 +512,15 @@ export default function StoreSettingsPage() {
         </CardContent>
       </Card>
     </div>
+  );
+
+  if (!isGoogleMapsConfigured) {
+    return content;
+  }
+
+  return (
+    <APIProvider apiKey={googleMapsKey} libraries={["places"]}>
+      {content}
     </APIProvider>
   );
 }

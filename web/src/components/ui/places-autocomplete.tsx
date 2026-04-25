@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useState,
-  useRef,
-  useEffect,
-  useCallback,
-  useMemo,
-} from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useMapsLibrary } from "@vis.gl/react-google-maps";
 import { Input } from "@/components/ui/input";
 import { googleMapsKey } from "@/lib/maps";
@@ -17,6 +11,8 @@ type Prediction = {
   placeId: string;
   mainText: string;
   secondaryText: string;
+  text: string;
+  placePrediction: google.maps.places.PlacePrediction;
 };
 
 type PlacesAutocompleteProps = {
@@ -43,28 +39,17 @@ export function PlacesAutocomplete({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skipFetchRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const requestIdRef = useRef(0);
   const sessionTokenRef = useRef<
     google.maps.places.AutocompleteSessionToken | null
   >(null);
 
-  const autocompleteService = useMemo(
-    () => (placesLib ? new placesLib.AutocompleteService() : null),
-    [placesLib]
-  );
-
-  const placesService = useMemo(() => {
-    if (!placesLib || typeof document === "undefined") return null;
-    return new placesLib.PlacesService(document.createElement("div"));
-  }, [placesLib]);
-
-  // Create a fresh session token whenever the library is ready
   useEffect(() => {
     if (placesLib && !sessionTokenRef.current) {
       sessionTokenRef.current = new placesLib.AutocompleteSessionToken();
     }
   }, [placesLib]);
 
-  // Close dropdown on outside click
   useEffect(() => {
     function handleClick(e: MouseEvent) {
       if (
@@ -74,82 +59,121 @@ export function PlacesAutocomplete({
         setOpen(false);
       }
     }
+
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
+
   const fetchPredictions = useCallback(
-    (input: string) => {
-      if (!autocompleteService || input.trim().length < 2) {
+    async (input: string) => {
+      const query = input.trim();
+      const requestId = ++requestIdRef.current;
+
+      if (!placesLib || query.length < 2) {
+        setLoading(false);
         setPredictions([]);
+        setOpen(false);
         return;
       }
+
       setLoading(true);
-      autocompleteService.getPlacePredictions(
-        {
-          input: input.trim(),
-          sessionToken: sessionTokenRef.current ?? undefined,
-          componentRestrictions: country ? { country } : undefined,
-        },
-        (results, status) => {
+
+      try {
+        const { suggestions } =
+          await placesLib.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+            input: query,
+            includedRegionCodes: country ? [country.toUpperCase()] : undefined,
+            region: country || undefined,
+            sessionToken: sessionTokenRef.current ?? undefined,
+          });
+
+        if (requestId !== requestIdRef.current) return;
+
+        const mapped = suggestions
+          .map((suggestion) => {
+            const placePrediction = suggestion.placePrediction;
+            if (!placePrediction) return null;
+
+            return {
+              placeId: placePrediction.placeId,
+              mainText:
+                placePrediction.mainText?.text ?? placePrediction.text.text,
+              secondaryText: placePrediction.secondaryText?.text ?? "",
+              text: placePrediction.text.text,
+              placePrediction,
+            };
+          })
+          .filter((item): item is Prediction => item != null);
+
+        setPredictions(mapped);
+        setOpen(mapped.length > 0);
+      } catch {
+        if (requestId !== requestIdRef.current) return;
+        setPredictions([]);
+        setOpen(false);
+      } finally {
+        if (requestId === requestIdRef.current) {
           setLoading(false);
-          if (
-            status !== google.maps.places.PlacesServiceStatus.OK ||
-            !results
-          ) {
-            setPredictions([]);
-            setOpen(false);
-            return;
-          }
-          const mapped = results.map((r) => ({
-            placeId: r.place_id,
-            mainText: r.structured_formatting?.main_text ?? r.description,
-            secondaryText: r.structured_formatting?.secondary_text ?? "",
-          }));
-          setPredictions(mapped);
-          setOpen(mapped.length > 0);
         }
-      );
+      }
     },
-    [autocompleteService, country]
+    [placesLib, country]
   );
 
-  function handleInputChange(text: string) {
-    onChange(text);
-    onPlaceSelected(null);
+  const handleInputChange = useCallback(
+    (text: string) => {
+      onChange(text);
+      onPlaceSelected(null);
 
-    if (skipFetchRef.current) {
-      skipFetchRef.current = false;
-      return;
-    }
+      if (skipFetchRef.current) {
+        skipFetchRef.current = false;
+        return;
+      }
 
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => fetchPredictions(text), 350);
-  }
+      if (debounceRef.current) clearTimeout(debounceRef.current);
 
-  function handleSelect(prediction: Prediction) {
-    if (!placesService) return;
-    setOpen(false);
-    setPredictions([]);
-    skipFetchRef.current = true;
+      if (text.trim().length < 2) {
+        requestIdRef.current += 1;
+        setLoading(false);
+        setPredictions([]);
+        setOpen(false);
+        return;
+      }
 
-    placesService.getDetails(
-      {
-        placeId: prediction.placeId,
-        sessionToken: sessionTokenRef.current ?? undefined,
-        fields: ["geometry.location", "formatted_address"],
-      },
-      (result, status) => {
-        if (
-          status !== google.maps.places.PlacesServiceStatus.OK ||
-          !result?.geometry?.location
-        ) {
-          onChange(prediction.mainText);
-          onPlaceSelected(null);
-          return;
+      debounceRef.current = setTimeout(() => {
+        void fetchPredictions(text);
+      }, 350);
+    },
+    [fetchPredictions, onChange, onPlaceSelected]
+  );
+
+  const handleSelect = useCallback(
+    async (prediction: Prediction) => {
+      if (!placesLib) return;
+
+      setOpen(false);
+      setPredictions([]);
+      setLoading(true);
+      skipFetchRef.current = true;
+
+      try {
+        const place = prediction.placePrediction.toPlace();
+        await place.fetchFields({
+          fields: ["formattedAddress", "location"],
+        });
+
+        const loc = place.location;
+        if (!loc) {
+          throw new Error("Missing place coordinates");
         }
-        const loc = result.geometry.location;
-        const formatted = result.formatted_address ?? prediction.mainText;
+
+        const formatted = place.formattedAddress ?? prediction.text;
         onChange(formatted);
         onPlaceSelected({
           formattedAddress: formatted,
@@ -157,14 +181,17 @@ export function PlacesAutocomplete({
           lng: loc.lng(),
           placeId: prediction.placeId,
         });
-        // Rotate session token after a selection (billing grouping)
-        if (placesLib) {
-          sessionTokenRef.current =
-            new placesLib.AutocompleteSessionToken();
-        }
+
+        sessionTokenRef.current = new placesLib.AutocompleteSessionToken();
+      } catch {
+        onChange(prediction.text);
+        onPlaceSelected(null);
+      } finally {
+        setLoading(false);
       }
-    );
-  }
+    },
+    [onChange, onPlaceSelected, placesLib]
+  );
 
   if (!googleMapsKey) {
     return (
@@ -186,27 +213,25 @@ export function PlacesAutocomplete({
         id={id}
         value={value}
         onChange={(e) => handleInputChange(e.target.value)}
-        onFocus={() => predictions.length > 0 && setOpen(true)}
+        onFocus={() => (predictions.length > 0 || loading) && setOpen(true)}
         placeholder={placeholder}
         autoComplete="off"
       />
 
-      {open && predictions.length > 0 && (
-        <div className="absolute z-50 mt-1 w-full rounded-lg border border-border bg-popover shadow-lg overflow-hidden">
+      {open && (predictions.length > 0 || loading) && (
+        <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
           {predictions.map((p) => (
             <button
               key={p.placeId}
               type="button"
-              className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left hover:bg-accent transition-colors cursor-pointer"
-              onClick={() => handleSelect(p)}
+              className="flex w-full cursor-pointer items-start gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-accent"
+              onClick={() => void handleSelect(p)}
             >
-              <MapPin className="h-4 w-4 text-muted shrink-0 mt-0.5" />
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
               <div className="min-w-0">
-                <p className="text-sm font-medium truncate">
-                  {p.mainText}
-                </p>
+                <p className="truncate text-sm font-medium">{p.mainText}</p>
                 {p.secondaryText && (
-                  <p className="text-xs text-muted truncate">
+                  <p className="truncate text-xs text-muted">
                     {p.secondaryText}
                   </p>
                 )}
@@ -214,9 +239,7 @@ export function PlacesAutocomplete({
             </button>
           ))}
           {loading && (
-            <div className="px-3 py-2 text-xs text-muted">
-              Searching...
-            </div>
+            <div className="px-3 py-2 text-xs text-muted">Searching...</div>
           )}
         </div>
       )}

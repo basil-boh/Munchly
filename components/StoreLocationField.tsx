@@ -14,6 +14,7 @@ import {
   fetchPlacePredictions,
   newPlacesSessionToken,
   type PlacePrediction,
+  userFacingPlacesError,
 } from '@/lib/placesAutocomplete';
 
 export type StoreLocationResolved = {
@@ -56,6 +57,7 @@ export function StoreLocationField({
   const [predictions, setPredictions] = useState<PlacePrediction[]>([]);
   const [predicting, setPredicting] = useState(false);
   const [resolving, setResolving] = useState(false);
+  const [predictionError, setPredictionError] = useState<string | null>(null);
 
   const refreshSession = useCallback(() => {
     sessionTokenRef.current = newPlacesSessionToken();
@@ -64,6 +66,7 @@ export function StoreLocationField({
   useEffect(() => {
     if (!apiKey) {
       setPredictions([]);
+      setPredictionError(null);
       return;
     }
     if (skipPredictRef.current) {
@@ -74,6 +77,7 @@ export function StoreLocationField({
     const q = value.trim();
     if (q.length < 2) {
       setPredictions([]);
+      setPredictionError(null);
       return;
     }
 
@@ -83,8 +87,13 @@ export function StoreLocationField({
         try {
           const preds = await fetchPlacePredictions(q, apiKey, sessionTokenRef.current, { country: 'sg' });
           setPredictions(preds);
-        } catch {
+          setPredictionError(null);
+        } catch (e) {
           setPredictions([]);
+          setPredictionError(userFacingPlacesError(e));
+          if (__DEV__) {
+            console.warn('[StoreLocationField] Places autocomplete', e);
+          }
         } finally {
           setPredicting(false);
         }
@@ -129,6 +138,7 @@ export function StoreLocationField({
   const onType = useCallback(
     (t: string) => {
       onPlaceResolved(null);
+      setPredictionError(null);
       onChangeText(t);
     },
     [onChangeText, onPlaceResolved]
@@ -160,6 +170,11 @@ export function StoreLocationField({
       {!hasKey ? (
         <Text style={[styles.hint, { color: colors.muted }]}>
           Add EXPO_PUBLIC_GOOGLE_MAPS_API_KEY (Places enabled) for address suggestions.
+        </Text>
+      ) : null}
+      {hasKey && predictionError ? (
+        <Text style={[styles.hint, { color: colors.muted }]} accessibilityLiveRegion="polite">
+          {predictionError}
         </Text>
       ) : null}
       {hasKey && predictions.length > 0 ? (
@@ -228,6 +243,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
     maxHeight: 220,
+    zIndex: 20,
+    elevation: 6,
   },
   row: {
     paddingVertical: 10,

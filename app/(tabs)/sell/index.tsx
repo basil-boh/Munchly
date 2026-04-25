@@ -812,18 +812,22 @@ export default function SellScreen() {
       <Modal visible={editStoreModal} transparent animationType="fade" onRequestClose={() => setEditStoreModal(false)}>
         <View style={styles.modalRoot}>
           <Pressable style={styles.modalBackdrop} onPress={() => setEditStoreModal(false)} accessibilityLabel="Close" />
-          <View
-            style={[
-              styles.editStoreModalLayer,
-              { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 8) },
-            ]}
-            pointerEvents="box-none">
+          <KeyboardAvoidingView
+            style={styles.editStoreModalKeyboardAvoid}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
+            <View
+              style={[
+                styles.editStoreModalLayer,
+                { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 8) },
+              ]}
+              pointerEvents="box-none">
             <RNScrollView
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               style={styles.editStoreModalScrollView}
               showsVerticalScrollIndicator={false}
-              {...(Platform.OS === 'ios' ? { automaticallyAdjustKeyboardInsets: true } : {})}
+              nestedScrollEnabled
               contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
               contentContainerStyle={styles.editStoreModalScroll}>
               <View style={styles.modalCard}>
@@ -996,7 +1000,8 @@ export default function SellScreen() {
                 </Pressable>
               </View>
             </RNScrollView>
-          </View>
+            </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
 
@@ -2750,6 +2755,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  editStoreModalKeyboardAvoid: {
+    flex: 1,
   },
   editStoreModalLayer: {
     flex: 1,

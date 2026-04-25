@@ -31,6 +31,8 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'com.basil.munchly.app.mobile',
+    /** Lets the form scroll so the address dropdown stays above the software keyboard. */
+    softwareKeyboardLayoutMode: 'resize',
     config: {
       googleMaps: {
         apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY ?? '',
