@@ -7,7 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -141,6 +141,143 @@ function StepHeader({ step, title }: { step: number; title: string }) {
   );
 }
 
+type OnbStepStatus = 'pending' | 'current' | 'complete' | 'loading' | 'skipped';
+
+type OnbStepCta = {
+  label: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  onPress: () => void;
+  variant?: 'primary' | 'ghost';
+  loading?: boolean;
+  disabled?: boolean;
+};
+
+function OnbStepCard({
+  number,
+  title,
+  status,
+  description,
+  completeLabel,
+  currentLabel,
+  pendingLabel,
+  cta,
+  isLast,
+}: {
+  number: number;
+  title: string;
+  status: OnbStepStatus;
+  description: string;
+  completeLabel: string;
+  currentLabel: string;
+  pendingLabel: string;
+  cta?: OnbStepCta | null;
+  isLast?: boolean;
+}) {
+  const statusPill = (() => {
+    switch (status) {
+      case 'complete':
+        return { label: completeLabel, style: styles.onbPillComplete, textStyle: styles.onbPillTextComplete };
+      case 'current':
+        return { label: currentLabel, style: styles.onbPillCurrent, textStyle: styles.onbPillTextCurrent };
+      case 'loading':
+        return { label: 'Checking…', style: styles.onbPillPending, textStyle: styles.onbPillTextPending };
+      case 'skipped':
+        return { label: 'Skipped', style: styles.onbPillPending, textStyle: styles.onbPillTextPending };
+      default:
+        return { label: pendingLabel, style: styles.onbPillPending, textStyle: styles.onbPillTextPending };
+    }
+  })();
+
+  const numberCircleStyle = [
+    styles.onbStepCircle,
+    status === 'complete' && styles.onbStepCircleComplete,
+    status === 'current' && styles.onbStepCircleCurrent,
+    status === 'pending' && styles.onbStepCirclePending,
+    status === 'loading' && styles.onbStepCirclePending,
+    status === 'skipped' && styles.onbStepCirclePending,
+  ];
+
+  return (
+    <View style={[styles.onbStepRow, isLast && styles.onbStepRowLast]}>
+      <View style={styles.onbStepRail}>
+        <View style={numberCircleStyle}>
+          {status === 'complete' ? (
+            <Ionicons name="checkmark" size={18} color="#FFFFFF" />
+          ) : status === 'loading' ? (
+            <ActivityIndicator size="small" color={sell.primary} />
+          ) : status === 'skipped' ? (
+            <Ionicons name="remove" size={16} color={sell.muted} />
+          ) : (
+            <GSText
+              style={[
+                styles.onbStepCircleNum,
+                status === 'current' && styles.onbStepCircleNumCurrent,
+              ]}>
+              {number}
+            </GSText>
+          )}
+        </View>
+        {!isLast ? (
+          <View
+            style={[
+              styles.onbStepConnector,
+              status === 'complete' && styles.onbStepConnectorComplete,
+            ]}
+          />
+        ) : null}
+      </View>
+
+      <View style={styles.onbStepBody}>
+        <View style={styles.onbStepTitleRow}>
+          <GSText
+            style={[
+              styles.onbStepTitle,
+              (status === 'pending' || status === 'skipped') && styles.onbStepTitleMuted,
+            ]}
+            numberOfLines={1}>
+            {title}
+          </GSText>
+          <View style={[styles.onbPill, statusPill.style]}>
+            <GSText style={[styles.onbPillText, statusPill.textStyle]}>{statusPill.label}</GSText>
+          </View>
+        </View>
+        <GSText style={styles.onbStepDescription}>{description}</GSText>
+        {cta ? (
+          <Pressable
+            onPress={cta.onPress}
+            disabled={cta.disabled}
+            accessibilityRole="button"
+            accessibilityLabel={cta.label}
+            style={({ pressed }) => [
+              styles.onbCtaBtn,
+              cta.variant === 'ghost' ? styles.onbCtaBtnGhost : styles.onbCtaBtnPrimary,
+              pressed && !cta.disabled && { opacity: 0.88 },
+              cta.disabled && { opacity: 0.6 },
+            ]}>
+            {cta.loading ? (
+              <ActivityIndicator size="small" color={cta.variant === 'ghost' ? sell.primary : '#FFFFFF'} />
+            ) : null}
+            <GSText
+              style={[
+                styles.onbCtaBtnText,
+                cta.variant === 'ghost' ? styles.onbCtaBtnTextGhost : styles.onbCtaBtnTextPrimary,
+              ]}>
+              {cta.label}
+            </GSText>
+            {!cta.loading && cta.icon ? (
+              <Ionicons
+                name={cta.icon}
+                size={16}
+                color={cta.variant === 'ghost' ? sell.primary : '#FFFFFF'}
+              />
+            ) : null}
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 export default function SellScreen() {
   const { user, configured, signIn, signUp, signInWithGoogle, signInWithApple } = useAuth();
   const router = useRouter();
@@ -198,6 +335,7 @@ export default function SellScreen() {
   const [stripeStatus, setStripeStatus] = useState<StripeAccountStatus | null>(null);
   const [stripeLoading, setStripeLoading] = useState(false);
   const [stripeOnboarding, setStripeOnboarding] = useState(false);
+  const [stripeAccountCreating, setStripeAccountCreating] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [appleBusy, setAppleBusy] = useState(false);
   const [authEmail, setAuthEmail] = useState('');
@@ -368,6 +506,42 @@ export default function SellScreen() {
   const stripeStatusResolved = stripeStatus !== null || !myStore?.stripe_account_id;
   const needsPaymentSetup = stripeStatusResolved && !paymentSetupComplete;
 
+  /** Active listing count drives Step 3 of the onboarding tracker. */
+  const hasFirstListing = (activeListingCount ?? 0) > 0;
+  /**
+   * If `EXPO_PUBLIC_STRIPE_API_URL` isn't set we don't gate the seller on it, but we still
+   * surface it as a step so the UI doesn't silently skip — it gets a "Skipped" sub-state.
+   */
+  const stripeStepDone = !isStripeConfigured ? true : paymentSetupComplete;
+  const stepStoreDone = myStore !== null;
+  const stepListingDone = stepStoreDone && hasFirstListing;
+  const completedStepCount = (stepStoreDone ? 1 : 0) + (stripeStepDone ? 1 : 0) + (stepListingDone ? 1 : 0);
+  const onboardingComplete = stepStoreDone && stripeStepDone && stepListingDone;
+  /** First incomplete step in 1→3 order; used to highlight the active card. */
+  const currentStepKey: 'store' | 'stripe' | 'listing' | null = !stepStoreDone
+    ? 'store'
+    : !stripeStepDone
+      ? 'stripe'
+      : !stepListingDone
+        ? 'listing'
+        : null;
+  /**
+   * Right after `Save store`, the Stripe Connect account is created in the background
+   * (see saveStore). Until `myStore.stripe_account_id` is filled in, the user can't open
+   * the onboarding link, so we show a loading state on Step 2 instead of a dead CTA.
+   */
+  const stripeAccountProvisioning = isStripeConfigured && stripeAccountCreating;
+  const stripeStatusFetching =
+    isStripeConfigured && !!myStore?.stripe_account_id && stripeLoading && !stripeStatus;
+
+  const scrollViewRef = useRef<any>(null);
+  const storeFormYRef = useRef(0);
+  const listingFormYRef = useRef(0);
+
+  const scrollToY = useCallback((y: number) => {
+    scrollViewRef.current?.scrollTo?.({ y: Math.max(0, y - 16), animated: true });
+  }, []);
+
   async function pickFromLibrary() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
@@ -467,20 +641,8 @@ export default function SellScreen() {
         phone: storePhone.trim(),
       });
 
-      // Create a Stripe connected account for the new seller.
-      if (isStripeConfigured) {
-        try {
-          const { account } = await createStripeAccount(
-            storeName.trim(),
-            user.email ?? 'seller@example.com',
-          );
-          await updateStoreStripeAccountId(created.id, account.id);
-          created.stripe_account_id = account.id;
-        } catch (stripeErr) {
-          console.warn('[Sell] Stripe account creation failed:', stripeErr);
-        }
-      }
-
+      const nameForStripe = storeName.trim();
+      const emailForStripe = user.email ?? 'seller@example.com';
       setMyStore(created);
       setStoreName('');
       setStoreDescription('');
@@ -494,6 +656,12 @@ export default function SellScreen() {
       setStorePhone('');
       setStoreSaveSuccess(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+      // Do not block save-store UX on the Connect backend: if the Stripe API URL is wrong or
+      // the request hangs, the user would otherwise spin forever even though the store row exists.
+      if (isStripeConfigured) {
+        void ensureStripeAccount(created);
+      }
     } catch (e) {
       Alert.alert('Could not create store', e instanceof Error ? e.message : 'Try again.');
     } finally {
@@ -547,6 +715,28 @@ export default function SellScreen() {
     }
   }
 
+  /** Background-only: silently provision a Connect account right after `saveStore`. */
+  async function ensureStripeAccount(storeForAccount: Store) {
+    if (!isStripeConfigured || !user || storeForAccount.stripe_account_id) return;
+    setStripeAccountCreating(true);
+    try {
+      const { account } = await createStripeAccount(
+        storeForAccount.name,
+        user.email ?? 'seller@example.com',
+      );
+      await updateStoreStripeAccountId(storeForAccount.id, account.id);
+      setMyStore((current) =>
+        current?.id === storeForAccount.id
+          ? { ...current, stripe_account_id: account.id }
+          : current,
+      );
+    } catch (stripeErr) {
+      console.warn('[Sell] Stripe account creation failed:', stripeErr);
+    } finally {
+      setStripeAccountCreating(false);
+    }
+  }
+
   async function startStripeOnboarding() {
     if (!myStore?.stripe_account_id) return;
     setStripeOnboarding(true);
@@ -557,6 +747,61 @@ export default function SellScreen() {
       void loadStripeStatus(myStore.stripe_account_id);
     } catch (e) {
       Alert.alert('Onboarding error', e instanceof Error ? e.message : 'Try again.');
+    } finally {
+      setStripeOnboarding(false);
+    }
+  }
+
+  /**
+   * Click-path for the "Connect with Stripe" CTA. Linear flow: ensure an account
+   * exists, fetch the onboarding link, open the in-app browser. Single try/catch —
+   * any failure surfaces as an Alert. State writes are deferred to *after* the
+   * browser opens so a mid-flow re-render can't disrupt the click handler.
+   */
+  async function connectStripe(storeForAccount: Store) {
+    console.log('[connectStripe] tapped', {
+      hasStripeUrl: isStripeConfigured,
+      hasUser: !!user,
+      storeId: storeForAccount.id,
+      existingAccountId: storeForAccount.stripe_account_id,
+    });
+    if (!isStripeConfigured || !user) {
+      Alert.alert('Stripe unavailable', 'Payments are not configured for this build.');
+      return;
+    }
+    setStripeOnboarding(true);
+    try {
+      let accountId = storeForAccount.stripe_account_id;
+      if (!accountId) {
+        console.log('[connectStripe] creating account…');
+        const { account } = await createStripeAccount(
+          storeForAccount.name,
+          user.email ?? 'seller@example.com',
+        );
+        accountId = account.id;
+        console.log('[connectStripe] account created:', accountId);
+        await updateStoreStripeAccountId(storeForAccount.id, accountId);
+      }
+      console.log('[connectStripe] requesting onboarding link for', accountId);
+      const { url } = await createStripeAccountLink(accountId);
+      console.log('[connectStripe] got URL:', url);
+      if (!url) throw new Error('Stripe did not return an onboarding URL.');
+      console.log('[connectStripe] opening browser…');
+      const result = await WebBrowser.openBrowserAsync(url);
+      console.log('[connectStripe] browser result:', result);
+      const persistedAccountId = accountId;
+      setMyStore((current) =>
+        current?.id === storeForAccount.id && current.stripe_account_id !== persistedAccountId
+          ? { ...current, stripe_account_id: persistedAccountId }
+          : current,
+      );
+      void loadStripeStatus(persistedAccountId);
+    } catch (e) {
+      console.warn('[Sell] connectStripe failed:', e);
+      Alert.alert(
+        'Could not open Stripe',
+        e instanceof Error ? e.message : 'Try again.',
+      );
     } finally {
       setStripeOnboarding(false);
     }
@@ -1008,6 +1253,7 @@ export default function SellScreen() {
       <View style={styles.sellScrollShell}>
         <View style={styles.sellOverscrollTop} pointerEvents="none" />
         <ScrollView
+          ref={scrollViewRef as any}
           flex={1}
           style={styles.scrollRoot}
           keyboardShouldPersistTaps="handled"
@@ -1143,13 +1389,189 @@ export default function SellScreen() {
           </View>
         ) : null}
 
-        {storeSaveSuccess && showListingFlow ? (
+        {storeSaveSuccess ? (
           <View style={styles.successBanner}>
             <Ionicons name="checkmark-circle" size={24} color="#15803D" />
             <View style={styles.successBannerTextCol}>
-              <GSText style={styles.successBannerTitle}>Store created</GSText>
-              <GSText style={styles.successBannerBody}>You can now list your first product below.</GSText>
+              <GSText style={styles.successBannerTitle}>Store saved successfully</GSText>
+              <GSText style={styles.successBannerBody}>
+                {isStripeConfigured
+                  ? "Next: connect Stripe so buyers can check out."
+                  : 'You can now publish your first listing below.'}
+              </GSText>
             </View>
+          </View>
+        ) : null}
+
+        {!storeLoading && !onboardingComplete ? (
+          <View style={styles.onbCard}>
+            <View style={styles.onbHeader}>
+              <View style={styles.onbHeaderText}>
+                <GSText style={styles.onbEyebrow}>GET SET UP</GSText>
+                <GSText style={styles.onbTitle}>3 simple steps to start selling</GSText>
+                <GSText style={styles.onbSubtitle}>
+                  {completedStepCount === 0
+                    ? "Let's open your storefront, take payments, and publish your first listing."
+                    : completedStepCount === 3
+                      ? "You're all set — happy selling!"
+                      : `You're ${completedStepCount}/3 of the way there — keep going!`}
+                </GSText>
+              </View>
+              <View style={styles.onbProgressPill}>
+                <GSText style={styles.onbProgressPillText}>{completedStepCount}/3</GSText>
+              </View>
+            </View>
+
+            <View style={styles.onbProgressTrack}>
+              <View
+                style={[
+                  styles.onbProgressFill,
+                  { width: `${Math.round((completedStepCount / 3) * 100)}%` },
+                ]}
+              />
+            </View>
+
+            {/* Step 1 — Store details */}
+            <OnbStepCard
+              number={1}
+              title="Store details"
+              status={stepStoreDone ? 'complete' : currentStepKey === 'store' ? 'current' : 'pending'}
+              completeLabel="Storefront ready"
+              currentLabel="Tell buyers about your craft"
+              pendingLabel="Up next"
+              description={
+                stepStoreDone
+                  ? `${myStore?.name ?? 'Your store'} is live${myStore?.location ? ` · ${myStore.location}` : ''}.`
+                  : 'Add your name, photo, location and contact info so buyers know who they\'re ordering from.'
+              }
+              cta={
+                stepStoreDone
+                  ? {
+                      label: 'Edit store',
+                      icon: 'create-outline',
+                      onPress: () => setEditStoreModal(true),
+                      variant: 'ghost',
+                    }
+                  : currentStepKey === 'store'
+                    ? {
+                        label: 'Set up store',
+                        icon: 'arrow-down',
+                        onPress: () => scrollToY(storeFormYRef.current),
+                        variant: 'primary',
+                      }
+                    : null
+              }
+            />
+
+            {/* Step 2 — Stripe Setup */}
+            <OnbStepCard
+              number={2}
+              title="Set up payments"
+              status={
+                !isStripeConfigured
+                  ? 'skipped'
+                  : !stepStoreDone
+                    ? 'pending'
+                    : paymentSetupComplete
+                      ? 'complete'
+                      : stripeAccountProvisioning || stripeStatusFetching
+                        ? 'loading'
+                        : currentStepKey === 'stripe'
+                          ? 'current'
+                          : 'pending'
+              }
+              completeLabel="Stripe connected"
+              currentLabel={
+                stripeAccountProvisioning
+                  ? 'Setting up'
+                  : stripeStatus?.onboardingComplete && !stripeStatus.readyToReceivePayments
+                    ? 'Stripe is reviewing'
+                    : 'Action needed'
+              }
+              pendingLabel={stepStoreDone ? 'Up next' : 'Locked'}
+              description={
+                !isStripeConfigured
+                  ? 'Stripe is not configured for this build, so payouts will be skipped.'
+                  : !stepStoreDone
+                    ? 'Save your store details first to unlock payments.'
+                    : stripeAccountProvisioning
+                      ? 'Creating your Stripe Connect account in the background — this only takes a moment.'
+                      : paymentSetupComplete
+                        ? 'You can receive payouts directly to your bank.'
+                        : stripeStatus?.onboardingComplete
+                          ? "Stripe is reviewing your account — we'll notify you when it's ready."
+                          : "Powered by Stripe Connect — buyers can't check out without it."
+              }
+              cta={
+                isStripeConfigured && stepStoreDone && myStore && !paymentSetupComplete
+                  ? stripeAccountProvisioning
+                    ? {
+                        label: 'Setting up Stripe…',
+                        onPress: () => {},
+                        variant: 'ghost',
+                        loading: true,
+                        disabled: true,
+                      }
+                    : !myStore.stripe_account_id
+                      ? {
+                          label: stripeOnboarding ? 'Opening Stripe…' : 'Connect with Stripe',
+                          icon: 'arrow-forward',
+                          onPress: () => void connectStripe(myStore),
+                          variant: currentStepKey === 'stripe' ? 'primary' : 'ghost',
+                          loading: stripeOnboarding,
+                          disabled: stripeOnboarding,
+                        }
+                      : {
+                          label: stripeOnboarding
+                            ? 'Opening Stripe…'
+                            : stripeStatus?.onboardingComplete
+                              ? 'View Stripe dashboard'
+                              : 'Continue Stripe setup',
+                          icon: 'arrow-forward',
+                          onPress: () => void startStripeOnboarding(),
+                          variant: currentStepKey === 'stripe' ? 'primary' : 'ghost',
+                          loading: stripeOnboarding,
+                          disabled: stripeOnboarding,
+                        }
+                  : null
+              }
+            />
+
+            {/* Step 3 — First listing */}
+            <OnbStepCard
+              number={3}
+              title="Add your first listing"
+              status={
+                stepListingDone
+                  ? 'complete'
+                  : currentStepKey === 'listing'
+                    ? 'current'
+                    : 'pending'
+              }
+              completeLabel="First listing live"
+              currentLabel="One last thing"
+              pendingLabel={stepStoreDone && stripeStepDone ? 'Up next' : 'Locked'}
+              description={
+                stepListingDone
+                  ? `${activeListingCount} active listing${(activeListingCount ?? 0) === 1 ? '' : 's'} on Munchly.`
+                  : !stepStoreDone
+                    ? 'Save your store details first to publish your first dish.'
+                    : !stripeStepDone
+                      ? 'Connect Stripe so buyers can check out — then publish your first dish.'
+                      : 'Publish a dish so buyers can discover and order from you.'
+              }
+              isLast
+              cta={
+                stepStoreDone && stripeStepDone && !stepListingDone
+                  ? {
+                      label: 'Add a listing',
+                      icon: 'arrow-down',
+                      onPress: () => scrollToY(listingFormYRef.current),
+                      variant: currentStepKey === 'listing' ? 'primary' : 'ghost',
+                    }
+                  : null
+              }
+            />
           </View>
         ) : null}
 
@@ -1183,84 +1605,23 @@ export default function SellScreen() {
                 <Ionicons name="create-outline" size={15} color={sell.primary} />
               </Pressable>
             </View>
-
-            {isStripeConfigured && myStore.stripe_account_id ? (
-              <View style={[
-                styles.stripeCard,
-                stripeStatus?.readyToReceivePayments && styles.stripeCardActive,
-              ]}>
-                <View style={styles.stripeCardHeader}>
-                  <View style={[
-                    styles.stripeIconCircle,
-                    stripeStatus?.readyToReceivePayments && styles.stripeIconCircleActive,
-                  ]}>
-                    <Ionicons
-                      name={stripeStatus?.readyToReceivePayments ? 'shield-checkmark' : 'card-outline'}
-                      size={18}
-                      color={stripeStatus?.readyToReceivePayments ? '#15803D' : sell.primary}
-                    />
-                  </View>
-                  <View style={styles.stripeHeaderText}>
-                    <GSText style={styles.stripeCardTitle}>Payment Setup</GSText>
-                    <GSText style={styles.stripeCardSubtitle}>
-                      {stripeStatus?.readyToReceivePayments
-                        ? 'Stripe connected'
-                        : 'Powered by Stripe Connect'}
-                    </GSText>
-                  </View>
-                </View>
-
-                {stripeLoading ? (
-                  <ActivityIndicator size="small" color={sell.primary} style={{ paddingVertical: 8 }} />
-                ) : stripeStatus?.readyToReceivePayments ? (
-                  <View style={styles.stripeStatusRow}>
-                    <View style={[styles.stripeStatusDot, styles.stripeStatusDotActive]} />
-                    <GSText style={styles.stripeStatusText}>Payments active — ready to sell</GSText>
-                  </View>
-                ) : stripeStatus?.onboardingComplete ? (
-                  <View style={styles.stripeStatusRow}>
-                    <View style={[styles.stripeStatusDot, styles.stripeStatusDotPending]} />
-                    <GSText style={styles.stripeStatusText}>
-                      Onboarding complete — Stripe is reviewing your account
-                    </GSText>
-                  </View>
-                ) : (
-                  <>
-                    <View style={styles.stripeStatusRow}>
-                      <View style={[styles.stripeStatusDot, styles.stripeStatusDotNeeded]} />
-                      <GSText style={styles.stripeStatusText}>
-                        Complete Stripe setup to receive payments
-                      </GSText>
-                    </View>
-                    <Pressable
-                      onPress={() => void startStripeOnboarding()}
-                      disabled={stripeOnboarding}
-                      style={({ pressed }) => [
-                        styles.stripeOnboardBtn,
-                        pressed && !stripeOnboarding && { opacity: 0.9 },
-                      ]}
-                      accessibilityRole="button">
-                      {stripeOnboarding ? (
-                        <ActivityIndicator color="#FFFFFF" size="small" />
-                      ) : (
-                        <>
-                          <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-                          <GSText style={styles.stripeOnboardBtnText}>
-                            Complete payment setup
-                          </GSText>
-                        </>
-                      )}
-                    </Pressable>
-                  </>
-                )}
-              </View>
-            ) : null}
           </>
         ) : null}
 
         {showStoreSetupOnly ? (
-          <>
-            <StepHeader step={1} title="Store Profile" />
+          <View
+            onLayout={(e) => {
+              storeFormYRef.current = e.nativeEvent.layout.y;
+            }}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionHeaderTextCol}>
+                <GSText style={styles.sectionEyebrow}>STEP 1 OF 3</GSText>
+                <GSText style={styles.sectionHeading}>Store profile</GSText>
+                <GSText style={styles.sectionSubheading}>
+                  Tell buyers about your craft. You can edit any of this later.
+                </GSText>
+              </View>
+            </View>
             <View style={styles.formCard}>
               <View style={styles.fieldBlock}>
                 <FieldLabel>Store Name</FieldLabel>
@@ -1428,14 +1789,27 @@ export default function SellScreen() {
                 You can edit your store details anytime from this screen after your store is created.
               </GSText>
             </View>
-          </>
+          </View>
         ) : null}
 
-        {showListingFlow ? (
-          <>
+        {showListingFlow && stripeStepDone ? (
+          <View
+            onLayout={(e) => {
+              listingFormYRef.current = e.nativeEvent.layout.y;
+            }}>
             <View style={styles.sectionGap} />
 
-            <StepHeader step={1} title="Upload your product" />
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionHeaderTextCol}>
+                <GSText style={styles.sectionEyebrow}>
+                  {stepListingDone ? 'NEW LISTING' : 'STEP 3 OF 3'}
+                </GSText>
+                <GSText style={styles.sectionHeading}>Upload your product</GSText>
+                <GSText style={styles.sectionSubheading}>
+                  Add photos, set a price, and choose how buyers can pick it up.
+                </GSText>
+              </View>
+            </View>
             <View style={styles.formCard}>
               <Pressable
                 onPress={() => void pickFromLibrary()}
@@ -1784,7 +2158,7 @@ export default function SellScreen() {
                 anytime.
               </GSText>
             </View>
-          </>
+          </View>
         ) : null}
         </View>
       </ScrollView>
@@ -2042,6 +2416,254 @@ const styles = StyleSheet.create({
   },
   sectionGap: {
     height: 32,
+  },
+  /* === Onboarding tracker (3 simple steps to start selling) === */
+  onbCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: sell.border,
+    borderRadius: 24,
+    padding: 22,
+    marginBottom: 28,
+    gap: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 3,
+    alignSelf: 'stretch',
+  },
+  onbHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  onbHeaderText: {
+    flex: 1,
+    gap: 4,
+  },
+  onbEyebrow: {
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+    color: sell.primary,
+  },
+  onbTitle: {
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    color: sell.headline,
+  },
+  onbSubtitle: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: sell.muted,
+    marginTop: 2,
+  },
+  onbProgressPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(242, 107, 56, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 107, 56, 0.18)',
+  },
+  onbProgressPillText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: sell.primary,
+    letterSpacing: 0.3,
+  },
+  onbProgressTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(242, 107, 56, 0.12)',
+    overflow: 'hidden',
+  },
+  onbProgressFill: {
+    height: '100%',
+    backgroundColor: sell.primary,
+    borderRadius: 999,
+  },
+  onbStepRow: {
+    flexDirection: 'row',
+    gap: 14,
+  },
+  onbStepRowLast: {
+    paddingBottom: 0,
+  },
+  onbStepRail: {
+    alignItems: 'center',
+    width: 32,
+  },
+  onbStepCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+  },
+  onbStepCircleComplete: {
+    backgroundColor: '#15803D',
+    borderColor: '#15803D',
+  },
+  onbStepCircleCurrent: {
+    backgroundColor: 'rgba(242, 107, 56, 0.12)',
+    borderColor: sell.primary,
+  },
+  onbStepCirclePending: {
+    backgroundColor: '#FFFFFF',
+    borderColor: sell.border,
+  },
+  onbStepCircleNum: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: sell.muted,
+    lineHeight: 16,
+  },
+  onbStepCircleNumCurrent: {
+    color: sell.primary,
+  },
+  onbStepConnector: {
+    flex: 1,
+    width: 2,
+    backgroundColor: sell.border,
+    marginTop: 4,
+    marginBottom: -4,
+    minHeight: 24,
+    borderRadius: 1,
+  },
+  onbStepConnectorComplete: {
+    backgroundColor: 'rgba(21, 128, 61, 0.45)',
+  },
+  onbStepBody: {
+    flex: 1,
+    gap: 6,
+    paddingBottom: 8,
+  },
+  onbStepTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 32,
+  },
+  onbStepTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: sell.headline,
+    flex: 1,
+    minWidth: 0,
+  },
+  onbStepTitleMuted: {
+    color: sell.muted,
+  },
+  onbPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  onbPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    lineHeight: 13,
+  },
+  onbPillComplete: {
+    backgroundColor: 'rgba(21, 128, 61, 0.1)',
+    borderColor: 'rgba(21, 128, 61, 0.25)',
+  },
+  onbPillTextComplete: {
+    color: '#15803D',
+  },
+  onbPillCurrent: {
+    backgroundColor: 'rgba(242, 107, 56, 0.1)',
+    borderColor: 'rgba(242, 107, 56, 0.25)',
+  },
+  onbPillTextCurrent: {
+    color: sell.primary,
+  },
+  onbPillPending: {
+    backgroundColor: 'rgba(125, 128, 127, 0.08)',
+    borderColor: 'rgba(125, 128, 127, 0.2)',
+  },
+  onbPillTextPending: {
+    color: sell.muted,
+  },
+  onbStepDescription: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: sell.muted,
+  },
+  onbCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    marginTop: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    minHeight: 40,
+  },
+  onbCtaBtnPrimary: {
+    backgroundColor: sell.primary,
+    shadowColor: sell.primary,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  onbCtaBtnGhost: {
+    backgroundColor: 'rgba(242, 107, 56, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 107, 56, 0.2)',
+  },
+  onbCtaBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  onbCtaBtnTextPrimary: {
+    color: '#FFFFFF',
+  },
+  onbCtaBtnTextGhost: {
+    color: sell.primary,
+  },
+  /* === Section heading used for the Store and Listing forms === */
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 16,
+  },
+  sectionHeaderTextCol: {
+    flex: 1,
+    gap: 4,
+  },
+  sectionEyebrow: {
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+    color: sell.primary,
+  },
+  sectionHeading: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    color: sell.headline,
+  },
+  sectionSubheading: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: sell.muted,
+    marginTop: 2,
   },
   stepHeaderRow: {
     flexDirection: 'row',

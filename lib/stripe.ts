@@ -33,14 +33,34 @@ async function stripeApi<T = any>(
       ? (opts.headers as Record<string, string>)
       : {};
   const { headers: _omit, ...rest } = opts;
-  const res = await fetch(url, {
-    ...rest,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${session.access_token}`,
-      ...extraHeaders,
-    },
-  });
+
+  // Surface unreachable-server hangs as a clear timeout error instead of
+  // silently waiting forever (common when the dev machine's LAN IP changes).
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10_000);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...rest,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+        ...extraHeaders,
+      },
+    });
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') {
+      throw new Error(
+        `Stripe API at ${stripeApiUrl} did not respond within 10s — ` +
+          'check that EXPO_PUBLIC_STRIPE_API_URL points to your dev machine\'s ' +
+          'current LAN IP and the server is running.',
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || `Stripe API error (${res.status})`);
