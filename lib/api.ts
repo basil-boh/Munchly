@@ -21,6 +21,7 @@ import type {
   Review,
   SavedListing,
   Store,
+  StoreMapPin,
   StoreReview,
 } from '@/lib/types';
 
@@ -949,6 +950,34 @@ export async function fetchStoreByOwnerId(ownerId: string): Promise<Store | null
  * Marketplace listings whose seller has a store with saved map coordinates.
  * Used by the Location tab; listings without store lat/lng are omitted.
  */
+/**
+ * One pin per store (not per listing). Returns stores that have a profile
+ * image and a geocoded location — these are the markers shown on the map tab.
+ */
+export async function fetchStoreMapPins(): Promise<StoreMapPin[]> {
+  const { data, error } = await supabase
+    .from('stores')
+    .select('id, name, image_url, location, location_lat, location_lng')
+    .is('deleted_at', null);
+  if (error) throw error;
+  const pins: StoreMapPin[] = [];
+  for (const raw of (data ?? []) as Array<Record<string, unknown>>) {
+    const lat = typeof raw.location_lat === 'number' ? raw.location_lat : null;
+    const lng = typeof raw.location_lng === 'number' ? raw.location_lng : null;
+    const img = typeof raw.image_url === 'string' ? raw.image_url.trim() : '';
+    if (lat == null || lng == null || !img) continue;
+    pins.push({
+      id: raw.id as string,
+      name: typeof raw.name === 'string' ? raw.name : '',
+      image_url: img,
+      latitude: lat,
+      longitude: lng,
+      location: typeof raw.location === 'string' ? raw.location : null,
+    });
+  }
+  return pins;
+}
+
 export async function fetchListingMapPins(): Promise<ListingMapPin[]> {
   type Row = {
     id: string;
@@ -2215,4 +2244,27 @@ export function subscribeToUserInboxEvents(onChange: () => void): () => void {
   return () => {
     void supabase.removeChannel(channel);
   };
+}
+
+// ─── Feedback ────────────────────────────────────────
+
+export type FeedbackCategory = 'general' | 'bug' | 'suggestion' | 'other';
+
+export async function submitFeedback(input: {
+  user_id: string | null;
+  email: string | null;
+  category: FeedbackCategory;
+  message: string;
+  app_version?: string | null;
+  platform?: string | null;
+}): Promise<void> {
+  const { error } = await supabase.from('feedback').insert({
+    user_id: input.user_id,
+    email: input.email,
+    category: input.category,
+    message: input.message,
+    app_version: input.app_version ?? null,
+    platform: input.platform ?? null,
+  });
+  if (error) throw error;
 }

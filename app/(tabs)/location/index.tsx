@@ -3,18 +3,18 @@ import { Box, HStack, Pressable, ScrollView, Spinner, Text, VStack } from '@glue
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import type { ImageRef } from 'expo-image';
 import * as Location from 'expo-location';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { InteractionManager, Keyboard, Platform, Pressable as RNPressable, Text as RNText, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ListingMapDetailSheet } from '@/components/ListingMapDetailSheet';
 import { ListingMapPinImageLoader } from '@/components/ListingMapPinImageLoader';
+import { StoreMapDetailSheet } from '@/components/StoreMapDetailSheet';
 import { MutedText, PrimaryButton, Screen, SectionLabel } from '@/components/ui';
 import { AppTextInput } from '@/components/ui/Fields';
 import { ui } from '@/components/ui/theme';
 import { screenEdgesForIosHeaderlessTabRoot, TAB_BAR_SCROLL_END_PADDING } from '@/constants/Navigation';
-import { fetchListingMapPins } from '@/lib/api';
+import { fetchStoreMapPins } from '@/lib/api';
 import { fetchDrivingRoute, type LatLng } from '@/lib/drivingRoute';
 import { googleDirectionsApiKey, googlePlacesApiKey, isSupabaseConfigured } from '@/lib/env';
 import {
@@ -23,7 +23,7 @@ import {
     newPlacesSessionToken,
     type PlacePrediction,
 } from '@/lib/placesAutocomplete';
-import type { ListingMapPin } from '@/lib/types';
+import type { StoreMapPin } from '@/lib/types';
 
 /** Default map center (Singapore) when no pins yet. */
 const DEFAULT_COORDS = { latitude: 1.3521, longitude: 103.8198 };
@@ -57,6 +57,7 @@ function cameraForRoute(points: LatLng[], fallback: LatLng): { coordinates: LatL
 
 export default function LocationTabScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const mapRef = useRef<AppleMapsViewRef | null>(null);
   const googleMapRef = useRef<GoogleMapsViewRef | null>(null);
 
@@ -78,18 +79,20 @@ export default function LocationTabScreen() {
   const [predictionsLoading, setPredictionsLoading] = useState(false);
   const sessionTokenRef = useRef(newPlacesSessionToken());
 
-  const [listingPins, setListingPins] = useState<ListingMapPin[]>([]);
-  const [listingIconRefs, setListingIconRefs] = useState<Record<string, ImageRef | null>>({});
-  const [selectedPin, setSelectedPin] = useState<ListingMapPin | null>(null);
+  const [storePins, setStorePins] = useState<StoreMapPin[]>([]);
+  const [storeIconRefs, setStoreIconRefs] = useState<Record<string, ImageRef | null>>({});
+  const [selectedPin, setSelectedPin] = useState<StoreMapPin | null>(null);
 
-  const onListingMapItemPress = useCallback((markerId: string | undefined) => {
-    if (!markerId?.startsWith('listing-')) return;
-    const listingId = markerId.slice('listing-'.length);
-    const pin = listingPins.find((p) => p.id === listingId);
+  /** Tapping a store marker opens the form-sheet preview for that store. */
+  const onStoreMarkerPress = useCallback((markerId: string | undefined) => {
+    if (!markerId?.startsWith('store-')) return;
+    const storeId = markerId.slice('store-'.length);
+    const pin = storePins.find((p) => p.id === storeId);
     if (pin) setSelectedPin(pin);
-  }, [listingPins]);
+  }, [storePins]);
 
-  /** MapKit / Google Maps only fire selection again when it changes; clear after closing the sheet. */
+  /** MapKit / Google Maps don't re-fire the selection event for the same id;
+   *  clear after dismissing the sheet so a second tap on the same pin works. */
   const clearNativeMapPinSelection = useCallback(() => {
     if (Platform.OS === 'ios') {
       mapRef.current?.selectAnnotation?.(undefined, { moveCamera: false });
@@ -98,7 +101,7 @@ export default function LocationTabScreen() {
     void googleMapRef.current?.selectMarker?.(undefined, { moveCamera: false });
   }, []);
 
-  const dismissListingSheet = useCallback(() => {
+  const dismissStoreSheet = useCallback(() => {
     setSelectedPin(null);
     InteractionManager.runAfterInteractions(() => {
       clearNativeMapPinSelection();
@@ -106,31 +109,46 @@ export default function LocationTabScreen() {
     });
   }, [clearNativeMapPinSelection]);
 
-  const onListingPinImageRef = useCallback((listingId: string, ref: ImageRef | null) => {
-    setListingIconRefs((prev) => {
+  const handleOpenStore = useCallback(
+    (storeId: string) => {
+      router.push({ pathname: '/store/[id]', params: { id: storeId } });
+    },
+    [router],
+  );
+
+  const handleOpenListing = useCallback(
+    (listingId: string) => {
+      dismissStoreSheet();
+      router.push({ pathname: '/listing/[id]', params: { id: listingId } });
+    },
+    [router, dismissStoreSheet],
+  );
+
+  const onStorePinImageRef = useCallback((storeId: string, ref: ImageRef | null) => {
+    setStoreIconRefs((prev) => {
       if (ref == null) {
-        if (!(listingId in prev)) return prev;
-        const { [listingId]: _, ...rest } = prev;
+        if (!(storeId in prev)) return prev;
+        const { [storeId]: _, ...rest } = prev;
         return rest;
       }
-      if (prev[listingId] === ref) return prev;
-      return { ...prev, [listingId]: ref };
+      if (prev[storeId] === ref) return prev;
+      return { ...prev, [storeId]: ref };
     });
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS === 'web' || !isSupabaseConfigured) {
-        setListingPins([]);
+        setStorePins([]);
         return;
       }
       let cancelled = false;
-      void fetchListingMapPins()
+      void fetchStoreMapPins()
         .then((pins) => {
-          if (!cancelled) setListingPins(pins);
+          if (!cancelled) setStorePins(pins);
         })
         .catch(() => {
-          if (!cancelled) setListingPins([]);
+          if (!cancelled) setStorePins([]);
         });
       return () => {
         cancelled = true;
@@ -142,50 +160,50 @@ export default function LocationTabScreen() {
     if (navError) setNavExpanded(true);
   }, [navError]);
 
-  const listingCoords = useMemo(
-    () => listingPins.map((p) => ({ latitude: p.latitude, longitude: p.longitude }) satisfies LatLng),
-    [listingPins]
+  const storeCoords = useMemo(
+    () => storePins.map((p) => ({ latitude: p.latitude, longitude: p.longitude }) satisfies LatLng),
+    [storePins]
   );
 
   const cameraPosition = useMemo(() => {
     if (routePoints && routePoints.length > 0) {
       return cameraForRoute(routePoints, destination ?? origin ?? DEFAULT_COORDS);
     }
-    if (listingCoords.length > 0) {
-      return cameraForRoute(listingCoords, listingCoords[0] ?? DEFAULT_COORDS);
+    if (storeCoords.length > 0) {
+      return cameraForRoute(storeCoords, storeCoords[0] ?? DEFAULT_COORDS);
     }
     const coords = destination ?? origin ?? DEFAULT_COORDS;
     return {
       coordinates: coords,
       zoom: destination || origin ? MAP_ZOOM : 11,
     };
-  }, [destination, origin, routePoints, listingCoords]);
+  }, [destination, origin, routePoints, storeCoords]);
 
-  const listingAnnotationsIos = useMemo(() => {
+  const storeAnnotationsIos = useMemo(() => {
     if (Platform.OS !== 'ios') return [];
-    return listingPins
-      .filter((p) => listingIconRefs[p.id] != null)
+    return storePins
+      .filter((p) => storeIconRefs[p.id] != null)
       .map((p) => ({
-        id: `listing-${p.id}`,
+        id: `store-${p.id}`,
         coordinates: { latitude: p.latitude, longitude: p.longitude },
-        title: p.title,
-        icon: listingIconRefs[p.id]!,
+        title: p.name,
+        icon: storeIconRefs[p.id]!,
       }));
-  }, [listingPins, listingIconRefs]);
+  }, [storePins, storeIconRefs]);
 
-  const listingMarkersAndroid = useMemo(() => {
+  const storeMarkersAndroid = useMemo(() => {
     if (Platform.OS !== 'android') return [];
-    return listingPins
-      .filter((p) => listingIconRefs[p.id] != null)
+    return storePins
+      .filter((p) => storeIconRefs[p.id] != null)
       .map((p) => ({
-        id: `listing-${p.id}`,
+        id: `store-${p.id}`,
         coordinates: { latitude: p.latitude, longitude: p.longitude },
-        title: p.title,
-        snippet: p.storeLocationLabel ?? undefined,
-        icon: listingIconRefs[p.id]!,
+        title: p.name,
+        snippet: p.location ?? undefined,
+        icon: storeIconRefs[p.id]!,
         anchor: { x: 0.5, y: 1 },
       }));
-  }, [listingPins, listingIconRefs]);
+  }, [storePins, storeIconRefs]);
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -268,11 +286,11 @@ export default function LocationTabScreen() {
       ref?.setCameraPosition?.({ coordinates, zoom });
       return;
     }
-    if (listingCoords.length > 0) {
-      const { coordinates, zoom } = cameraForRoute(listingCoords, listingCoords[0]);
+    if (storeCoords.length > 0) {
+      const { coordinates, zoom } = cameraForRoute(storeCoords, storeCoords[0]);
       ref?.setCameraPosition?.({ coordinates, zoom });
     }
-  }, [routePoints, destination, listingCoords, expoMaps]);
+  }, [routePoints, destination, storeCoords, expoMaps]);
 
   const runRouteToDestination = useCallback(
     async (dest: LatLng) => {
@@ -313,12 +331,13 @@ export default function LocationTabScreen() {
 
   const handleGetDirections = useCallback(
     (coords: { latitude: number; longitude: number }) => {
-      dismissListingSheet();
-      setDestinationQuery(selectedPin?.storeLocationLabel ?? selectedPin?.title ?? 'Store');
+      const pin = selectedPin;
+      dismissStoreSheet();
+      setDestinationQuery(pin?.location ?? pin?.name ?? 'Store');
       setNavExpanded(false);
       void runRouteToDestination(coords);
     },
-    [dismissListingSheet, selectedPin, runRouteToDestination]
+    [selectedPin, dismissStoreSheet, runRouteToDestination],
   );
 
   const cancelNavigation = useCallback(() => {
@@ -377,9 +396,9 @@ export default function LocationTabScreen() {
 
   const navigationCard = (
     <VStack space="md" width="100%">
-      {listingPins.length > 0 && Platform.OS !== 'web' ? (
+      {storePins.length > 0 && Platform.OS !== 'web' ? (
         <MutedText fontSize="$xs" lineHeight="$sm">
-          {listingPins.length} dish{listingPins.length === 1 ? '' : 'es'} on the map (store location set).
+          {storePins.length} store{storePins.length === 1 ? '' : 's'} on the map. Tap a marker to open the store.
         </MutedText>
       ) : null}
       <SectionLabel>Navigate</SectionLabel>
@@ -600,12 +619,12 @@ export default function LocationTabScreen() {
   return (
     <Screen variant="market" safeAreaEdges={[]} flex={1}>
       <View style={styles.mapFill}>
-        {listingPins.map((p) => (
+        {storePins.map((p) => (
           <ListingMapPinImageLoader
             key={p.id}
             listingId={p.id}
             imageUrl={p.image_url}
-            onImageRef={onListingPinImageRef}
+            onImageRef={onStorePinImageRef}
           />
         ))}
         {Platform.OS === 'ios' ? (
@@ -615,7 +634,7 @@ export default function LocationTabScreen() {
             colorScheme={AppleMaps.MapColorScheme.LIGHT}
             cameraPosition={cameraPosition}
             markers={navMarkers}
-            annotations={listingAnnotationsIos}
+            annotations={storeAnnotationsIos}
             polylines={polylinesIos}
             properties={{
               isMyLocationEnabled: permission === Location.PermissionStatus.GRANTED,
@@ -625,7 +644,7 @@ export default function LocationTabScreen() {
               myLocationButtonEnabled: true,
               scaleBarEnabled: true,
             }}
-            onAnnotationClick={(e) => onListingMapItemPress(e.id)}
+            onAnnotationClick={(e) => onStoreMarkerPress(e.id)}
           />
         ) : (
           <GoogleMaps.View
@@ -633,7 +652,7 @@ export default function LocationTabScreen() {
             style={styles.fill}
             cameraPosition={cameraPosition}
             colorScheme={GoogleMaps.MapColorScheme.LIGHT}
-            markers={[...navMarkers, ...listingMarkersAndroid]}
+            markers={[...navMarkers, ...storeMarkersAndroid]}
             polylines={polylinesAndroid}
             properties={{
               isMyLocationEnabled: permission === Location.PermissionStatus.GRANTED,
@@ -650,7 +669,7 @@ export default function LocationTabScreen() {
                   }
                 : undefined
             }
-            onMarkerClick={(e) => onListingMapItemPress(e.id)}
+            onMarkerClick={(e) => onStoreMarkerPress(e.id)}
           />
         )}
 
@@ -699,9 +718,13 @@ export default function LocationTabScreen() {
           </RNPressable>
         ) : null}
       </View>
-      {selectedPin ? (
-        <ListingMapDetailSheet pin={selectedPin} onClose={dismissListingSheet} onGetDirections={handleGetDirections} />
-      ) : null}
+      <StoreMapDetailSheet
+        pin={selectedPin}
+        onClose={dismissStoreSheet}
+        onOpenStore={handleOpenStore}
+        onOpenListing={handleOpenListing}
+        onGetDirections={handleGetDirections}
+      />
     </Screen>
   );
 }

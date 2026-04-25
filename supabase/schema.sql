@@ -219,3 +219,14 @@ CREATE TABLE public.messages (
   CONSTRAINT messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id) ON DELETE CASCADE,
   CONSTRAINT messages_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES public.profiles(id)
 );
+CREATE TABLE public.feedback (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  email text,
+  category text NOT NULL DEFAULT 'general' CHECK (category IN ('general', 'bug', 'suggestion', 'other')),
+  message text NOT NULL CHECK (char_length(message) >= 1 AND char_length(message) <= 5000),
+  app_version text,
+  platform text,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT feedback_pkey PRIMARY KEY (id)
+);

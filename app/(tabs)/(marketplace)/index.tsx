@@ -247,6 +247,44 @@ export default function MarketplaceScreen() {
     return rows;
   }, [listings, searchQuery, activeFilter, selectedNeighbourhood, trendingRanking]);
 
+  /**
+   * Stores list shown by the All / Featured / Trending / Location filters.
+   * - Search filters by store name.
+   * - Location filters stores whose address contains the chosen neighbourhood.
+   * - Trending sorts by aggregated trending-listing score (sum of inverse
+   *   ranks of each store's listings) and keeps only stores that have at
+   *   least one trending listing.
+   */
+  const filteredStores = useMemo(() => {
+    let rows = allStores;
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      rows = rows.filter((s) => s.name.toLowerCase().includes(q));
+    }
+    if (activeFilter === 'location' && selectedNeighbourhood) {
+      const needle = selectedNeighbourhood.toLowerCase();
+      rows = rows.filter((s) => (s.location ?? '').toLowerCase().includes(needle));
+    }
+    if (activeFilter === 'trending' && trendingRanking.length > 0) {
+      const listingToStore = new Map<string, string>();
+      for (const l of listings) {
+        const sid = l.seller?.store?.id;
+        if (sid) listingToStore.set(l.id, sid);
+      }
+      const storeScore = new Map<string, number>();
+      trendingRanking.forEach((t, i) => {
+        const sid = listingToStore.get(t.listing_id);
+        if (!sid) return;
+        storeScore.set(sid, (storeScore.get(sid) ?? 0) + 1 / (i + 1));
+      });
+      rows = rows.filter((s) => storeScore.has(s.id));
+      rows = [...rows].sort(
+        (a, b) => (storeScore.get(b.id) ?? 0) - (storeScore.get(a.id) ?? 0),
+      );
+    }
+    return rows;
+  }, [allStores, listings, searchQuery, activeFilter, selectedNeighbourhood, trendingRanking]);
+
   useEffect(() => {
     if (!authConfigured || !isSupabaseConfigured || !user?.id) {
       setHeaderAvatarUrl(null);
@@ -277,30 +315,50 @@ export default function MarketplaceScreen() {
     // TODO: profile / account action
   }, []);
 
-  const loadStores = useCallback(async (opts?: { showSpinner?: boolean }) => {
-    if (!isSupabaseConfigured) return;
-    const showSpinner = opts?.showSpinner !== false;
-    if (showSpinner) setStoresLoading(true);
-    try {
-      const stores = await fetchAllStores();
-      setAllStores(stores);
-      const ratings = new Map<string, { avg_rating: number | null; review_count: number }>();
-      await Promise.all(
-        stores.map(async (s) => {
-          const stats = await fetchSellerCombinedRatingStats(s.owner_id, s.id);
-          ratings.set(s.id, stats);
-        }),
-      );
-      setStoreRatings(ratings);
-    } catch (e) {
-      console.warn('[Marketplace] loadStores error:', e);
-    } finally {
-      if (showSpinner) setStoresLoading(false);
-    }
-  }, []);
+  const loadStores = useCallback(
+    async (opts?: { showSpinner?: boolean; shuffle?: boolean }) => {
+      if (!isSupabaseConfigured) return;
+      const showSpinner = opts?.showSpinner !== false;
+      const shuffle = opts?.shuffle === true;
+      if (showSpinner) setStoresLoading(true);
+      try {
+        const stores = await fetchAllStores();
+        // Only show stores whose seller has finished Stripe onboarding —
+        // buyers can't actually check out from anyone without a connected
+        // Stripe account, so they shouldn't see those stores in the first place.
+        const ready = stores.filter(
+          (s) => typeof s.stripe_account_id === 'string' && s.stripe_account_id.length > 0,
+        );
+        let next = ready;
+        if (shuffle) {
+          // Fisher-Yates shuffle so pull-to-refresh surfaces different stores
+          // for discovery. Other load paths preserve the natural order.
+          next = [...ready];
+          for (let i = next.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [next[i], next[j]] = [next[j], next[i]];
+          }
+        }
+        setAllStores(next);
+        const ratings = new Map<string, { avg_rating: number | null; review_count: number }>();
+        await Promise.all(
+          ready.map(async (s) => {
+            const stats = await fetchSellerCombinedRatingStats(s.owner_id, s.id);
+            ratings.set(s.id, stats);
+          }),
+        );
+        setStoreRatings(ratings);
+      } catch (e) {
+        console.warn('[Marketplace] loadStores error:', e);
+      } finally {
+        if (showSpinner) setStoresLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    if (activeFilter !== 'all') return;
+    if (activeFilter === 'listings') return;
     void loadStores();
   }, [activeFilter, loadStores]);
 
@@ -419,7 +477,7 @@ export default function MarketplaceScreen() {
     void load();
     void loadSavedListingIds();
     void loadTrendingRanking();
-    void loadStores({ showSpinner: false });
+    void loadStores({ showSpinner: false, shuffle: true });
   }, [load, loadSavedListingIds, loadTrendingRanking, loadStores]);
 
   const handleToggleListingSave = useCallback(
@@ -675,15 +733,15 @@ export default function MarketplaceScreen() {
 
       {loading ? (
         <Spinner size="large" color={ui.accent} mt="$6" alignSelf="center" />
-      ) : activeFilter === 'all' ? (
+      ) : activeFilter !== 'listings' ? (
         <Box flex={1}>
-          {storesLoading ? (
+          {storesLoading && allStores.length === 0 ? (
             <Spinner size="large" color={ui.accent} mt="$6" alignSelf="center" />
           ) : (
             <FlatList<Store>
               style={{ flex: 1 }}
               contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
-              data={allStores}
+              data={filteredStores}
               keyExtractor={(item) => item.id}
               contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
               refreshControl={
@@ -695,11 +753,12 @@ export default function MarketplaceScreen() {
                 />
               }
               ListEmptyComponent={
-                <Box px="$4" mt="$8" alignItems="center">
-                  <ScreenSubtitle tone="onLight" textAlign="center">
-                    No stores available yet.
-                  </ScreenSubtitle>
-                </Box>
+                <StoreEmpty
+                  hasAnyStores={allStores.length > 0}
+                  searchQuery={searchQuery}
+                  activeFilter={activeFilter}
+                  selectedNeighbourhood={selectedNeighbourhood}
+                />
               }
               renderItem={({ item }) => {
                 const slat = item.location_lat;
@@ -828,6 +887,79 @@ function StoreCard({
   );
 }
 
+function StoreEmpty({
+  hasAnyStores,
+  searchQuery,
+  activeFilter,
+  selectedNeighbourhood,
+}: {
+  hasAnyStores: boolean;
+  searchQuery: string;
+  activeFilter: MarketFilterKey;
+  selectedNeighbourhood: string | null;
+}) {
+  const q = searchQuery.trim();
+  const area = activeFilter === 'location' ? selectedNeighbourhood : null;
+
+  if (!hasAnyStores) {
+    return (
+      <Box px="$4" mt="$8" alignItems="center">
+        <ScreenSubtitle tone="onLight" textAlign="center">
+          No stores available yet.
+        </ScreenSubtitle>
+      </Box>
+    );
+  }
+
+  if (activeFilter === 'trending') {
+    return (
+      <Box px="$4" mt="$8" alignItems="center">
+        <ScreenSubtitle tone="onLight" textAlign="center">
+          No trending stores right now — check back once buyers start ordering.
+        </ScreenSubtitle>
+      </Box>
+    );
+  }
+
+  if (q && area) {
+    return (
+      <Box px="$4" mt="$8" alignItems="center">
+        <ScreenSubtitle tone="onLight" textAlign="center">
+          No stores match “{q}” in {area}. Try another search or area.
+        </ScreenSubtitle>
+      </Box>
+    );
+  }
+
+  if (area) {
+    return (
+      <Box px="$4" mt="$8" alignItems="center">
+        <ScreenSubtitle tone="onLight" textAlign="center">
+          No stores in {area} yet. Try a different neighbourhood.
+        </ScreenSubtitle>
+      </Box>
+    );
+  }
+
+  if (q) {
+    return (
+      <Box px="$4" mt="$8" alignItems="center">
+        <ScreenSubtitle tone="onLight" textAlign="center">
+          No stores match your search.
+        </ScreenSubtitle>
+      </Box>
+    );
+  }
+
+  return (
+    <Box px="$4" mt="$8" alignItems="center">
+      <ScreenSubtitle tone="onLight" textAlign="center">
+        Nothing to show here right now.
+      </ScreenSubtitle>
+    </Box>
+  );
+}
+
 function MarketEmpty({
   hasAnyListings,
   searchQuery,
@@ -903,7 +1035,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     fontWeight: '400',
-    fontFamily: ui.marketSearchFontFamily,
     color: ui.marketCardTitle,
     ...Platform.select({ android: { textAlignVertical: 'center' as const } }),
   },

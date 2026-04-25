@@ -80,6 +80,8 @@ function RootLayoutNav() {
         <Stack.Screen name="checkout-complete" options={{ headerShown: false }} />
         <Stack.Screen name="checkout-cancel" options={{ headerShown: false }} />
         <Stack.Screen name="chat/[orderId]" options={{ headerShown: false }} />
+        <Stack.Screen name="legal" options={{ headerShown: false }} />
+        <Stack.Screen name="support" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>
   );

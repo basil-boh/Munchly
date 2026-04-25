@@ -104,6 +104,18 @@ export type FamilyMenuNight = {
   notes: string | null;
 };
 
+/** Store pin for map (one per store with coordinates + profile image). */
+export type StoreMapPin = {
+  id: string;
+  name: string;
+  /** Store profile image — used as the circular marker thumbnail. */
+  image_url: string;
+  latitude: number;
+  longitude: number;
+  /** Display address / area label, surfaced on tap. */
+  location: string | null;
+};
+
 /** Active listing pin for map (seller store must have coordinates). */
 export type ListingMapPin = {
   id: string;

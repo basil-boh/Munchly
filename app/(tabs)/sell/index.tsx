@@ -454,20 +454,29 @@ export default function SellScreen() {
     }
   }, [user?.id]);
 
+  /**
+   * Track the very first store fetch so subsequent focus reloads can refresh
+   * silently. Without this, every tab return briefly hides the dashboard while
+   * `storeLoading` flips true → false, which the user sees as a flicker.
+   */
+  const storeFetchedOnceRef = useRef(false);
+
   const loadStore = useCallback(async () => {
     if (!user?.id || !isSupabaseConfigured) {
       setMyStore(null);
       setStoreLoading(false);
       return;
     }
-    setStoreLoading(true);
+    const isFirstLoad = !storeFetchedOnceRef.current;
+    if (isFirstLoad) setStoreLoading(true);
     try {
       const s = await fetchMyStore(user.id);
       setMyStore(s);
+      storeFetchedOnceRef.current = true;
     } catch {
       setMyStore(null);
     } finally {
-      setStoreLoading(false);
+      if (isFirstLoad) setStoreLoading(false);
     }
   }, [user?.id]);
 
@@ -1380,7 +1389,7 @@ export default function SellScreen() {
           </View>
         ) : null}
 
-        {!storeLoading && !onboardingComplete ? (
+        {!storeLoading && stripeStatusResolved && !onboardingComplete ? (
           <View style={styles.onbCard}>
             <View style={styles.onbHeader}>
               <View style={styles.onbHeaderText}>
