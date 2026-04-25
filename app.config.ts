@@ -67,6 +67,7 @@ const config: ExpoConfig = {
         cameraPermission: 'Allow Munchly to photograph food for listings.',
       },
     ],
+    'expo-image',
     [
       'expo-image-picker',
       {
