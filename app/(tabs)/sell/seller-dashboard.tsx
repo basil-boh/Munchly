@@ -14,6 +14,7 @@ import {
 } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -111,13 +112,6 @@ const BUYER_AVATAR_SIZE = 40;
 const CHART_H = 200;
 const LIST_MAX_W = 672;
 
-/** Illustrative only — same sample as analytics until location analytics ship. */
-const LOCATIONS = [
-  { name: 'Tampines', pct: '45%', fill: 0.45, color: ACCENT },
-  { name: 'Yishun', pct: '32%', fill: 0.32, color: '#E85D4C' },
-  { name: 'Hougang', pct: '23%', fill: 0.23, color: '#9A3412' },
-] as const;
-
 function buyerAvatarInitial(order: Order): string {
   const b = order.buyer;
   const from = b?.display_name?.trim() || b?.username?.trim() || '';
@@ -132,6 +126,7 @@ export default function SellerDashboardScreen() {
   const { user } = useAuth();
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
+  const [feeInfoOpen, setFeeInfoOpen] = useState(false);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [myStore, setMyStore] = useState<Store | null>(null);
@@ -377,71 +372,104 @@ export default function SellerDashboardScreen() {
                   </Pressable>
                 </View>
 
-                <Text style={[styles.sectionKicker, styles.sectionKickerSpaced]}>Overview</Text>
-                <View style={styles.metricsGrid}>
-                  <View style={styles.metricTile}>
-                    <View style={styles.metricTileHead}>
-                      <View style={styles.metricIconBg}>
-                        <Ionicons name="cash-outline" size={16} color={ACCENT} />
-                      </View>
-                      <Text style={styles.metricTileLabel}>Total sales</Text>
-                    </View>
-                    <Text style={styles.metricTileValue} numberOfLines={1} adjustsFontSizeToFit>
+                <View style={styles.overviewKickerRow}>
+                  <Text style={[styles.sectionKicker, styles.overviewKickerText]}>Overview</Text>
+                  <Pressable
+                    onPress={() => setFeeInfoOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="How fees work"
+                    hitSlop={10}
+                    style={({ pressed }) => [styles.overviewInfoBtn, pressed && { opacity: 0.7 }]}>
+                    <Ionicons name="information-circle-outline" size={18} color={MUTED} />
+                  </Pressable>
+                </View>
+
+                {/* Earnings hero — pairs the two currency stats on a branded fill */}
+                <View style={styles.earningsHero}>
+                  <View style={styles.earningsCol}>
+                    <Text style={styles.earningsEyebrow}>TOTAL SALES</Text>
+                    <Text style={styles.earningsValueSm} numberOfLines={1} adjustsFontSizeToFit>
                       {stats != null ? formatSgd(stats.totalRevenueCents) : '—'}
                     </Text>
-                    <Text style={styles.metricTileStable}>
+                    <Text style={styles.earningsFoot}>
                       {stats != null ? `${stats.completedOrders} completed` : ' '}
                     </Text>
                   </View>
-                  <View style={styles.metricTile}>
-                    <View style={styles.metricTileHead}>
-                      <View style={styles.metricIconBg}>
-                        <Ionicons name="wallet-outline" size={16} color={ACCENT} />
-                      </View>
-                      <Text style={styles.metricTileLabel}>Future payouts</Text>
+                  <View style={styles.earningsDivider} />
+                  <View style={styles.earningsCol}>
+                    <View style={styles.earningsLabelRow}>
+                      <Ionicons name="wallet-outline" size={12} color="rgba(255,255,255,0.85)" />
+                      <Text style={styles.earningsEyebrow}>FUTURE PAYOUTS</Text>
                     </View>
-                    <Text style={styles.metricTileValue} numberOfLines={1} adjustsFontSizeToFit>
+                    <Text style={styles.earningsValueSm} numberOfLines={1} adjustsFontSizeToFit>
                       {stats != null ? formatSgd(stats.totalPayoutCents) : '—'}
                     </Text>
-                    <Text style={styles.metricTileStable}>{stats != null ? 'Net after fees' : ' '}</Text>
-                  </View>
-                  <View style={styles.metricTile}>
-                    <View style={styles.metricTileHead}>
-                      <View style={styles.metricIconBg}>
-                        <Ionicons name="bag-handle-outline" size={16} color={ACCENT} />
-                      </View>
-                      <Text style={styles.metricTileLabel}>Total orders</Text>
-                    </View>
-                    <Text style={styles.metricTileValueSm}>{stats != null ? String(stats.totalOrders) : '—'}</Text>
-                    <Text style={styles.metricTileStable}>{stats != null ? 'All time' : ' '}</Text>
-                  </View>
-                  <View style={styles.metricTile}>
-                    <View style={styles.metricTileHead}>
-                      <View style={styles.metricIconBg}>
-                        <Ionicons name="storefront-outline" size={16} color={ACCENT} />
-                      </View>
-                      <Text style={styles.metricTileLabel}>Active listings</Text>
-                    </View>
-                    <Text style={styles.metricTileValueSm}>{stats != null ? String(stats.activeListings) : '—'}</Text>
-                    <Text style={styles.metricTileStable}>{stats != null ? 'Live on marketplace' : ' '}</Text>
-                  </View>
-                  <View style={styles.metricTile}>
-                    <View style={styles.metricTileHead}>
-                      <View style={styles.metricIconBg}>
-                        <Ionicons name="star-outline" size={16} color={ACCENT} />
-                      </View>
-                      <Text style={styles.metricTileLabel}>Store rating</Text>
-                    </View>
-                    <Text style={styles.metricTileValueSm}>
-                      {storeRating?.avg_rating != null ? storeRating.avg_rating.toFixed(1) : '—'}
-                    </Text>
-                    <Text style={styles.metricTileStable}>
-                      {storeRating != null && storeRating.review_count > 0
-                        ? `${storeRating.review_count} ${storeRating.review_count === 1 ? 'review' : 'reviews'}`
-                        : storeRating != null ? 'No reviews yet' : ' '}
-                    </Text>
+                    <Text style={styles.earningsFoot}>{stats != null ? 'Net after fees' : ' '}</Text>
                   </View>
                 </View>
+
+                {/* Counts strip — operational stats, no card, hairline divider */}
+                <View style={styles.countsStrip}>
+                  <View style={styles.countsCol}>
+                    <View style={styles.countsLabelRow}>
+                      <Ionicons name="bag-handle-outline" size={13} color={MUTED} />
+                      <Text style={styles.countsLabel}>Total orders</Text>
+                    </View>
+                    <Text style={styles.countsValue}>{stats != null ? String(stats.totalOrders) : '—'}</Text>
+                    <Text style={styles.countsFoot}>{stats != null ? 'All time' : ' '}</Text>
+                  </View>
+                  <View style={styles.countsDivider} />
+                  <View style={styles.countsCol}>
+                    <View style={styles.countsLabelRow}>
+                      <Ionicons name="storefront-outline" size={13} color={MUTED} />
+                      <Text style={styles.countsLabel}>Active listings</Text>
+                    </View>
+                    <Text style={styles.countsValue}>{stats != null ? String(stats.activeListings) : '—'}</Text>
+                    <Text style={styles.countsFoot}>{stats != null ? 'Live on marketplace' : ' '}</Text>
+                  </View>
+                </View>
+
+                {/* Rating row — distinct shape (horizontal pill with star row) */}
+                <Pressable
+                  onPress={() => router.push('/sell/reviews')}
+                  accessibilityRole="button"
+                  accessibilityLabel="View all reviews"
+                  style={({ pressed }) => [styles.ratingRow, pressed && { opacity: 0.92 }]}>
+                  <View style={styles.ratingLeft}>
+                    <Text style={styles.ratingLabel}>Store rating</Text>
+                    <View style={styles.ratingStars}>
+                      {[0, 1, 2, 3, 4].map((i) => {
+                        const avg = storeRating?.avg_rating ?? 0;
+                        const filled = i + 1 <= Math.floor(avg);
+                        const half = !filled && i + 0.5 <= avg;
+                        return (
+                          <Ionicons
+                            key={i}
+                            name={filled ? 'star' : half ? 'star-half' : 'star-outline'}
+                            size={16}
+                            color={
+                              storeRating?.avg_rating != null && storeRating.avg_rating > 0
+                                ? '#F59E0B'
+                                : ui.borderStrong
+                            }
+                          />
+                        );
+                      })}
+                    </View>
+                  </View>
+                  <View style={styles.ratingRight}>
+                    <Text style={styles.ratingValue}>
+                      {storeRating?.avg_rating != null ? storeRating.avg_rating.toFixed(1) : '—'}
+                    </Text>
+                    <Text style={styles.ratingCount}>
+                      {storeRating != null && storeRating.review_count > 0
+                        ? `${storeRating.review_count} ${storeRating.review_count === 1 ? 'review' : 'reviews'}`
+                        : storeRating != null
+                          ? 'No reviews yet'
+                          : ' '}
+                    </Text>
+                  </View>
+                </Pressable>
 
                 <View style={styles.chartCard}>
                   <View style={styles.chartHeader}>
@@ -620,56 +648,6 @@ export default function SellerDashboardScreen() {
                   </View>
                 )}
 
-                <Text style={[styles.sectionKicker, styles.sectionKickerSpaced]}>Preview</Text>
-                <Text style={styles.sectionTitleSmall}>Insights</Text>
-                <Text style={styles.previewDisclaimer}>
-                  Sample visuals below — detailed location & cohort analytics are on the roadmap.
-                </Text>
-
-                <View style={styles.trafficCard}>
-                  <View style={styles.previewBadgeRow}>
-                    <Text style={styles.trafficCardTitle}>Top locations</Text>
-                    <View style={styles.samplePill}>
-                      <Text style={styles.samplePillText}>Sample</Text>
-                    </View>
-                  </View>
-                  <View style={styles.locList}>
-                    {LOCATIONS.map((loc) => (
-                      <View key={loc.name} style={styles.locRow}>
-                        <View style={styles.locHead}>
-                          <Text style={styles.locName}>{loc.name}</Text>
-                          <Text style={styles.locPct}>{loc.pct}</Text>
-                        </View>
-                        <View style={styles.track}>
-                          <View
-                            style={[
-                              styles.trackFill,
-                              { width: `${loc.fill * 100}%`, backgroundColor: loc.color },
-                            ]}
-                          />
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-
-                <View style={styles.comingCard}>
-                  <View style={styles.comingTextCol}>
-                    <View style={styles.comingTitleRow}>
-                      <Text style={styles.comingTitle}>Customer snapshot</Text>
-                      <View style={styles.soonPill}>
-                        <Text style={styles.soonPillText}>Soon</Text>
-                      </View>
-                    </View>
-                    <Text style={styles.comingBody}>
-                      Demographics, repeat buyers, and weekend trends will land here.
-                    </Text>
-                  </View>
-                  <View style={styles.comingIconWrap}>
-                    <Ionicons name="people-outline" size={22} color={ACCENT} />
-                  </View>
-                </View>
-
                 <Text style={styles.sectionKickerSmall}>Activity</Text>
                 <Text style={[styles.sectionTitle, styles.sectionTitleTight]}>Recent orders</Text>
                 <View style={styles.card}>
@@ -689,6 +667,99 @@ export default function SellerDashboardScreen() {
           )}
         </View>
       </View>
+
+      <Modal
+        visible={feeInfoOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFeeInfoOpen(false)}>
+        <Pressable style={styles.feeBackdrop} onPress={() => setFeeInfoOpen(false)}>
+          <Pressable style={styles.feeSheet} onPress={() => {}}>
+            <View style={styles.feeSheetHeader}>
+              <View style={styles.feeIconWrap}>
+                <Ionicons name="receipt-outline" size={20} color={ACCENT} />
+              </View>
+              <View style={styles.feeSheetHeadText}>
+                <Text style={styles.feeSheetTitle}>How fees work</Text>
+                <Text style={styles.feeSheetSubtitle}>
+                  Buyers pay your listing price plus 9% GST. Stripe and Munchly fees come out of the GST-inclusive total.
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setFeeInfoOpen(false)}
+                hitSlop={10}
+                accessibilityLabel="Close"
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.feeCloseBtn, pressed && { opacity: 0.6 }]}>
+                <Ionicons name="close" size={20} color={MUTED} />
+              </Pressable>
+            </View>
+
+            <View style={styles.feeRow}>
+              <View style={styles.feeRowText}>
+                <Text style={styles.feeRowLabel}>GST</Text>
+                <Text style={styles.feeRowSub}>Added to the buyer’s total at checkout.</Text>
+              </View>
+              <Text style={styles.feeRowValue}>+ 9%</Text>
+            </View>
+
+            <View style={styles.feeRow}>
+              <View style={styles.feeRowText}>
+                <Text style={styles.feeRowLabel}>Stripe processing</Text>
+                <Text style={styles.feeRowSub}>Charged by Stripe on the GST-inclusive total.</Text>
+              </View>
+              <Text style={styles.feeRowValue}>3.4% + S$0.50</Text>
+            </View>
+
+            <View style={styles.feeRow}>
+              <View style={styles.feeRowText}>
+                <Text style={styles.feeRowLabel}>Munchly platform fee</Text>
+                <Text style={styles.feeRowSub}>Keeps the marketplace running.</Text>
+              </View>
+              <Text style={styles.feeRowValue}>10%</Text>
+            </View>
+
+            <View style={styles.feeNetRow}>
+              <Text style={styles.feeNetLabel}>You receive</Text>
+              <Text style={styles.feeNetValue}>≈ 94.4% of listing − S$0.50</Text>
+            </View>
+
+            <View style={styles.feeExample}>
+              <Text style={styles.feeExampleEyebrow}>EXAMPLE · S$20 LISTING</Text>
+              <View style={styles.feeExampleRow}>
+                <Text style={styles.feeExampleLabel}>Subtotal</Text>
+                <Text style={styles.feeExampleValue}>S$20.00</Text>
+              </View>
+              <View style={styles.feeExampleRow}>
+                <Text style={styles.feeExampleLabel}>GST (9%)</Text>
+                <Text style={styles.feeExampleValue}>+ S$1.80</Text>
+              </View>
+              <View style={styles.feeExampleRow}>
+                <Text style={styles.feeExampleLabelStrong}>Buyer pays</Text>
+                <Text style={styles.feeExampleValueStrong}>S$21.80</Text>
+              </View>
+              <View style={styles.feeExampleDivider} />
+              <View style={styles.feeExampleRow}>
+                <Text style={styles.feeExampleLabel}>Stripe (3.4% + S$0.50)</Text>
+                <Text style={styles.feeExampleValue}>− S$1.24</Text>
+              </View>
+              <View style={styles.feeExampleRow}>
+                <Text style={styles.feeExampleLabel}>Munchly (10%)</Text>
+                <Text style={styles.feeExampleValue}>− S$2.18</Text>
+              </View>
+              <View style={styles.feeExampleDivider} />
+              <View style={styles.feeExampleRow}>
+                <Text style={styles.feeExampleNetLabel}>Your payout</Text>
+                <Text style={styles.feeExampleNetValue}>S$18.38</Text>
+              </View>
+            </View>
+
+            <Text style={styles.feeFinePrint}>
+              Payouts are sent to your Stripe-connected bank on Stripe’s standard schedule. If you’re GST-registered, you’re responsible for remitting the GST portion to IRAS.
+            </Text>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }
@@ -862,6 +933,197 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 14,
   },
+  overviewKickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
+    marginBottom: 14,
+  },
+  overviewKickerText: {
+    marginBottom: 0,
+  },
+  overviewInfoBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  /* === Fee explainer modal === */
+  feeBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 12, 11, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  feeSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 22,
+    paddingTop: 18,
+    paddingBottom: 28,
+    gap: 14,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -4 },
+        shadowOpacity: 0.15,
+        shadowRadius: 16,
+      },
+      android: { elevation: 12 },
+    }),
+  },
+  feeSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingBottom: 6,
+  },
+  feeIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: 'rgba(198, 40, 40, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  feeSheetHeadText: {
+    flex: 1,
+    gap: 4,
+    paddingTop: 2,
+  },
+  feeSheetTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: INK,
+    letterSpacing: -0.2,
+  },
+  feeSheetSubtitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: MUTED,
+    fontWeight: '500',
+  },
+  feeCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(32, 26, 24, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  feeRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingTop: 10,
+    paddingBottom: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(32, 26, 24, 0.1)',
+  },
+  feeRowText: {
+    flex: 1,
+    gap: 2,
+  },
+  feeRowLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: INK,
+  },
+  feeRowSub: {
+    fontSize: 12,
+    color: MUTED,
+    fontWeight: '500',
+  },
+  feeRowValue: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: INK,
+    paddingTop: 1,
+  },
+  feeNetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    paddingBottom: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(32, 26, 24, 0.1)',
+  },
+  feeNetLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: MUTED,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+  },
+  feeNetValue: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: GREEN,
+  },
+  feeExample: {
+    backgroundColor: 'rgba(32, 26, 24, 0.04)',
+    borderRadius: 14,
+    padding: 14,
+    gap: 6,
+  },
+  feeExampleEyebrow: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    color: MUTED,
+    marginBottom: 4,
+  },
+  feeExampleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  feeExampleLabel: {
+    fontSize: 13,
+    color: INK,
+    fontWeight: '500',
+  },
+  feeExampleValue: {
+    fontSize: 13,
+    color: INK,
+    fontWeight: '700',
+  },
+  feeExampleLabelStrong: {
+    fontSize: 13,
+    color: INK,
+    fontWeight: '800',
+  },
+  feeExampleValueStrong: {
+    fontSize: 13,
+    color: INK,
+    fontWeight: '800',
+  },
+  feeExampleDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(32, 26, 24, 0.15)',
+    marginVertical: 4,
+  },
+  feeExampleNetLabel: {
+    fontSize: 14,
+    color: INK,
+    fontWeight: '800',
+  },
+  feeExampleNetValue: {
+    fontSize: 16,
+    color: GREEN,
+    fontWeight: '800',
+  },
+  feeFinePrint: {
+    fontSize: 11,
+    color: MUTED,
+    lineHeight: 16,
+    fontWeight: '500',
+    textAlign: 'center',
+    paddingTop: 4,
+  },
   sectionKickerSmall: {
     fontSize: 11,
     fontWeight: '800',
@@ -934,75 +1196,143 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: ACCENT,
   },
-  metricsGrid: {
+  /* === Earnings hero — paired currency stats on accent fill === */
+  earningsHero: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 28,
+    backgroundColor: ACCENT,
+    borderRadius: 18,
+    paddingVertical: 18,
+    paddingHorizontal: 18,
+    marginBottom: 18,
+    ...Platform.select({
+      ios: {
+        shadowColor: ACCENT,
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.22,
+        shadowRadius: 12,
+      },
+      android: { elevation: 4 },
+    }),
   },
-  metricTile: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    minWidth: '46%',
+  earningsCol: {
+    flex: 1,
+    gap: 6,
+  },
+  earningsLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  earningsEyebrow: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
+  earningsValueSm: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.4,
+  },
+  earningsFoot: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.78)',
+  },
+  earningsDivider: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    marginHorizontal: 16,
+  },
+  /* === Counts strip — operational counts, no card === */
+  countsStrip: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    paddingHorizontal: 18,
+    marginBottom: 18,
+  },
+  countsCol: {
+    flex: 1,
+    gap: 6,
+  },
+  countsLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  countsLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+    color: MUTED,
+  },
+  countsValue: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: INK,
+    letterSpacing: -0.4,
+  },
+  countsFoot: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: MUTED,
+  },
+  countsDivider: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: ui.border,
+    marginHorizontal: 14,
+  },
+  /* === Rating row — horizontal pill with star row === */
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: CARD,
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(32, 26, 24, 0.07)',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 28,
     ...Platform.select({
       ios: {
         shadowColor: '#201A18',
         shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 6,
+        shadowOpacity: 0.04,
+        shadowRadius: 4,
       },
       android: { elevation: 1 },
     }),
   },
-  metricTileHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-  },
-  metricIconBg: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: 'rgba(198, 40, 40, 0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  metricTileLabel: {
+  ratingLeft: {
     flex: 1,
+    gap: 6,
+  },
+  ratingLabel: {
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
     color: MUTED,
     textTransform: 'uppercase',
   },
-  metricTileValue: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: INK,
-    marginBottom: 4,
-    letterSpacing: -0.3,
+  ratingStars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
-  metricTileValueSm: {
+  ratingRight: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  ratingValue: {
     fontSize: 22,
     fontWeight: '800',
     color: INK,
-    marginBottom: 4,
     letterSpacing: -0.4,
   },
-  metricTileDelta: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: GREEN,
-  },
-  metricTileStable: {
-    fontSize: 12,
+  ratingCount: {
+    fontSize: 11,
     fontWeight: '600',
     color: MUTED,
   },
@@ -1133,138 +1463,6 @@ const styles = StyleSheet.create({
   chartDetailMuted: {
     fontWeight: '600',
     color: MUTED,
-  },
-  sectionTitleSmall: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: INK,
-    letterSpacing: -0.4,
-    marginBottom: 6,
-  },
-  previewDisclaimer: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '500',
-    color: MUTED,
-    marginBottom: 16,
-  },
-  trafficCard: {
-    backgroundColor: CARD,
-    borderRadius: 16,
-    padding: 18,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(32, 26, 24, 0.07)',
-    borderStyle: 'dashed',
-  },
-  previewBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-    gap: 8,
-  },
-  trafficCardTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: INK,
-  },
-  samplePill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: ui.accentMuted,
-  },
-  samplePillText: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-    color: ui.accent,
-    textTransform: 'uppercase',
-  },
-  locList: {
-    gap: 14,
-  },
-  locRow: {
-    gap: 8,
-  },
-  locHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  locName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: INK,
-  },
-  locPct: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: MUTED,
-  },
-  track: {
-    height: 8,
-    borderRadius: 9999,
-    backgroundColor: ui.surface2,
-    overflow: 'hidden',
-  },
-  trackFill: {
-    height: '100%',
-    borderRadius: 9999,
-  },
-  comingCard: {
-    backgroundColor: CARD,
-    borderRadius: 16,
-    padding: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: ui.border,
-  },
-  comingTextCol: {
-    flex: 1,
-    gap: 6,
-  },
-  comingTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  comingTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: INK,
-  },
-  soonPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: ui.surface2,
-  },
-  soonPillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: MUTED,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  comingBody: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '500',
-    color: MUTED,
-  },
-  comingIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: 'rgba(198, 40, 40, 0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   sectionHead: {
     flexDirection: 'row',

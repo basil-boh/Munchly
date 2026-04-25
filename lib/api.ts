@@ -1645,6 +1645,59 @@ export async function fetchListingReviews(listingId: string): Promise<Review[]> 
   });
 }
 
+/**
+ * All listing reviews across every listing the seller owns. Each row carries a
+ * lightweight `listing` snippet (id/title/image_url) so the seller's reviews
+ * page can show *which* dish each review is for without N+1 lookups.
+ */
+export async function fetchSellerListingReviews(
+  sellerId: string,
+): Promise<(Review & { listing: { id: string; title: string; image_url: string } | null })[]> {
+  const { data: listings, error: listErr } = await supabase
+    .from('listings')
+    .select('id, title, image_url')
+    .eq('seller_id', sellerId);
+  if (listErr) throw listErr;
+  const listingMap = new Map(
+    (listings ?? []).map((l) => [
+      l.id as string,
+      { id: l.id as string, title: l.title as string, image_url: l.image_url as string },
+    ]),
+  );
+  if (listingMap.size === 0) return [];
+
+  const { data, error } = await supabase
+    .from('listing_reviews')
+    .select(`
+      *,
+      reviewer:profiles!listing_reviews_reviewer_id_fkey (
+        display_name,
+        avatar_url
+      )
+    `)
+    .in('listing_id', Array.from(listingMap.keys()))
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => {
+    const { reviewer: rawReviewer, ...rest } = row as Record<string, unknown>;
+    let reviewer: Review['reviewer'] = null;
+    if (rawReviewer != null) {
+      const r = Array.isArray(rawReviewer) ? rawReviewer[0] : rawReviewer;
+      if (r && typeof r === 'object') {
+        const o = r as Record<string, unknown>;
+        reviewer = {
+          display_name: (o.display_name as string | null) ?? null,
+          avatar_url: (o.avatar_url as string | null) ?? null,
+        };
+      }
+    }
+    const listing = listingMap.get((rest as { listing_id: string }).listing_id) ?? null;
+    return { ...(rest as Omit<Review, 'reviewer'>), reviewer, listing } as Review & {
+      listing: { id: string; title: string; image_url: string } | null;
+    };
+  });
+}
+
 export async function submitListingReview(
   listingId: string,
   reviewerId: string,
@@ -2135,10 +2188,18 @@ export async function markConversationRead(conversationId: string, userId: strin
 /**
  * Subscribe to realtime events on `messages` the current user can read (RLS-scoped).
  * Fires `onChange` on any insert/update so callers can refetch unread counts.
+ *
+ * Each call gets its own uniquely-named channel — Supabase's realtime client
+ * dedupes channels by name, so reusing a fixed name causes the second mount
+ * (e.g. order-details on top of manage-orders) to throw
+ * "cannot add postgres_changes callbacks after subscribe".
  */
+let inboxChannelCounter = 0;
+
 export function subscribeToUserInboxEvents(onChange: () => void): () => void {
+  const channelName = `user-inbox-events:${++inboxChannelCounter}`;
   const channel = supabase
-    .channel('user-inbox-events')
+    .channel(channelName)
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'messages' },

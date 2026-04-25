@@ -501,7 +501,6 @@ export default function SellScreen() {
     void loadStripeStatus(myStore?.stripe_account_id);
   }, [myStore?.stripe_account_id, loadStripeStatus]);
 
-  const salesIsPositive = totalRevenueCents != null && totalRevenueCents > 0;
   const paymentSetupComplete = stripeStatus?.readyToReceivePayments === true && stripeStatus?.onboardingComplete === true;
   const stripeStatusResolved = stripeStatus !== null || !myStore?.stripe_account_id;
   const needsPaymentSetup = stripeStatusResolved && !paymentSetupComplete;
@@ -1284,100 +1283,78 @@ export default function SellScreen() {
         </View>
 
         <View style={styles.scrollInner}>
-        {/* Quick metrics */}
-        <View style={styles.metricsRow}>
-          <Pressable
-            onPress={() => router.push('/sell/seller-dashboard')}
-            accessibilityRole="button"
-            accessibilityLabel="Seller dashboard"
-            style={({ pressed }) => [styles.metricCard, pressed && { opacity: 0.92 }]}>
-            <View style={styles.metricIconRow}>
-              <View style={styles.metricIconCircle}>
-                <Ionicons name="cash-outline" size={16} color={sell.primary} />
-              </View>
-            </View>
-            <GSText style={styles.metricLabel}>Total Sales</GSText>
-            <GSText style={styles.metricValue}>
-              {totalRevenueCents != null ? formatSgd(totalRevenueCents) : '$0.00'}
-            </GSText>
-            <View style={styles.metricFoot}>
-              <View style={[styles.metricDot, salesIsPositive ? styles.metricDotLiveOn : null]} />
-              <GSText style={[styles.metricHint, salesIsPositive ? styles.metricHintLiveOn : null]}>All time</GSText>
-            </View>
-          </Pressable>
+        {/* Hero earnings — anchors the section as the headline number */}
+        <Pressable
+          onPress={() => router.push('/sell/seller-dashboard')}
+          accessibilityRole="button"
+          accessibilityLabel="Open seller dashboard"
+          style={({ pressed }) => [styles.salesHero, pressed && { opacity: 0.94 }]}>
+          <View style={styles.salesHeroTopRow}>
+            <GSText style={styles.salesHeroEyebrow}>TOTAL SALES · ALL TIME</GSText>
+            <Ionicons name="trending-up" size={16} color="rgba(255,255,255,0.85)" />
+          </View>
+          <GSText style={styles.salesHeroValue}>
+            {totalRevenueCents != null ? formatSgd(totalRevenueCents) : '$0.00'}
+          </GSText>
+          <View style={styles.salesHeroFoot}>
+            <GSText style={styles.salesHeroLink}>View dashboard</GSText>
+            <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
+          </View>
+        </Pressable>
+
+        {/* Inline stats strip — quietly secondary to the hero */}
+        <View style={styles.statsStrip}>
           <Pressable
             onPress={() => router.push('/sell/active-listings')}
             accessibilityRole="button"
             accessibilityLabel="View active listings"
-            style={({ pressed }) => [
-              styles.metricCard,
-              needsPaymentSetup && {
-                borderColor: '#DC2626',
-                backgroundColor: 'rgba(220, 38, 38, 0.04)',
-              },
-              pressed && { opacity: 0.92 },
-            ]}>
-            <View style={styles.metricIconRow}>
-              <View style={[styles.metricIconCircle, needsPaymentSetup && styles.metricIconCircleDanger]}>
-                <Ionicons name="storefront-outline" size={16} color={needsPaymentSetup ? '#DC2626' : sell.primary} />
-              </View>
+            style={({ pressed }) => [styles.statsCol, pressed && { opacity: 0.7 }]}>
+            <View style={styles.statsLabelRow}>
+              <Ionicons
+                name="storefront-outline"
+                size={13}
+                color={needsPaymentSetup ? '#DC2626' : sell.muted}
+              />
+              <GSText style={styles.statsLabel}>Active listings</GSText>
             </View>
-            <GSText style={styles.metricLabel}>Active Listings</GSText>
             {activeListingCount === null ? (
-              <View style={styles.metricValueSpinnerWrap} accessibilityLabel="Loading active listings count">
+              <View style={styles.statsValueSpinner} accessibilityLabel="Loading active listings count">
                 <ActivityIndicator color={sell.primary} />
               </View>
             ) : (
-              <GSText style={styles.metricValue}>{String(activeListingCount)}</GSText>
+              <GSText style={styles.statsValue}>{String(activeListingCount)}</GSText>
             )}
-            <View style={styles.metricFoot}>
-              <View
-                style={[
-                  styles.metricDot,
-                  needsPaymentSetup
-                    ? styles.metricDotLiveOff
-                    : activeListingCount !== null && (activeListingCount > 0 ? styles.metricDotLiveOn : styles.metricDotLiveOff),
-                ]}
-              />
-              <GSText
-                style={[
-                  styles.metricHint,
-                  needsPaymentSetup
-                    ? styles.metricHintLiveOff
-                    : activeListingCount !== null && (activeListingCount > 0 ? styles.metricHintLiveOn : styles.metricHintLiveOff),
-                ]}>
-                {needsPaymentSetup ? 'Complete Payment Setup' : 'Live now'}
-              </GSText>
-            </View>
+            <GSText
+              style={[
+                styles.statsFoot,
+                needsPaymentSetup && styles.statsFootDanger,
+              ]}>
+              {needsPaymentSetup
+                ? 'Payments needed'
+                : activeListingCount !== null && activeListingCount > 0
+                  ? 'Live now'
+                  : 'None yet'}
+            </GSText>
           </Pressable>
-        </View>
 
-        {/* Quick action navigation */}
-        <View style={styles.quickActionsRow}>
-          <Pressable
-            onPress={() => router.push('/sell/seller-dashboard')}
-            accessibilityRole="button"
-            accessibilityLabel="Open seller dashboard"
-            style={({ pressed }) => [styles.quickActionChip, pressed && { opacity: 0.88 }]}>
-            <Ionicons name="analytics-outline" size={16} color={sell.primary} />
-            <GSText style={styles.quickActionText}>Dashboard</GSText>
-            <Ionicons name="chevron-forward" size={14} color={sell.placeholder} />
-          </Pressable>
+          <View style={styles.statsDivider} />
+
           <Pressable
             onPress={() => router.push('/sell/manage-orders')}
             accessibilityRole="button"
             accessibilityLabel={`Manage orders${activeOrderCount > 0 ? `, ${activeOrderCount} active` : ''}`}
-            style={({ pressed }) => [styles.quickActionChip, pressed && { opacity: 0.88 }]}>
-            <Ionicons name="receipt-outline" size={16} color={sell.primary} />
-            <GSText style={styles.quickActionText}>Orders</GSText>
-            <Ionicons name="chevron-forward" size={14} color={sell.placeholder} />
-            {activeOrderCount > 0 ? (
-              <View style={styles.orderBadge}>
-                <RNText style={styles.orderBadgeText}>
-                  {activeOrderCount > 99 ? '99+' : String(activeOrderCount)}
-                </RNText>
-              </View>
-            ) : null}
+            style={({ pressed }) => [styles.statsCol, pressed && { opacity: 0.7 }]}>
+            <View style={styles.statsLabelRow}>
+              <Ionicons name="receipt-outline" size={13} color={sell.muted} />
+              <GSText style={styles.statsLabel}>Active orders</GSText>
+            </View>
+            <View style={styles.statsValueRow}>
+              <GSText style={styles.statsValue}>{String(activeOrderCount)}</GSText>
+              {activeOrderCount > 0 ? <View style={styles.statsPulse} /> : null}
+            </View>
+            <GSText style={styles.statsFoot}>
+              {activeOrderCount > 0 ? 'Tap to manage' : 'No new orders'}
+            </GSText>
           </Pressable>
         </View>
 
@@ -2278,141 +2255,112 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     maxWidth: 300,
   },
-  metricsRow: {
-    flexDirection: 'row',
-    gap: 11,
+  /* === Hero earnings card — headline number, dark fill === */
+  salesHero: {
     marginTop: 16,
     alignSelf: 'stretch',
+    backgroundColor: sell.primary,
+    borderRadius: 22,
+    paddingVertical: 22,
+    paddingHorizontal: 22,
+    gap: 10,
+    overflow: 'hidden',
+    shadowColor: sell.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    elevation: 4,
   },
-  metricCard: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: sell.border,
-    borderRadius: 20,
-    padding: 20,
-    gap: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  metricIconRow: {
-    marginBottom: 4,
-  },
-  metricIconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: 'rgba(242, 107, 56, 0.1)',
+  salesHeroTopRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  salesHeroEyebrow: {
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
+  salesHeroValue: {
+    fontSize: 38,
+    lineHeight: 44,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -1,
+  },
+  salesHeroFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  salesHeroLink: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  /* === Inline stats strip — secondary stats, no card === */
+  statsStrip: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    marginTop: 18,
+    alignSelf: 'stretch',
+    paddingHorizontal: 22,
+  },
+  statsCol: {
+    flex: 1,
+    paddingVertical: 4,
+    gap: 6,
+  },
+  statsLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  statsLabel: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '700',
+    color: sell.muted,
+    letterSpacing: 0.3,
+  },
+  statsValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  statsValueSpinner: {
+    height: 28,
+    alignSelf: 'flex-start',
     justifyContent: 'center',
   },
-  metricIconCircleDanger: {
-    backgroundColor: 'rgba(220, 38, 38, 0.1)',
-  },
-  metricLabel: {
-    fontSize: 10,
-    lineHeight: 15,
-    fontWeight: '700',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: sell.muted,
-  },
-  metricValue: {
-    fontSize: 24,
-    lineHeight: 32,
+  statsValue: {
+    fontSize: 22,
+    lineHeight: 28,
     fontWeight: '800',
     color: sell.value,
   },
-  metricValueSpinnerWrap: {
-    minHeight: 32,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
-  metricFoot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 11.5,
-  },
-  metricDot: {
+  statsPulse: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: sell.dot,
-  },
-  metricHint: {
-    fontSize: 10,
-    lineHeight: 15,
-    color: sell.muted,
-    flex: 1,
-  },
-  metricDotLiveOn: {
-    backgroundColor: '#22C55E',
-  },
-  metricDotLiveOff: {
     backgroundColor: '#DC2626',
   },
-  metricHintLiveOn: {
-    color: '#15803D',
-  },
-  metricHintLiveOff: {
-    color: '#DC2626',
-  },
-  quickActionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 14,
-    alignSelf: 'stretch',
-  },
-  quickActionChip: {
-    flex: 1,
-    position: 'relative',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: sell.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.04,
-        shadowRadius: 3,
-      },
-      android: { elevation: 1 },
-      default: {},
-    }),
-  },
-  quickActionText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '700',
-    color: sell.headline,
-  },
-  orderBadge: {
-    position: 'absolute',
-    top: -7,
-    right: -7,
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#DC2626',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  orderBadgeText: {
+  statsFoot: {
     fontSize: 11,
-    fontWeight: '800',
-    color: '#FFFFFF',
     lineHeight: 14,
+    color: sell.muted,
+  },
+  statsFootDanger: {
+    color: '#DC2626',
+    fontWeight: '700',
+  },
+  statsDivider: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: sell.border,
+    marginHorizontal: 14,
   },
   sectionGap: {
     height: 32,
