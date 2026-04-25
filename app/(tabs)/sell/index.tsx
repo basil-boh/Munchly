@@ -1843,61 +1843,91 @@ export default function SellScreen() {
                 </RNScrollView>
               ) : null}
 
-              <View style={styles.fieldBlock}>
-                <FieldLabel>Product Name</FieldLabel>
+              {/* Product name — borderless headline input */}
+              <View style={styles.productTitleField}>
+                <GSText style={styles.productTitleKicker}>WHAT ARE YOU SELLING?</GSText>
                 <TextInput
                   value={title}
                   onChangeText={setTitle}
-                  placeholder="Name of your creation"
-                  placeholderTextColor={sell.placeholder}
-                  style={styles.textInput}
+                  placeholder="e.g. Mum's chicken curry"
+                  placeholderTextColor={`${sell.placeholder}99`}
+                  style={styles.productTitleInput}
                 />
+                <View style={styles.productTitleUnderline} />
               </View>
 
-              <View style={styles.fieldBlock}>
-                <FieldLabel>Description</FieldLabel>
+              {/* Description — outlined card with character counter */}
+              <View style={styles.descCard}>
+                <View style={styles.descCardHeadRow}>
+                  <Ionicons name="document-text-outline" size={13} color={sell.muted} />
+                  <GSText style={styles.descCardLabel}>Description</GSText>
+                  <GSText style={styles.descCardCount}>
+                    {productDescription.length}/500
+                  </GSText>
+                </View>
                 <TextInput
                   value={productDescription}
                   onChangeText={setProductDescription}
-                  placeholder="Ingredients, pickup window, allergens…"
+                  placeholder="Ingredients, pickup window, allergens, what makes it special…"
                   placeholderTextColor={sell.placeholder}
-                  style={[styles.textInput, styles.textArea]}
+                  style={styles.descCardInput}
                   multiline
                   textAlignVertical="top"
+                  maxLength={500}
                 />
               </View>
 
-              <View style={styles.priceRow}>
-                <View style={styles.priceCol}>
-                  <FieldLabel>Price (SGD)</FieldLabel>
+              {/* Metadata strip — Price · Category · Stock as 3 compact tiles */}
+              <View style={styles.metaStrip}>
+                <View style={styles.metaTile}>
+                  <View style={styles.metaTileHead}>
+                    <Ionicons name="pricetag-outline" size={11} color={sell.muted} />
+                    <GSText style={styles.metaTileLabel}>Price</GSText>
+                  </View>
+                  <View style={styles.metaPriceInputRow}>
+                    <GSText style={styles.metaPricePrefix}>S$</GSText>
+                    <TextInput
+                      value={price}
+                      onChangeText={setPrice}
+                      placeholder="0.00"
+                      placeholderTextColor={sell.placeholder}
+                      keyboardType="decimal-pad"
+                      style={styles.metaTileInput}
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.metaTileDivider} />
+
+                <Pressable onPress={pickCategory} style={styles.metaTile} accessibilityRole="button">
+                  <View style={styles.metaTileHead}>
+                    <Ionicons name="grid-outline" size={11} color={sell.muted} />
+                    <GSText style={styles.metaTileLabel}>Category</GSText>
+                  </View>
+                  <View style={styles.metaCategoryRow}>
+                    <GSText style={styles.metaTileValue} numberOfLines={1}>
+                      {category}
+                    </GSText>
+                    <Ionicons name="chevron-down" size={13} color={sell.placeholder} />
+                  </View>
+                </Pressable>
+
+                <View style={styles.metaTileDivider} />
+
+                <View style={styles.metaTile}>
+                  <View style={styles.metaTileHead}>
+                    <Ionicons name="cube-outline" size={11} color={sell.muted} />
+                    <GSText style={styles.metaTileLabel}>Stock</GSText>
+                  </View>
                   <TextInput
-                    value={price}
-                    onChangeText={setPrice}
-                    placeholder="0.00"
+                    value={quantity}
+                    onChangeText={setQuantity}
+                    placeholder="(Optional)"
                     placeholderTextColor={sell.placeholder}
-                    style={styles.textInput}
-                    keyboardType="decimal-pad"
+                    keyboardType="number-pad"
+                    style={styles.metaTileInput}
                   />
                 </View>
-                <View style={styles.priceCol}>
-                  <FieldLabel>Category</FieldLabel>
-                  <Pressable onPress={pickCategory} style={styles.selectInput} accessibilityRole="button">
-                    <GSText style={styles.selectText}>{category}</GSText>
-                    <Ionicons name="chevron-down" size={18} color={sell.placeholder} />
-                  </Pressable>
-                </View>
-              </View>
-
-              <View style={styles.fieldBlock}>
-                <FieldLabel>Quantity (optional)</FieldLabel>
-                <TextInput
-                  value={quantity}
-                  onChangeText={setQuantity}
-                  placeholder="Available stock"
-                  placeholderTextColor={sell.placeholder}
-                  style={styles.textInput}
-                  keyboardType="number-pad"
-                />
               </View>
 
               <View style={styles.fieldBlock}>
@@ -2830,6 +2860,133 @@ const styles = StyleSheet.create({
   priceCol: {
     flex: 1,
     gap: 8,
+  },
+  /* === Upload-product redesigned fields === */
+  productTitleField: {
+    alignSelf: 'stretch',
+    paddingTop: 4,
+    paddingBottom: 4,
+  },
+  productTitleKicker: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+    color: sell.muted,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+  },
+  productTitleInput: {
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: sell.value,
+    letterSpacing: -0.2,
+    paddingVertical: 6,
+    paddingHorizontal: 0,
+  },
+  productTitleUnderline: {
+    height: 1,
+    backgroundColor: sell.border,
+    marginTop: 6,
+  },
+  descCard: {
+    alignSelf: 'stretch',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: sell.border,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+    gap: 8,
+  },
+  descCardHeadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  descCardLabel: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: sell.muted,
+  },
+  descCardCount: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: sell.placeholder,
+  },
+  descCardInput: {
+    minHeight: 96,
+    fontSize: 14,
+    lineHeight: 20,
+    color: sell.value,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+  },
+  metaStrip: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    alignSelf: 'stretch',
+    backgroundColor: sell.inputBg,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  metaTile: {
+    flex: 1,
+    minWidth: 0,
+    gap: 6,
+  },
+  metaTileHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  metaTileLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: sell.muted,
+  },
+  metaTileInput: {
+    fontSize: 14,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: sell.value,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    minHeight: 22,
+  },
+  metaTileValue: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: sell.value,
+  },
+  metaTileDivider: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: sell.border,
+    marginHorizontal: 12,
+  },
+  metaPriceInputRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+  },
+  metaPricePrefix: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: sell.muted,
+  },
+  metaCategoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   selectInput: {
     backgroundColor: sell.inputBg,
