@@ -68,12 +68,6 @@ function groupBySeller(items: CartItem[]): SellerGroup[] {
   return Array.from(map.values());
 }
 
-function estimateSellerPayoutCents(totalCents: number): number {
-  const stripeFeeCents = Math.round(totalCents * 0.034 + 50);
-  const platformCommissionCents = Math.round(totalCents * 0.1);
-  return Math.max(0, totalCents - stripeFeeCents - platformCommissionCents);
-}
-
 function stockBlockingMessage(
   items: CartItem[],
   stock: ListingStockRow[]
@@ -241,58 +235,23 @@ export default function CheckoutPage() {
       });
 
       if (useStripe) {
-        // Build Stripe line items (all items + tax lines per group)
-        const allLineItems: {
-          name: string;
-          unitAmount: number;
-          quantity: number;
-        }[] = [];
-        const sellerAllocations: {
-          connectedAccountId: string;
-          amount: number;
-        }[] = [];
-
-        for (const g of groups) {
-          for (const item of g.items) {
-            allLineItems.push({
-              name: item.title,
-              unitAmount: item.priceCents,
-              quantity: item.quantity,
-            });
-          }
-          const groupSubtotal = g.items.reduce(
-            (s, i) => s + i.priceCents * i.quantity,
-            0
-          );
-          const groupTax = Math.round(groupSubtotal * GST_RATE);
-          if (groupTax > 0) {
-            allLineItems.push({
-              name: `GST (${g.storeName || "Seller"})`,
-              unitAmount: groupTax,
-              quantity: 1,
-            });
-          }
-          const groupTotal = groupSubtotal + groupTax;
-          if (g.stripeAccountId) {
-            sellerAllocations.push({
-              connectedAccountId: g.stripeAccountId,
-              amount: estimateSellerPayoutCents(groupTotal),
-            });
-          }
-        }
-
+        // Server pulls authoritative prices + seller routing from Supabase
+        // and writes the per-seller allocation to session.metadata. The
+        // client only sends listing IDs + quantities.
         const { url, sessionId } = await createCheckoutSession({
-          lineItems: allLineItems,
+          items: items.map((i) => ({
+            listing_id: i.listingId,
+            quantity: i.quantity,
+          })),
           currency: "sgd",
-          metadata: { buyer_id: userId },
         });
 
-        // Save pending data to localStorage for checkout-complete
+        // Save enough to recreate orders after payment. No allocations or
+        // amounts here — those live on session.metadata server-side.
         localStorage.setItem(
           primaryPendingCheckoutKey(sessionId),
           JSON.stringify({
             buyerId: userId,
-            sellerAllocations,
             pendingOrders,
           })
         );

@@ -132,7 +132,7 @@ export default function CheckoutCompleteScreen() {
         }
 
         if (pendingStr) {
-          const { buyerId, sellerAllocations, pendingOrders } = JSON.parse(pendingStr);
+          const { buyerId, pendingOrders } = JSON.parse(pendingStr);
 
           // Verify the buyer is the same user who placed the order.
           let authedBuyerId: string;
@@ -169,16 +169,14 @@ export default function CheckoutCompleteScreen() {
             return;
           }
 
-          // ── Create transfers to each seller (best-effort) ──
-          if (Array.isArray(sellerAllocations) && sellerAllocations.length > 0) {
-            try {
-              await createPostPaymentTransfers({
-                sessionId: sid,
-                transfers: sellerAllocations,
-              });
-            } catch (e) {
-              console.warn('[checkout-complete] Transfer creation failed:', e);
-            }
+          // ── Ask the server to fan out transfers (best-effort) ──
+          // The server reads the allocation it stored on session.metadata
+          // at session-creation time and verifies we are the original buyer;
+          // we send no amounts or destinations from here.
+          try {
+            await createPostPaymentTransfers({ sessionId: sid });
+          } catch (e) {
+            console.warn('[checkout-complete] Transfer creation failed:', e);
           }
 
           // ── Create orders for every seller group ──

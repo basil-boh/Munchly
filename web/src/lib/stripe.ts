@@ -79,11 +79,13 @@ export type CheckoutSessionResult = {
   sessionId: string;
 };
 
+/**
+ * Send only listing IDs + quantities; the server pulls authoritative
+ * prices and seller routing from Supabase.
+ */
 export async function createCheckoutSession(params: {
-  lineItems: { name: string; unitAmount: number; quantity: number }[];
+  items: { listing_id: string; quantity: number }[];
   currency: string;
-  connectedAccountId?: string;
-  metadata?: Record<string, string>;
 }): Promise<CheckoutSessionResult> {
   return stripeApi("/api/checkout", {
     method: "POST",
@@ -94,9 +96,12 @@ export async function createCheckoutSession(params: {
   });
 }
 
+/**
+ * After payment, ask the server to fan out transfers from session.metadata.
+ * No amounts or destinations are passed from the client — that is the point.
+ */
 export async function createPostPaymentTransfers(params: {
   sessionId: string;
-  transfers: { connectedAccountId: string; amount: number }[];
 }): Promise<{
   transfers: { id: string; destination: string; amount: number }[];
 }> {

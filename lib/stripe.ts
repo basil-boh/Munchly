@@ -114,22 +114,16 @@ export type CheckoutSessionResult = {
 };
 
 /**
- * Create a Stripe Checkout Session for a mobile purchase.
+ * Create a Stripe Checkout Session for a purchase.
  *
- * Two modes:
- *  - **Single seller (legacy):** pass `connectedAccountId` to create a
- *    destination charge that transfers automatically.
- *  - **Multi-seller:** omit `connectedAccountId` to create a plain
- *    platform charge.  After payment, call `createPostPaymentTransfers`
- *    to distribute funds to each seller's connected account.
+ * The client only sends listing IDs + quantities. Prices, GST, seller
+ * connected-account routing, and the per-seller allocation that drives
+ * post-payment transfers are all computed server-side from Supabase.
+ * That keeps amounts and destinations out of attacker control.
  */
 export async function createCheckoutSession(params: {
-  lineItems: { name: string; unitAmount: number; quantity: number }[];
+  items: { listing_id: string; quantity: number }[];
   currency: string;
-  /** If provided, creates a destination charge (single-seller legacy mode). */
-  connectedAccountId?: string;
-  /** String values only; persisted on the Stripe session for post-checkout order creation. */
-  metadata?: Record<string, string>;
 }): Promise<CheckoutSessionResult> {
   return stripeApi('/api/checkout', {
     method: 'POST',
@@ -138,15 +132,13 @@ export async function createCheckoutSession(params: {
 }
 
 /**
- * After a platform-charge checkout session is paid, distribute funds
- * to each seller's connected account via Stripe Transfers.
- *
- * Each transfer is linked to the original charge (`source_transaction`)
- * so Stripe can automatically reverse them if the charge is refunded.
+ * After a platform-charge checkout session is paid, ask the server to
+ * distribute funds to each seller. The server reads the allocation it
+ * stored on `session.metadata` at session creation time and verifies the
+ * caller is the original buyer; the client supplies nothing else.
  */
 export async function createPostPaymentTransfers(params: {
   sessionId: string;
-  transfers: { connectedAccountId: string; amount: number }[];
 }): Promise<{ transfers: { id: string; destination: string; amount: number }[] }> {
   return stripeApi('/api/checkout/transfers', {
     method: 'POST',

@@ -81,13 +81,9 @@ function CheckoutCompleteInner() {
           );
         }
 
-        const { buyerId, sellerAllocations, pendingOrders } =
+        const { buyerId, pendingOrders } =
           JSON.parse(raw) as {
             buyerId: string;
-            sellerAllocations: {
-              connectedAccountId: string;
-              amount: number;
-            }[];
             pendingOrders: Parameters<typeof createOrder>[0][];
           };
 
@@ -100,16 +96,11 @@ function CheckoutCompleteInner() {
           throw new Error("Session mismatch. Please sign in again.");
         }
 
-        // Create transfers (best-effort)
-        if (
-          sellerAllocations.length > 0 &&
-          isStripeConfigured
-        ) {
+        // Ask the server to fan out transfers (best-effort). Allocations
+        // come from session.metadata — we send no amounts or destinations.
+        if (isStripeConfigured) {
           try {
-            await createPostPaymentTransfers({
-              sessionId: sid,
-              transfers: sellerAllocations,
-            });
+            await createPostPaymentTransfers({ sessionId: sid });
           } catch (err) {
             console.error("Transfer error (non-fatal):", err);
           }

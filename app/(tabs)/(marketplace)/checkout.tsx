@@ -31,6 +31,9 @@ import {
     fetchStoreByOwnerId,
     requireAuthedUserId,
 } from '@/lib/api';
+// fetchStoreByOwnerId is still used to gate the Stripe-vs-direct-order branch
+// below; per-seller payout amounts are now computed server-side and never
+// trusted from the client. See stripe-connect-sample/server.js:/checkout.
 import { isStripeConfigured } from '@/lib/env';
 import { openLegalDocument } from '@/lib/openLegalDocument';
 import type { PickupSlot } from '@/lib/types';
@@ -53,16 +56,6 @@ const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
 function formatSgd(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
-}
-
-/**
- * Matches the fee formula in server.js and lib/api.ts so the seller
- * payout displayed on the dashboard stays consistent.
- */
-function estimateSellerPayoutCents(totalCents: number): number {
-  const stripeFeeCents = Math.round(totalCents * 0.034 + 50);
-  const platformCommissionCents = Math.round(totalCents * 0.1);
-  return Math.max(0, totalCents - stripeFeeCents - platformCommissionCents);
 }
 
 type SellerGroup = {
@@ -296,9 +289,9 @@ export default function CheckoutScreen() {
       const groups = groupBySeller(cartItems);
       const deliveryAddr = null;
 
-      // Build per-seller order data and Stripe line items in one pass.
-      const allLineItems: { name: string; unitAmount: number; quantity: number }[] = [];
-      const sellerAllocations: { connectedAccountId: string; amount: number }[] = [];
+      // Build per-seller order data for post-payment order creation. The
+      // server receives only listing IDs + quantities; it pulls authoritative
+      // prices and seller Stripe accounts from Supabase itself.
       const pendingOrders: {
         buyerId: string;
         sellerId: string;
@@ -314,6 +307,11 @@ export default function CheckoutScreen() {
         items: { listing_id: string; title: string; quantity: number; unit_price_cents: number; image_url: string | null }[];
       }[] = [];
 
+      // Lightweight gate: do any sellers have a Stripe account at all? If
+      // not, skip the whole checkout flow and create unpaid orders directly
+      // (development / soft-launch path). The server will independently
+      // reject any seller that lacks a Stripe account when we do go through
+      // checkout.
       let anySellerHasStripe = false;
 
       for (const group of groups) {
@@ -359,61 +357,27 @@ export default function CheckoutScreen() {
           items: orderItems,
         });
 
-        // Stripe line items for every seller's products.
-        for (const item of group.items) {
-          allLineItems.push({
-            name: item.title,
-            unitAmount: item.priceCents,
-            quantity: item.quantity,
-          });
-        }
-        if (groupShipping > 0) {
-          allLineItems.push({
-            name: hasMultipleSellers
-              ? `Delivery (${group.storeName ?? group.sellerName ?? 'Seller'})`
-              : 'Delivery',
-            unitAmount: groupShipping,
-            quantity: 1,
-          });
-        }
-        if (groupTax > 0) {
-          allLineItems.push({
-            name: hasMultipleSellers
-              ? `GST – ${group.storeName ?? group.sellerName ?? 'Seller'}`
-              : 'GST (9%)',
-            unitAmount: groupTax,
-            quantity: 1,
-          });
-        }
-
-        // Seller payout allocation for Stripe transfers.
-        let stripeAccountId: string | null = null;
         if (isStripeConfigured) {
           const sellerStore = await fetchStoreByOwnerId(group.sellerId);
-          stripeAccountId = sellerStore?.stripe_account_id ?? null;
-        }
-
-        if (stripeAccountId) {
-          anySellerHasStripe = true;
-          sellerAllocations.push({
-            connectedAccountId: stripeAccountId,
-            amount: estimateSellerPayoutCents(groupTotal),
-          });
+          if (sellerStore?.stripe_account_id) anySellerHasStripe = true;
         }
       }
 
       if (isStripeConfigured && anySellerHasStripe) {
         // ── Single platform-charge checkout session for ALL items ──
         const { url, sessionId } = await createCheckoutSession({
-          lineItems: allLineItems,
+          items: cartItems.map((i) => ({
+            listing_id: i.listingId,
+            quantity: i.quantity,
+          })),
           currency: 'sgd',
-          metadata: { buyer_id: buyerId },
         });
 
-        // Persist everything the completion screen needs.
+        // Persist enough to recreate orders after payment. No allocations
+        // or amounts here — the server holds those on session.metadata.
         await AsyncStorage.setItem(
           primaryPendingCheckoutKey(sessionId),
-          JSON.stringify({ buyerId, sellerAllocations, pendingOrders }),
+          JSON.stringify({ buyerId, pendingOrders }),
         );
 
         await WebBrowser.openBrowserAsync(url);

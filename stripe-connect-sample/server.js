@@ -578,49 +578,185 @@ apiRouter.get('/products', async (req, res) => {
 // ────────────────────────────────────────────────────────────
 // 8. CHECKOUT API  (separate charges and transfers)
 // ────────────────────────────────────────────────────────────
+//
+// Security model:
+//   The client sends only listing IDs + quantities. The server pulls
+//   prices and seller Stripe accounts from Supabase, computes the
+//   per-seller allocation, stores it on session.metadata, and uses
+//   that on the transfer side. The client never gets to set amounts
+//   or destination accounts.
+
+const GST_RATE = 0.09;
+const PLATFORM_COMMISSION_RATE = 0.1;
+
+/**
+ * Per-seller payout = gross − Stripe processing fee − platform commission.
+ * Mirrored on the client only for display (estimateSellerPayoutCents).
+ * The authoritative copy is here on the server.
+ */
+function computeSellerPayoutCents(grossCents) {
+  const stripeFeeCents = Math.round(grossCents * 0.034 + 50);
+  const commissionCents = Math.round(grossCents * PLATFORM_COMMISSION_RATE);
+  return Math.max(0, grossCents - stripeFeeCents - commissionCents);
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ── 8a. Create a Checkout Session ──
-// Two modes, chosen by whether `connectedAccountId` is provided:
-//
-//   • Legacy (single seller) — `connectedAccountId` present:
-//     destination charge with application_fee_amount (original behaviour).
-//
-//   • Multi-seller — no `connectedAccountId`:
-//     plain platform charge; the mobile app calls /api/checkout/transfers
-//     after payment to distribute funds to each seller.
-//
-// When `mobile: true` is passed, the success/cancel URLs point
-// to endpoints that redirect back to the React Native app via
-// the `munchly://` deep-link scheme.
+// Body: { items: [{listing_id, quantity}], currency, mobile?, returnUrl? }
+// The mobile app passes `mobile: true` so the success URL deep-links
+// back into the app via the `munchly://` scheme.
 apiRouter.post('/checkout', async (req, res) => {
   try {
-    const {
-      lineItems,
-      productName, unitAmount, quantity,
-      currency, connectedAccountId, mobile, returnUrl, metadata,
-    } = req.body;
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
 
-    // Support both the new multi-item format (lineItems array) and
-    // the legacy single-item format (productName + unitAmount + quantity).
-    const items = Array.isArray(lineItems) && lineItems.length
-      ? lineItems
-      : productName && unitAmount
-        ? [{ name: productName, unitAmount, quantity: quantity || 1 }]
-        : null;
+    const buyerId = req.authUser?.id;
+    if (!buyerId) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
 
-    if (!items) {
+    const { items, currency, mobile, returnUrl } = req.body;
+
+    if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({
-        error: 'lineItems (or productName + unitAmount) are required.',
+        error: 'items: [{ listing_id, quantity }] is required.',
+      });
+    }
+    if (items.length > 50) {
+      return res.status(400).json({ error: 'Too many items in one order.' });
+    }
+
+    const cleanItems = [];
+    for (const it of items) {
+      if (!it || typeof it !== 'object') {
+        return res.status(400).json({ error: 'Each item must be an object.' });
+      }
+      const lid = String(it.listing_id || '').trim();
+      const qty = Number(it.quantity);
+      if (!UUID_RE.test(lid)) {
+        return res.status(400).json({ error: `Invalid listing_id: ${lid || '(empty)'}` });
+      }
+      if (!Number.isInteger(qty) || qty < 1 || qty > 99) {
+        return res.status(400).json({ error: `Invalid quantity for listing ${lid}.` });
+      }
+      cleanItems.push({ listing_id: lid, quantity: qty });
+    }
+
+    const listingIds = [...new Set(cleanItems.map((it) => it.listing_id))];
+
+    // Fetch listings server-side — these prices are authoritative.
+    const { data: listings, error: listingsErr } = await supabaseAdmin
+      .from('listings')
+      .select('id, seller_id, title, price_cents, is_available, quantity')
+      .in('id', listingIds);
+    if (listingsErr) {
+      console.error('[checkout] listings fetch failed:', listingsErr);
+      return res.status(500).json({ error: 'Could not load listings.' });
+    }
+
+    const listingById = new Map((listings || []).map((l) => [l.id, l]));
+
+    for (const it of cleanItems) {
+      const L = listingById.get(it.listing_id);
+      if (!L) {
+        return res.status(404).json({ error: `Listing ${it.listing_id} not found.` });
+      }
+      if (!L.is_available) {
+        return res.status(422).json({ error: `"${L.title}" is no longer available.` });
+      }
+      if (L.seller_id === buyerId) {
+        return res.status(422).json({ error: 'You cannot purchase your own listing.' });
+      }
+      if (L.quantity != null && it.quantity > L.quantity) {
+        return res.status(422).json({
+          error: `Only ${L.quantity} left of "${L.title}".`,
+        });
+      }
+    }
+
+    // Resolve every seller's connected account.
+    const sellerIds = [...new Set(listings.map((l) => l.seller_id))];
+    const { data: stores, error: storesErr } = await supabaseAdmin
+      .from('stores')
+      .select('owner_id, stripe_account_id')
+      .in('owner_id', sellerIds);
+    if (storesErr) {
+      console.error('[checkout] stores fetch failed:', storesErr);
+      return res.status(500).json({ error: 'Could not load seller accounts.' });
+    }
+    const stripeBySellerId = new Map(
+      (stores || [])
+        .filter((s) => s.stripe_account_id)
+        .map((s) => [s.owner_id, s.stripe_account_id]),
+    );
+    const missingStripe = sellerIds.filter((sid) => !stripeBySellerId.has(sid));
+    if (missingStripe.length > 0) {
+      return res.status(422).json({
+        error: 'One or more sellers in your cart cannot accept payments yet. Remove their items and try again.',
+        sellersWithoutStripe: missingStripe,
       });
     }
 
-    const lineTotal = items.reduce(
-      (sum, item) => sum + item.unitAmount * (item.quantity || 1),
-      0,
-    );
+    // Build line items + per-seller gross from DB-authoritative prices.
+    const sessionCurrency = (typeof currency === 'string' && currency.trim()) || 'sgd';
+    const lineItems = [];
+    const grossBySellerId = new Map(sellerIds.map((sid) => [sid, 0]));
 
-    // Choose URLs based on the caller: mobile app (deep links), web app
-    // (returnUrl pointing to Next.js), or the default HTML test pages.
+    for (const it of cleanItems) {
+      const L = listingById.get(it.listing_id);
+      lineItems.push({
+        price_data: {
+          currency: sessionCurrency,
+          product_data: {
+            name: L.title,
+            metadata: { listing_id: L.id, seller_id: L.seller_id },
+          },
+          unit_amount: L.price_cents,
+        },
+        quantity: it.quantity,
+      });
+      grossBySellerId.set(
+        L.seller_id,
+        grossBySellerId.get(L.seller_id) + L.price_cents * it.quantity,
+      );
+    }
+
+    // Per-seller GST (matches the client UX of showing one GST line per seller).
+    for (const sid of sellerIds) {
+      const subtotal = grossBySellerId.get(sid);
+      const tax = Math.round(subtotal * GST_RATE);
+      if (tax <= 0) continue;
+      lineItems.push({
+        price_data: {
+          currency: sessionCurrency,
+          product_data: {
+            name: sellerIds.length > 1 ? `GST (seller ${sid.slice(0, 8)})` : 'GST (9%)',
+            metadata: { tax_for_seller: sid },
+          },
+          unit_amount: tax,
+        },
+        quantity: 1,
+      });
+      grossBySellerId.set(sid, subtotal + tax);
+    }
+
+    const allocations = sellerIds.map((sid) => ({
+      seller_id: sid,
+      stripe_account_id: stripeBySellerId.get(sid),
+      gross_cents: grossBySellerId.get(sid),
+    }));
+
+    const allocationsJson = JSON.stringify(allocations);
+    if (allocationsJson.length > 480) {
+      // Stripe metadata values cap at 500 chars. Typical orders are 1–3 sellers
+      // (~80 chars per allocation) so this only trips on extreme multi-seller carts.
+      return res.status(422).json({
+        error: 'Too many sellers in one order — split your cart into smaller checkouts.',
+      });
+    }
+
     const successUrl = mobile
       ? `${ROOT_URL}/api/checkout/mobile-return?session_id={CHECKOUT_SESSION_ID}`
       : returnUrl
@@ -632,68 +768,40 @@ apiRouter.post('/checkout', async (req, res) => {
         ? `${returnUrl}/cart`
         : `${ROOT_URL}/storefront.html`;
 
-    // Optional metadata (strings only).
-    const meta =
-      metadata && typeof metadata === 'object' && !Array.isArray(metadata)
-        ? Object.fromEntries(
-            Object.entries(metadata).map(([k, v]) => [String(k), v == null ? '' : String(v)]),
-          )
-        : {};
-
-    const sessionParams = {
-      line_items: items.map((item) => ({
-        price_data: {
-          currency: currency || 'sgd',
-          product_data: { name: item.name },
-          unit_amount: item.unitAmount,
-        },
-        quantity: item.quantity || 1,
-      })),
+    const session = await stripeClient.checkout.sessions.create({
+      line_items: lineItems,
       mode: 'payment',
       success_url: successUrl,
       cancel_url: cancelUrl,
-      metadata: Object.keys(meta).length ? meta : undefined,
-    };
+      metadata: {
+        buyer_id: buyerId,
+        allocations: allocationsJson,
+      },
+    });
 
-    // Legacy single-seller destination charge when connectedAccountId is provided.
-    if (connectedAccountId) {
-      const stripeFee = Math.round(lineTotal * 0.034 + 50);
-      const applicationFeeAmount = Math.round(lineTotal * 0.1) + stripeFee;
-      sessionParams.payment_intent_data = {
-        application_fee_amount: applicationFeeAmount,
-        transfer_data: { destination: connectedAccountId },
-      };
-    }
-
-    const session = await stripeClient.checkout.sessions.create(sessionParams);
-
+    const grandTotal = allocations.reduce((s, a) => s + a.gross_cents, 0);
     console.log(
-      `[checkout] Created session ${session.id} — ` +
-        `$${lineTotal / 100} (${items.length} line item(s))` +
-        (connectedAccountId
-          ? ` → destination ${connectedAccountId}`
-          : ' (platform charge, transfers pending)')
+      `[checkout] Session ${session.id} — buyer ${buyerId} — ` +
+        `$${grandTotal / 100} across ${sellerIds.length} seller(s) (platform charge)`,
     );
+
     res.json({ url: session.url, sessionId: session.id });
   } catch (err) {
     console.error('[checkout] Error creating session:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Could not create checkout session.' });
   }
 });
 
 // ── 8b. Create post-payment transfers to connected accounts ──
-// Called by the mobile app after a platform-charge checkout session
-// is paid.  Creates one Stripe Transfer per seller, funded by the
-// original charge (source_transaction), so Stripe can automatically
-// reverse them if the charge is later refunded.
+// Body: { sessionId }.  All allocation data comes from session.metadata
+// (written server-side at session creation), so a client cannot redirect
+// funds or alter amounts. Idempotency keys make retries safe.
 apiRouter.post('/checkout/transfers', async (req, res) => {
   try {
-    const { sessionId, transfers: transferRequests } = req.body;
+    const { sessionId } = req.body;
 
-    if (!sessionId || !Array.isArray(transferRequests) || !transferRequests.length) {
-      return res.status(400).json({
-        error: 'sessionId and transfers array are required.',
-      });
+    if (!sessionId || typeof sessionId !== 'string') {
+      return res.status(400).json({ error: 'sessionId is required.' });
     }
 
     const session = await stripeClient.checkout.sessions.retrieve(sessionId, {
@@ -704,40 +812,88 @@ apiRouter.post('/checkout/transfers', async (req, res) => {
       return res.status(400).json({ error: 'Payment has not been completed.' });
     }
 
+    const buyerIdFromSession = session.metadata?.buyer_id;
+    if (!buyerIdFromSession) {
+      // Pre-migration session without recorded buyer_id — refuse rather than
+      // create transfers we cannot authorize.
+      return res.status(400).json({ error: 'Session is missing buyer metadata.' });
+    }
+    if (buyerIdFromSession !== req.authUser?.id) {
+      return res.status(403).json({ error: 'You are not the buyer of this session.' });
+    }
+
+    const allocationsRaw = session.metadata?.allocations;
+    if (!allocationsRaw) {
+      // Sessions created before the new flow have no recorded allocations.
+      // Don't fall back to client-supplied amounts — that's exactly the
+      // attack we are closing here.
+      console.warn(`[transfers] Session ${sessionId} has no allocations metadata; skipping.`);
+      return res.json({ transfers: [] });
+    }
+
+    let allocations;
+    try {
+      allocations = JSON.parse(allocationsRaw);
+    } catch {
+      console.error(`[transfers] Session ${sessionId} has malformed allocations metadata.`);
+      return res.status(400).json({ error: 'Bad session metadata.' });
+    }
+    if (!Array.isArray(allocations)) {
+      return res.status(400).json({ error: 'Bad session metadata.' });
+    }
+
     const charge = session.payment_intent?.latest_charge;
     if (!charge?.id) {
-      return res.status(400).json({
-        error: 'Could not resolve charge for this session.',
-      });
+      return res.status(400).json({ error: 'Could not resolve charge for this session.' });
     }
 
     const results = [];
-    for (const t of transferRequests) {
-      if (!t.connectedAccountId || !t.amount || t.amount <= 0) continue;
+    for (const alloc of allocations) {
+      if (
+        !alloc ||
+        typeof alloc.stripe_account_id !== 'string' ||
+        !alloc.stripe_account_id ||
+        !Number.isFinite(alloc.gross_cents) ||
+        alloc.gross_cents <= 0
+      ) {
+        continue;
+      }
+      const payoutCents = computeSellerPayoutCents(alloc.gross_cents);
+      if (payoutCents <= 0) continue;
 
-      const transfer = await stripeClient.transfers.create({
-        amount: t.amount,
-        currency: session.currency || 'sgd',
-        destination: t.connectedAccountId,
-        source_transaction: charge.id,
-        metadata: { checkout_session: sessionId },
-      });
+      const transfer = await stripeClient.transfers.create(
+        {
+          amount: payoutCents,
+          currency: session.currency || 'sgd',
+          destination: alloc.stripe_account_id,
+          source_transaction: charge.id,
+          metadata: {
+            checkout_session: sessionId,
+            seller_id: alloc.seller_id || '',
+          },
+        },
+        {
+          // Stable per-(session, seller) key — retries return the existing
+          // transfer instead of creating duplicates.
+          idempotencyKey: `transfer:${sessionId}:${alloc.seller_id || alloc.stripe_account_id}`,
+        },
+      );
 
       results.push({
         id: transfer.id,
-        destination: t.connectedAccountId,
+        destination: transfer.destination,
         amount: transfer.amount,
       });
-
       console.log(
-        `[transfers] $${transfer.amount / 100} → ${t.connectedAccountId} (charge ${charge.id})`
+        `[transfers] $${transfer.amount / 100} → ${alloc.stripe_account_id} ` +
+          `(seller ${alloc.seller_id || '?'} · charge ${charge.id})`,
       );
     }
 
     res.json({ transfers: results });
   } catch (err) {
     console.error('[transfers] Error creating transfers:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Could not create transfers.' });
   }
 });
 
