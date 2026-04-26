@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { useCart } from '@/contexts/CartContext';
-import { createOrder, ensureUserProfile, requireAuthedUserId } from '@/lib/api';
+import { ensureUserProfile, requireAuthedUserId } from '@/lib/api';
 import { isStripeConfigured } from '@/lib/env';
 import {
   legacyCheckoutDoneKey,
@@ -17,7 +17,11 @@ import {
   primaryCheckoutDoneKey,
   primaryPendingCheckoutKey,
 } from '@/lib/checkoutStorage';
-import { createPostPaymentTransfers, getCheckoutSession } from '@/lib/stripe';
+import {
+  createPostPaymentTransfers,
+  finalizeCheckout,
+  getCheckoutSession,
+} from '@/lib/stripe';
 
 const MARKET_HERO_GRADIENT_COLORS = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 const INK = '#201A18';
@@ -179,25 +183,37 @@ export default function CheckoutCompleteScreen() {
             console.warn('[checkout-complete] Transfer creation failed:', e);
           }
 
-          // ── Create orders for every seller group ──
-          for (const po of pendingOrders) {
-            await createOrder({
-              buyer_id: po.buyerId,
-              seller_id: po.sellerId,
-              delivery_method: po.deliveryMethod,
-              delivery_address: po.deliveryAddress,
-              subtotal_cents: po.subtotalCents,
-              shipping_cents: po.shippingCents,
-              tax_cents: po.taxCents,
-              total_cents: po.totalCents,
-              notes: null,
-              status: 'confirmed',
-              pickup_date: po.pickupDate ?? null,
-              pickup_start_time: po.pickupStartTime ?? null,
-              pickup_end_time: po.pickupEndTime ?? null,
-              items: po.items,
-            });
+          // ── Ask the server to create the order rows ──
+          // Amounts come from session.metadata + Stripe line items, not us.
+          // We only send pickup-slot info (date/time strings) per seller.
+          const bySellerId: Record<
+            string,
+            {
+              pickup_date?: string | null;
+              pickup_start_time?: string | null;
+              pickup_end_time?: string | null;
+            }
+          > = {};
+          if (Array.isArray(pendingOrders)) {
+            for (const po of pendingOrders as Array<{
+              sellerId: string;
+              pickupDate?: string | null;
+              pickupStartTime?: string | null;
+              pickupEndTime?: string | null;
+            }>) {
+              if (po.pickupDate || po.pickupStartTime || po.pickupEndTime) {
+                bySellerId[po.sellerId] = {
+                  pickup_date: po.pickupDate ?? null,
+                  pickup_start_time: po.pickupStartTime ?? null,
+                  pickup_end_time: po.pickupEndTime ?? null,
+                };
+              }
+            }
           }
+          await finalizeCheckout({
+            sessionId: sid,
+            deliveryInfo: { bySellerId },
+          });
 
           await AsyncStorage.removeItem(pendingKey);
           await AsyncStorage.removeItem(legacyPendingCheckoutKey(sid));
@@ -208,19 +224,10 @@ export default function CheckoutCompleteScreen() {
             setPhase('success');
           }
         } else {
-          // ── Fallback: legacy metadata-based single-item flow ──
-          const m = session.metadata ?? {};
-          const listingId = m.listing_id;
-          const buyerIdMeta = m.buyer_id;
-          const sellerId = m.seller_id;
-
-          if (!listingId || !sellerId || !buyerIdMeta) {
-            await AsyncStorage.setItem(doneKey, '1');
-            clearCart();
-            setPhase('success');
-            return;
-          }
-
+          // No AsyncStorage data — typically because the deep link landed
+          // on a different device than the one that started checkout. The
+          // server can still finalize using session.metadata (no pickup
+          // slots will be applied). Best-effort transfers first.
           let buyerId: string;
           try {
             const authed = await requireAuthedUserId();
@@ -232,62 +239,15 @@ export default function CheckoutCompleteScreen() {
             return;
           }
 
-          if (buyerId !== buyerIdMeta) {
-            await AsyncStorage.removeItem(doneKey);
-            setPhase('error');
-            setErrorMessage('Sign in as the account that placed this order.');
-            return;
-          }
-
           await ensureUserProfile(buyerId, 'You');
 
-          if (buyerId === sellerId) {
-            await AsyncStorage.removeItem(doneKey);
-            setPhase('error');
-            setErrorMessage('You cannot purchase your own listing.');
-            return;
+          try {
+            await createPostPaymentTransfers({ sessionId: sid });
+          } catch (e) {
+            console.warn('[checkout-complete] Transfer creation failed:', e);
           }
 
-          const subtotalCents = Number.parseInt(m.subtotal_cents ?? '', 10);
-          const shippingCents = Number.parseInt(m.shipping_cents ?? '', 10);
-          const taxCents = Number.parseInt(m.tax_cents ?? '', 10);
-          const totalCents = Number.parseInt(m.total_cents ?? '', 10);
-          const unitPriceCents = Number.parseInt(m.unit_price_cents ?? '', 10);
-
-          if (!Number.isFinite(subtotalCents)) {
-            await AsyncStorage.setItem(doneKey, '1');
-            clearCart();
-            setPhase('success');
-            return;
-          }
-
-          const deliveryMethod = m.delivery_method === 'pickup' ? 'pickup' : 'standard';
-          const addr = m.delivery_address?.trim();
-          const deliveryAddress = deliveryMethod === 'standard' && addr ? addr : null;
-          const total =
-            Number.isFinite(totalCents) ? totalCents : subtotalCents + shippingCents + taxCents;
-
-          await createOrder({
-            buyer_id: buyerId,
-            seller_id: sellerId,
-            delivery_method: deliveryMethod,
-            delivery_address: deliveryAddress,
-            subtotal_cents: subtotalCents,
-            shipping_cents: Number.isFinite(shippingCents) ? shippingCents : 0,
-            tax_cents: Number.isFinite(taxCents) ? taxCents : 0,
-            total_cents: total,
-            notes: null,
-            status: 'confirmed',
-            items: [
-              {
-                listing_id: listingId,
-                title: m.listing_title?.trim() || 'Order item',
-                quantity: 1,
-                unit_price_cents: Number.isFinite(unitPriceCents) ? unitPriceCents : subtotalCents,
-                image_url: m.image_url?.trim() || null,
-              },
-            ],
-          });
+          await finalizeCheckout({ sessionId: sid });
 
           await AsyncStorage.setItem(doneKey, '1');
           if (!cancelled) {

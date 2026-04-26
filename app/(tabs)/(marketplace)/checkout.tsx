@@ -24,16 +24,16 @@ import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart, type CartItem } from '@/contexts/CartContext';
 import {
-    createOrder,
     ensureUserProfile,
     fetchListingStockRows,
     fetchPickupSlotsForListing,
     fetchStoreByOwnerId,
     requireAuthedUserId,
 } from '@/lib/api';
-// fetchStoreByOwnerId is still used to gate the Stripe-vs-direct-order branch
-// below; per-seller payout amounts are now computed server-side and never
-// trusted from the client. See stripe-connect-sample/server.js:/checkout.
+// fetchStoreByOwnerId is used only to detect "no Stripe sellers at all" so we
+// can show a friendly error. Per-seller amounts and order rows are written
+// server-side (see stripe-connect-sample/server.js:/checkout and /finalize),
+// not from the client.
 import { isStripeConfigured } from '@/lib/env';
 import { openLegalDocument } from '@/lib/openLegalDocument';
 import type { PickupSlot } from '@/lib/types';
@@ -401,28 +401,12 @@ export default function CheckoutScreen() {
           /* deep link or retry from order progress */
         }
       } else {
-        // No Stripe sellers — create orders directly.
-        for (const po of pendingOrders) {
-          await createOrder({
-            buyer_id: po.buyerId,
-            seller_id: po.sellerId,
-            delivery_method: po.deliveryMethod,
-            delivery_address: po.deliveryAddress,
-            subtotal_cents: po.subtotalCents,
-            shipping_cents: po.shippingCents,
-            tax_cents: po.taxCents,
-            total_cents: po.totalCents,
-            notes: null,
-            pickup_date: po.pickupDate,
-            pickup_start_time: po.pickupStartTime,
-            pickup_end_time: po.pickupEndTime,
-            items: po.items,
-          });
-        }
-        clearCart();
-        Alert.alert('Order placed!', undefined, [
-          { text: 'OK', onPress: () => router.replace('/order-progress') },
-        ]);
+        // Order rows are created server-side after a paid checkout session,
+        // so we cannot place an order if no seller can accept payments.
+        Alert.alert(
+          'Payment required',
+          'No seller in your cart has payments configured yet, so an order cannot be created. Try again when at least one seller has finished Stripe onboarding.',
+        );
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Something went wrong.';

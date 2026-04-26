@@ -111,6 +111,31 @@ export async function createPostPaymentTransfers(params: {
   });
 }
 
+/**
+ * After payment, ask the server to create the buyer's order rows. Per-seller
+ * amounts are read from session.metadata.allocations (server-written) and
+ * the line items Stripe stored. The client only supplies pickup-slot info
+ * per seller. Idempotent on stripe_session_id.
+ */
+export async function finalizeCheckout(params: {
+  sessionId: string;
+  deliveryInfo?: {
+    bySellerId: Record<
+      string,
+      {
+        pickup_date?: string | null;
+        pickup_start_time?: string | null;
+        pickup_end_time?: string | null;
+      }
+    >;
+  };
+}): Promise<{ orders: { id: string; seller_id: string }[] }> {
+  return stripeApi("/api/checkout/finalize", {
+    method: "POST",
+    body: JSON.stringify(params),
+  });
+}
+
 export async function getCheckoutSession(sessionId: string): Promise<{
   id: string;
   status: string;

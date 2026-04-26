@@ -9,10 +9,9 @@ import {
   fetchListingStockRows,
   fetchPickupSlotsForListing,
   fetchStoreByOwnerId,
-  createOrder,
   type ListingStockRow,
 } from "@/lib/api";
-import type { PickupSlot, OrderStatus } from "@/lib/types";
+import type { PickupSlot } from "@/lib/types";
 import {
   createCheckoutSession,
   isStripeConfigured,
@@ -180,20 +179,16 @@ export default function CheckoutPage() {
     setPlacing(true);
 
     try {
-      // Build pending orders for each seller group
-      type PendingOrder = Parameters<typeof createOrder>[0];
+      // Pickup-slot info per seller — the only thing the client still owns
+      // (date/time strings, no money). Server uses this to fill in
+      // orders.pickup_* after creating the rows.
+      type PendingOrder = {
+        seller_id: string;
+        pickup_date: string | null;
+        pickup_start_time: string | null;
+        pickup_end_time: string | null;
+      };
       const pendingOrders: PendingOrder[] = groups.map((g) => {
-        const groupSubtotal = g.items.reduce(
-          (s, i) => s + i.priceCents * i.quantity,
-          0
-        );
-        const groupShipping = 0;
-        const groupTax = Math.round(
-          (groupSubtotal + groupShipping) * GST_RATE
-        );
-        const groupTotal = groupSubtotal + groupShipping + groupTax;
-
-        // Find pickup slot from first preorder item in this group
         const firstPreorder = g.items.find(
           (i) => i.listingType === "preorder"
         );
@@ -210,27 +205,11 @@ export default function CheckoutPage() {
             pickupEnd = slot.end_time;
           }
         }
-
         return {
-          buyer_id: userId,
           seller_id: g.sellerId,
-          delivery_method: "pickup" as const,
-          delivery_address: null,
-          subtotal_cents: groupSubtotal,
-          shipping_cents: groupShipping,
-          tax_cents: groupTax,
-          total_cents: groupTotal,
-          notes: null,
           pickup_date: pickupDate,
           pickup_start_time: pickupStart,
           pickup_end_time: pickupEnd,
-          items: g.items.map((i) => ({
-            listing_id: i.listingId,
-            title: i.title,
-            quantity: i.quantity,
-            unit_price_cents: i.priceCents,
-            image_url: i.imageUrl,
-          })),
         };
       });
 
@@ -246,7 +225,7 @@ export default function CheckoutPage() {
           currency: "sgd",
         });
 
-        // Save enough to recreate orders after payment. No allocations or
+        // Save pickup-slot info for the post-payment finalize call. No
         // amounts here — those live on session.metadata server-side.
         localStorage.setItem(
           primaryPendingCheckoutKey(sessionId),
@@ -260,12 +239,11 @@ export default function CheckoutPage() {
         return;
       }
 
-      // Non-Stripe path: create orders directly
-      for (const po of pendingOrders) {
-        await createOrder(po);
-      }
-      clearCart();
-      router.push("/marketplace/my-orders");
+      // Order rows are created server-side after a paid checkout session,
+      // so we cannot place an order if no seller can accept payments.
+      throw new Error(
+        "No seller in your cart has payments configured yet, so an order cannot be created. Try again when at least one seller has finished Stripe onboarding."
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Checkout failed"

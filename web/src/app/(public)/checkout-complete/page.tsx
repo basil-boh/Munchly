@@ -5,11 +5,10 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useCart } from "@/contexts/cart-context";
-import { createOrder } from "@/lib/api";
-import type { OrderStatus } from "@/lib/types";
 import {
   getCheckoutSession,
   createPostPaymentTransfers,
+  finalizeCheckout,
   isStripeConfigured,
 } from "@/lib/stripe";
 import { Card, CardContent } from "@/components/ui/card";
@@ -73,27 +72,62 @@ function CheckoutCompleteInner() {
           }
         }
 
-        // Get pending data
-        const raw = localStorage.getItem(pendingKey);
-        if (!raw) {
-          throw new Error(
-            "Checkout data not found. If you already completed this order, check your orders page."
-          );
-        }
-
-        const { buyerId, pendingOrders } =
-          JSON.parse(raw) as {
-            buyerId: string;
-            pendingOrders: Parameters<typeof createOrder>[0][];
-          };
-
-        // Verify current user matches
+        // Verify current user
         const supabase = createClient();
         const {
           data: { user },
         } = await supabase.auth.getUser();
-        if (!user || user.id !== buyerId) {
+        if (!user) {
           throw new Error("Session mismatch. Please sign in again.");
+        }
+
+        // Pickup-slot info (per seller) is the only thing the client still
+        // owns — it's date/time strings, no money. Optional; the server
+        // will still create orders without it (no pickup slots applied).
+        const raw = localStorage.getItem(pendingKey);
+        const bySellerId: Record<
+          string,
+          {
+            pickup_date?: string | null;
+            pickup_start_time?: string | null;
+            pickup_end_time?: string | null;
+          }
+        > = {};
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw) as {
+              buyerId?: string;
+              pendingOrders?: Array<{
+                seller_id?: string;
+                sellerId?: string;
+                pickup_date?: string | null;
+                pickup_start_time?: string | null;
+                pickup_end_time?: string | null;
+                pickupDate?: string | null;
+                pickupStartTime?: string | null;
+                pickupEndTime?: string | null;
+              }>;
+            };
+            if (parsed.buyerId && parsed.buyerId !== user.id) {
+              throw new Error("Session mismatch. Please sign in again.");
+            }
+            for (const po of parsed.pendingOrders ?? []) {
+              const sellerId = po.seller_id ?? po.sellerId;
+              if (!sellerId) continue;
+              const pickup_date = po.pickup_date ?? po.pickupDate ?? null;
+              const pickup_start_time = po.pickup_start_time ?? po.pickupStartTime ?? null;
+              const pickup_end_time = po.pickup_end_time ?? po.pickupEndTime ?? null;
+              if (pickup_date || pickup_start_time || pickup_end_time) {
+                bySellerId[sellerId] = {
+                  pickup_date,
+                  pickup_start_time,
+                  pickup_end_time,
+                };
+              }
+            }
+          } catch (parseErr) {
+            console.warn("[checkout-complete] Bad pending payload:", parseErr);
+          }
         }
 
         // Ask the server to fan out transfers (best-effort). Allocations
@@ -106,13 +140,11 @@ function CheckoutCompleteInner() {
           }
         }
 
-        // Create orders
-        for (const po of pendingOrders) {
-          await createOrder({
-            ...po,
-            status: "confirmed" as OrderStatus,
-          });
-        }
+        // Server creates the order rows from session.metadata + line items.
+        await finalizeCheckout({
+          sessionId: sid,
+          deliveryInfo: { bySellerId },
+        });
 
         // Mark done and cleanup
         localStorage.setItem(doneKey, "1");

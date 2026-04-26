@@ -897,7 +897,200 @@ apiRouter.post('/checkout/transfers', async (req, res) => {
   }
 });
 
-// ── 8c. Retrieve a Checkout Session (for the success page) ──
+// ── 8c. Finalize a paid checkout session: create order rows ──
+// The client only sends { sessionId, deliveryInfo }. Per-seller amounts
+// come from session.metadata.allocations (written server-side at session
+// creation time); item prices come from the Stripe line items themselves.
+// The buyer is verified against session.metadata.buyer_id, and order
+// creation is idempotent on (stripe_session_id, seller_id) — so a retry
+// returns the same orders rather than duplicating them.
+apiRouter.post('/checkout/finalize', async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
+
+    const buyerId = req.authUser?.id;
+    if (!buyerId) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+
+    const { sessionId, deliveryInfo } = req.body || {};
+    if (!sessionId || typeof sessionId !== 'string') {
+      return res.status(400).json({ error: 'sessionId is required.' });
+    }
+
+    const session = await stripeClient.checkout.sessions.retrieve(sessionId);
+    if (session.payment_status !== 'paid') {
+      return res.status(400).json({ error: 'Payment has not been completed.' });
+    }
+
+    const buyerIdFromSession = session.metadata?.buyer_id;
+    if (!buyerIdFromSession) {
+      return res.status(400).json({ error: 'Session is missing buyer metadata.' });
+    }
+    if (buyerIdFromSession !== buyerId) {
+      return res.status(403).json({ error: 'You are not the buyer of this session.' });
+    }
+
+    // Idempotency: if we've already created orders for this session, return them.
+    const { data: existing, error: existingErr } = await supabaseAdmin
+      .from('orders')
+      .select('*, order_items(*)')
+      .eq('stripe_session_id', sessionId);
+    if (existingErr) {
+      console.error('[finalize] existing-orders lookup failed:', existingErr);
+      return res.status(500).json({ error: 'Could not check existing orders.' });
+    }
+    if (existing && existing.length > 0) {
+      return res.json({ orders: existing });
+    }
+
+    let allocations;
+    try {
+      allocations = JSON.parse(session.metadata?.allocations || '[]');
+    } catch {
+      return res.status(400).json({ error: 'Bad session metadata.' });
+    }
+    if (!Array.isArray(allocations) || allocations.length === 0) {
+      return res.status(400).json({ error: 'Session has no allocations recorded.' });
+    }
+
+    // Pull line items from Stripe — they are the source of truth for what
+    // was charged. Product metadata carries listing_id/seller_id (set in
+    // /checkout) so we can re-group them per seller.
+    const lineItemsResp = await stripeClient.checkout.sessions.listLineItems(sessionId, {
+      limit: 100,
+      expand: ['data.price.product'],
+    });
+
+    const itemsBySeller = new Map();
+    const subtotalBySeller = new Map();
+    for (const li of lineItemsResp.data || []) {
+      const product = li.price?.product;
+      const productMeta = (product && typeof product === 'object' ? product.metadata : null) || {};
+      const listingId = productMeta.listing_id;
+      const sellerId = productMeta.seller_id;
+      if (!listingId || !sellerId) continue; // skip GST / other synthetic line items
+      const unitPrice = li.price?.unit_amount ?? 0;
+      const qty = li.quantity || 1;
+      if (!itemsBySeller.has(sellerId)) itemsBySeller.set(sellerId, []);
+      itemsBySeller.get(sellerId).push({
+        listing_id: listingId,
+        title: (product && typeof product === 'object' && product.name) || li.description || 'Item',
+        quantity: qty,
+        unit_price_cents: unitPrice,
+      });
+      subtotalBySeller.set(
+        sellerId,
+        (subtotalBySeller.get(sellerId) || 0) + unitPrice * qty,
+      );
+    }
+
+    // Image URLs aren't on Stripe — fetch them from Supabase.
+    const allListingIds = [];
+    for (const arr of itemsBySeller.values()) {
+      for (const it of arr) allListingIds.push(it.listing_id);
+    }
+    const uniqueListingIds = [...new Set(allListingIds)];
+    let imageById = new Map();
+    if (uniqueListingIds.length > 0) {
+      const { data: lst, error: lstErr } = await supabaseAdmin
+        .from('listings')
+        .select('id, image_url')
+        .in('id', uniqueListingIds);
+      if (lstErr) {
+        console.error('[finalize] listings image lookup failed:', lstErr);
+        return res.status(500).json({ error: 'Could not load listing images.' });
+      }
+      imageById = new Map((lst || []).map((l) => [l.id, l.image_url]));
+    }
+
+    // Pickup-slot info is per-seller and only known to the client (the
+    // user picked the slot in the UI). It carries date/time strings only —
+    // no money — so it's safe to accept from the request body.
+    const deliveryBySeller =
+      deliveryInfo && typeof deliveryInfo === 'object' && deliveryInfo.bySellerId
+        ? deliveryInfo.bySellerId
+        : {};
+
+    const createdOrders = [];
+    for (const alloc of allocations) {
+      const sellerId = alloc.seller_id;
+      const items = itemsBySeller.get(sellerId) || [];
+      if (items.length === 0) {
+        console.warn(`[finalize] No items for seller ${sellerId} in session ${sessionId}`);
+        continue;
+      }
+
+      const subtotalCents = subtotalBySeller.get(sellerId) || 0;
+      const totalCents = Number(alloc.gross_cents) || 0;
+      const taxCents = Math.max(0, totalCents - subtotalCents);
+
+      const pickup = deliveryBySeller[sellerId] || {};
+
+      const { data: order, error: orderErr } = await supabaseAdmin
+        .from('orders')
+        .insert({
+          buyer_id: buyerId,
+          seller_id: sellerId,
+          delivery_method: 'pickup',
+          delivery_address: null,
+          subtotal_cents: subtotalCents,
+          shipping_cents: 0,
+          tax_cents: taxCents,
+          total_cents: totalCents,
+          status: 'confirmed',
+          stripe_session_id: sessionId,
+          pickup_date: pickup.pickup_date || null,
+          pickup_start_time: pickup.pickup_start_time || null,
+          pickup_end_time: pickup.pickup_end_time || null,
+        })
+        .select('*')
+        .single();
+
+      if (orderErr) {
+        // 23505 = unique_violation: another concurrent /finalize call won.
+        // Re-read and return whatever's there.
+        if (orderErr.code === '23505') {
+          const { data: raced } = await supabaseAdmin
+            .from('orders')
+            .select('*, order_items(*)')
+            .eq('stripe_session_id', sessionId);
+          return res.json({ orders: raced || [] });
+        }
+        console.error('[finalize] order insert failed:', orderErr);
+        return res.status(500).json({ error: 'Could not create order.' });
+      }
+
+      const itemRows = items.map((i) => ({
+        order_id: order.id,
+        listing_id: i.listing_id,
+        title: i.title,
+        quantity: i.quantity,
+        unit_price_cents: i.unit_price_cents,
+        image_url: imageById.get(i.listing_id) || null,
+      }));
+      const { error: itemErr } = await supabaseAdmin.from('order_items').insert(itemRows);
+      if (itemErr) {
+        console.error('[finalize] order_items insert failed:', itemErr);
+        return res.status(500).json({ error: 'Could not create order items.' });
+      }
+
+      createdOrders.push({ ...order, order_items: itemRows });
+    }
+
+    console.log(
+      `[finalize] Session ${sessionId} — buyer ${buyerId} — created ${createdOrders.length} order(s)`,
+    );
+    res.json({ orders: createdOrders });
+  } catch (err) {
+    console.error('[finalize] Error:', err.message);
+    res.status(500).json({ error: 'Could not finalize checkout.' });
+  }
+});
+
+// ── 8d. Retrieve a Checkout Session (for the success page) ──
 apiRouter.get('/checkout/session/:id', async (req, res) => {
   try {
     const session = await stripeClient.checkout.sessions.retrieve(req.params.id);
