@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CartIconButton } from '@/components/CartIconButton';
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { ListingCard } from '@/components/ListingCard';
 import { ErrorText, ListingFeedSkeleton, Screen, ScreenSubtitle, ScreenTitle } from '@/components/ui';
@@ -536,14 +537,8 @@ export default function MarketplaceScreen() {
               </ScreenTitle>
             </Box>
             <HStack alignItems="center" space="md" flexShrink={0} pt="$0.5">
-              <Pressable
-                onPress={onCartPress}
-                accessibilityRole="button"
-                accessibilityLabel="Shopping cart"
-                p="$1"
-                hitSlop={8}>
-                <Ionicons name="cart-outline" size={22} color={ui.marketCardPrice} />
-              </Pressable>
+              <CartIconButton onPress={onCartPress} color={ui.marketCardPrice} />
+
               <Pressable
                 onPress={onOrderProgressPress}
                 accessibilityRole="button"
@@ -800,7 +795,7 @@ export default function MarketplaceScreen() {
                 />
               ) : null
             }
-            renderItem={({ item }) => {
+            renderItem={({ item, index }) => {
               const slat = item.seller?.store?.location_lat;
               const slng = item.seller?.store?.location_lng;
               const distanceKm =
@@ -819,6 +814,7 @@ export default function MarketplaceScreen() {
                       : undefined
                   }
                   distanceKm={distanceKm}
+                  index={index}
                 />
               );
             }}

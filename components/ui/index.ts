@@ -17,6 +17,7 @@ export {
 } from '@/components/ui/Typography';
 export { PrimaryButton, OutlineButton, GhostDangerButton, BackLink } from '@/components/ui/Buttons';
 export { AppTextInput, AppTextArea, FormField, TextField } from '@/components/ui/Fields';
+export { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 export {
   Skeleton,
   ListingCardSkeleton,

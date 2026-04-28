@@ -4,7 +4,14 @@ import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Platform, Pressable, Text as RNText, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, {
+  FadeInUp,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { ui } from '@/components/ui/theme';
 import { formatDistanceKm } from '@/lib/distance';
@@ -24,32 +31,70 @@ function formatPrice(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
 }
 
+const HEART_RED = '#DC2626';
+
 function ListingFavBadge({ saved, onPress }: { saved: boolean; onPress: () => void }) {
   const useGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
+
+  // Heart pulse: scale 1 → 1.3 → 1 with a spring kick on every tap.
+  const heartScale = useSharedValue(1);
+  // Crossfade between outline and filled icons stacked on top of each other.
+  const filledOpacity = useSharedValue(saved ? 1 : 0);
+  const outlineOpacity = useSharedValue(saved ? 0 : 1);
+
+  const heartAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: heartScale.value }],
+  }));
+  const filledStyle = useAnimatedStyle(() => ({ opacity: filledOpacity.value }));
+  const outlineStyle = useAnimatedStyle(() => ({ opacity: outlineOpacity.value }));
+
+  function handlePress() {
+    heartScale.value = withSequence(
+      withSpring(1.3, { damping: 6, stiffness: 260, mass: 0.6 }),
+      withSpring(1, { damping: 14, stiffness: 240 }),
+    );
+    // Drive the crossfade from the *next* saved state — the parent will flip
+    // `saved` shortly after, so we anticipate it here for an instant response.
+    const nextSaved = !saved;
+    filledOpacity.value = withTiming(nextSaved ? 1 : 0, { duration: 180 });
+    outlineOpacity.value = withTiming(nextSaved ? 0 : 1, { duration: 180 });
+    onPress();
+  }
+
   const inner = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={saved ? 'Unsave listing' : 'Save listing'}
-      onPress={onPress}
+      onPress={handlePress}
       style={({ pressed }) => [styles.favPress, { opacity: pressed ? 0.85 : 1 }]}>
-      <Ionicons
-        name={saved ? 'heart' : 'heart-outline'}
-        size={20}
-        color={saved ? ui.listingStar : ui.marketCardPrice}
-      />
+      <Animated.View style={[styles.heartIconWrap, heartAnimStyle]}>
+        <Animated.View style={[StyleSheet.absoluteFillObject, styles.heartIconCenter, outlineStyle]}>
+          <Ionicons name="heart-outline" size={20} color={ui.marketCardPrice} />
+        </Animated.View>
+        <Animated.View style={[StyleSheet.absoluteFillObject, styles.heartIconCenter, filledStyle]}>
+          <Ionicons name="heart" size={20} color={HEART_RED} />
+        </Animated.View>
+      </Animated.View>
     </Pressable>
   );
 
   if (useGlass) {
+    // Wrap GlassView in a View that has the same fallback chrome. If iOS
+    // composites the blur, GlassView covers the wrapper and you see the
+    // liquid-glass effect. If not (happens in some non-FlatList scroll
+    // contexts), the wrapper's translucent fill shows through so the heart
+    // is never rendered as bare icons on top of the image.
     return (
-      <GlassView
-        glassEffectStyle="regular"
-        isInteractive
-        colorScheme="light"
-        tintColor="#ffffff"
-        style={styles.favGlass}>
+      <View style={styles.favGlassWrap}>
+        <GlassView
+          glassEffectStyle="regular"
+          isInteractive
+          colorScheme="light"
+          tintColor="#ffffff"
+          style={StyleSheet.absoluteFill}
+        />
         {inner}
-      </GlassView>
+      </View>
     );
   }
 
@@ -101,6 +146,7 @@ export function ListingCard({
   onToggleListingSave,
   onSellerPress,
   distanceKm,
+  index = 0,
 }: {
   listing: Listing;
   onPress?: () => void;
@@ -112,6 +158,8 @@ export function ListingCard({
   onSellerPress?: () => void;
   /** Straight-line distance from buyer to store, in km (when location known). */
   distanceKm?: number | null;
+  /** Position in the feed — used to stagger the entry animation (40ms per index). */
+  index?: number;
 }) {
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({
@@ -131,6 +179,7 @@ export function ListingCard({
         scale.value = withSpring(1);
       }}
       onPress={onPress}
+      entering={FadeInUp.delay(Math.min(index, 8) * 40).duration(280)}
       style={animatedStyle}>
       <Box mb="$6">
         {/* Image Card */}
@@ -275,6 +324,22 @@ const styles = StyleSheet.create({
     position: 'relative',
     width: '100%',
   },
+  favGlassWrap: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: FAV_SIZE,
+    height: FAV_SIZE,
+    borderRadius: FAV_SIZE / 2,
+    overflow: 'hidden',
+    backgroundColor: ui.marketCardFavBg,
+    zIndex: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
   favGlass: {
     position: 'absolute',
     top: 16,
@@ -309,6 +374,14 @@ const styles = StyleSheet.create({
   favPress: {
     width: '100%',
     height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heartIconWrap: {
+    width: 20,
+    height: 20,
+  },
+  heartIconCenter: {
     alignItems: 'center',
     justifyContent: 'center',
   },

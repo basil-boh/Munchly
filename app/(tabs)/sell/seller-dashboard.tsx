@@ -27,6 +27,7 @@ import {
 import { LineChart } from 'react-native-gifted-charts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { Screen } from '@/components/ui/Screen';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
 import { ui } from '@/components/ui/theme';
@@ -388,9 +389,17 @@ export default function SellerDashboardScreen() {
                 <View style={styles.earningsHero}>
                   <View style={styles.earningsCol}>
                     <Text style={styles.earningsEyebrow}>TOTAL SALES</Text>
-                    <Text style={styles.earningsValueSm} numberOfLines={1} adjustsFontSizeToFit>
-                      {stats != null ? formatSgd(stats.totalRevenueCents) : '—'}
-                    </Text>
+                    {stats != null ? (
+                      <AnimatedNumber
+                        value={stats.totalRevenueCents}
+                        format="sgdCents"
+                        style={styles.earningsValueSm}
+                      />
+                    ) : (
+                      <Text style={styles.earningsValueSm} numberOfLines={1} adjustsFontSizeToFit>
+                        —
+                      </Text>
+                    )}
                     <Text style={styles.earningsFoot}>
                       {stats != null ? `${stats.completedOrders} completed` : ' '}
                     </Text>
@@ -401,9 +410,17 @@ export default function SellerDashboardScreen() {
                       <Ionicons name="wallet-outline" size={12} color="rgba(255,255,255,0.85)" />
                       <Text style={styles.earningsEyebrow}>FUTURE PAYOUTS</Text>
                     </View>
-                    <Text style={styles.earningsValueSm} numberOfLines={1} adjustsFontSizeToFit>
-                      {stats != null ? formatSgd(stats.totalPayoutCents) : '—'}
-                    </Text>
+                    {stats != null ? (
+                      <AnimatedNumber
+                        value={stats.totalPayoutCents}
+                        format="sgdCents"
+                        style={styles.earningsValueSm}
+                      />
+                    ) : (
+                      <Text style={styles.earningsValueSm} numberOfLines={1} adjustsFontSizeToFit>
+                        —
+                      </Text>
+                    )}
                     <Text style={styles.earningsFoot}>{stats != null ? 'Net after fees' : ' '}</Text>
                   </View>
                 </View>
@@ -415,7 +432,15 @@ export default function SellerDashboardScreen() {
                       <Ionicons name="bag-handle-outline" size={13} color={MUTED} />
                       <Text style={styles.countsLabel}>Total orders</Text>
                     </View>
-                    <Text style={styles.countsValue}>{stats != null ? String(stats.totalOrders) : '—'}</Text>
+                    {stats != null ? (
+                      <AnimatedNumber
+                        value={stats.totalOrders}
+                        format="int"
+                        style={styles.countsValue}
+                      />
+                    ) : (
+                      <Text style={styles.countsValue}>—</Text>
+                    )}
                     <Text style={styles.countsFoot}>{stats != null ? 'All time' : ' '}</Text>
                   </View>
                   <View style={styles.countsDivider} />
@@ -424,7 +449,15 @@ export default function SellerDashboardScreen() {
                       <Ionicons name="storefront-outline" size={13} color={MUTED} />
                       <Text style={styles.countsLabel}>Active listings</Text>
                     </View>
-                    <Text style={styles.countsValue}>{stats != null ? String(stats.activeListings) : '—'}</Text>
+                    {stats != null ? (
+                      <AnimatedNumber
+                        value={stats.activeListings}
+                        format="int"
+                        style={styles.countsValue}
+                      />
+                    ) : (
+                      <Text style={styles.countsValue}>—</Text>
+                    )}
                     <Text style={styles.countsFoot}>{stats != null ? 'Live on marketplace' : ' '}</Text>
                   </View>
                 </View>

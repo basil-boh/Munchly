@@ -431,7 +431,7 @@ export function ListingDetailContent({
               style={({ pressed }) => [styles.iconHit, pressed && styles.iconHitPressed]}
               hitSlop={8}
               onPress={() => void toggleSave()}>
-              <Ionicons name={saved ? 'heart' : 'heart-outline'} size={22} color={saved ? ui.listingStar : ui.listingAccent} />
+              <Ionicons name={saved ? 'heart' : 'heart-outline'} size={22} color={saved ? '#DC2626' : ui.listingAccent} />
             </Pressable>
             {onGetDirections ? (
               <Pressable
