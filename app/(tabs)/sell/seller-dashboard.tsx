@@ -27,6 +27,7 @@ import {
 import { LineChart } from 'react-native-gifted-charts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MascotPullRefresh } from '@/components/MascotPullRefresh';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { Screen } from '@/components/ui/Screen';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
@@ -128,6 +129,7 @@ export default function SellerDashboardScreen() {
   const { user } = useAuth();
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [feeInfoOpen, setFeeInfoOpen] = useState(false);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -337,11 +339,19 @@ export default function SellerDashboardScreen() {
               <DashboardSkeleton />
             </View>
           ) : (
-            <ScrollView
+            <MascotPullRefresh
+              refreshing={refreshing}
+              onRefresh={async () => {
+                setRefreshing(true);
+                try {
+                  await load();
+                } finally {
+                  setRefreshing(false);
+                }
+              }}
               style={styles.scroll}
               contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad }]}
-              showsVerticalScrollIndicator={false}
-              bounces>
+              showsVerticalScrollIndicator={false}>
               <View style={styles.dashboardBody}>
                 <Text style={styles.sectionKicker}>Quick actions</Text>
                 <View style={styles.actionRow}>
@@ -696,7 +706,7 @@ export default function SellerDashboardScreen() {
                   )}
                 </View>
               </View>
-            </ScrollView>
+            </MascotPullRefresh>
           )}
         </View>
       </View>

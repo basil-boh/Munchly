@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  Dimensions,
   FlatList,
   Linking,
   Platform,
@@ -17,9 +18,18 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  type View as RNView,
   type ViewStyle,
 } from 'react-native';
+import RAnimated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { emitFly } from '@/components/FlyToCart';
 import { RatingStarsDisplay, RatingStarsPicker } from '@/components/RatingStars';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
@@ -215,6 +225,8 @@ type Props = {
   hasPurchased?: boolean;
   /** Called after a review is submitted or deleted so the parent can reload. */
   onReviewChanged?: () => void;
+  /** Optional shared scroll offset from the parent — drives hero parallax + fade. */
+  scrollY?: SharedValue<number>;
 };
 
 /**
@@ -231,9 +243,11 @@ export function ListingDetailContent({
   ratingStats,
   hasPurchased,
   onReviewChanged,
+  scrollY,
 }: Props) {
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { addItem, items: cartItems, itemCount } = useCart();
   const [saved, setSaved] = useState(false);
@@ -246,6 +260,29 @@ export function ListingDetailContent({
   const existingReview = reviews?.find((r) => r.reviewer_id === user?.id) ?? null;
   const isOwnListing = user?.id === listing.seller_id;
   const canReview = !isOwnListing && hasPurchased === true;
+
+  // Parallax: when the parent passes a scrollY, the hero translates DOWN at
+  // half the scroll rate (so it appears to drift up at half speed) and fades
+  // out as the user scrolls past it. No-op when scrollY is undefined.
+  const heroParallaxStyle = useAnimatedStyle(() => {
+    if (!scrollY) return {};
+    const y = scrollY.value;
+    return {
+      transform: [
+        { translateY: y * 0.5 },
+        {
+          scale: interpolate(y, [-heroHeight, 0], [1.25, 1], {
+            extrapolateLeft: Extrapolation.EXTEND,
+            extrapolateRight: Extrapolation.CLAMP,
+          }),
+        },
+      ],
+      opacity: interpolate(y, [0, heroHeight * 0.8], [1, 0], {
+        extrapolateLeft: Extrapolation.CLAMP,
+        extrapolateRight: Extrapolation.CLAMP,
+      }),
+    };
+  }, [heroHeight]);
 
   const galleryUrls = useMemo(
     () => (listing.image_urls?.length ? listing.image_urls : [listing.image_url]),
@@ -365,6 +402,7 @@ export function ListingDetailContent({
     }
   }, [user, listing, saved, router]);
 
+  const addToCartBtnRef = useRef<RNView>(null);
   const addToCart = useCallback(() => {
     if (user?.id && listing.seller_id === user.id) {
       toast.info({ title: 'Your listing', message: 'You can’t purchase your own listing.' });
@@ -379,13 +417,35 @@ export function ListingDetailContent({
       cartCount: itemCount + 1,
       imageUrl: galleryUrls[0] ?? listing.image_url ?? null,
     });
+
+    // Fly-to-cart: arc a thumbnail of the dish from the Add to cart button up
+    // toward the cart icon in the page header. Target = cart icon center, which
+    // sits at (screenW - rightInset - receiptBtn(44) - gap(6) - cartHalf(22))
+    // horizontally and (insets.top + heroBandPad(6) + glassHalf(22)) vertically.
+    const heroImg = galleryUrls[0] ?? listing.image_url;
+    if (heroImg) {
+      addToCartBtnRef.current?.measureInWindow((x, y, width) => {
+        const screenW = Dimensions.get('window').width;
+        const startSize = 64;
+        const cartCenterX = screenW - Math.max(insets.right, 8) - 72;
+        const cartCenterY = insets.top + 28;
+        emitFly({
+          imageUrl: heroImg,
+          startX: x + width / 2 - startSize / 2,
+          startY: y - startSize / 2,
+          startSize,
+          endX: cartCenterX - startSize / 2,
+          endY: cartCenterY - startSize / 2,
+        });
+      });
+    }
   }, [addItem, listing, cartItems, itemCount, onAddedToCart, user?.id, galleryUrls]);
 
   return (
     <View style={styles.toastRoot}>
       {variant === 'sheet' && onCloseSheet ? <ListingSheetDismiss onPress={onCloseSheet} /> : null}
 
-      <View style={[styles.heroWrap, { height: heroHeight, backgroundColor: ui.listingHeroBg }]}>
+      <RAnimated.View style={[styles.heroWrap, { height: heroHeight, backgroundColor: ui.listingHeroBg }, heroParallaxStyle]}>
         <FlatList
           data={galleryUrls}
           horizontal
@@ -417,7 +477,7 @@ export function ListingDetailContent({
             ))}
           </View>
         ) : null}
-      </View>
+      </RAnimated.View>
 
       <View style={styles.panel}>
         <View style={styles.panelTopRow}>
@@ -523,6 +583,7 @@ export function ListingDetailContent({
           </View>
         ) : (
           <Pressable
+            ref={addToCartBtnRef}
             style={({ pressed }) => [styles.addToCartBtn, pressed && styles.addToCartBtnPressed]}
             accessibilityRole="button"
             accessibilityLabel="Add to cart"

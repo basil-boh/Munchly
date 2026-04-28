@@ -537,7 +537,7 @@ export default function MarketplaceScreen() {
               </ScreenTitle>
             </Box>
             <HStack alignItems="center" space="md" flexShrink={0} pt="$0.5">
-              <CartIconButton onPress={onCartPress} color={ui.marketCardPrice} />
+              <CartIconButton onPress={onCartPress} color="#000000" />
 
               <Pressable
                 onPress={onOrderProgressPress}
@@ -545,7 +545,7 @@ export default function MarketplaceScreen() {
                 accessibilityLabel="Order progress"
                 p="$1"
                 hitSlop={8}>
-                <Ionicons name="receipt-outline" size={19} color={ui.marketCardPrice} />
+                <Ionicons name="receipt-outline" size={19} color="#000000" />
               </Pressable>
               <Pressable
                 onPress={onHeaderProfilePress}

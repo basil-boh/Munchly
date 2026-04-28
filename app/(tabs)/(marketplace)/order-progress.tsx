@@ -14,6 +14,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OrderProgressEmptyIllustration } from '@/components/icons/OrderProgressEmptyIllustration';
@@ -152,6 +153,16 @@ function StatusHeroCard({ order }: { order: Order }) {
   const { step, of } = stepNumbers(order.status);
   const pickupLine = formatPickupWindow(order);
 
+  // Smooth fill: animate from 0 on mount, retarget whenever pct changes (e.g.
+  // status flips from 'preparing' → 'ready' via realtime / refresh).
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withTiming(pct, { duration: 600, easing: Easing.out(Easing.cubic) });
+  }, [pct, progress]);
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${progress.value}%` as `${number}%`,
+  }));
+
   return (
     <View style={styles.statusHeroCardShell}>
       <LinearGradient
@@ -181,7 +192,7 @@ function StatusHeroCard({ order }: { order: Order }) {
           </Text>
         </View>
         <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${pct}%` }]} />
+          <Animated.View style={[styles.progressFill, fillStyle]} />
         </View>
 
         {pickupLine ? (

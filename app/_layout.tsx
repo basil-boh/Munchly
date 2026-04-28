@@ -10,6 +10,7 @@ import { enableFreeze } from 'react-native-screens';
 
 enableFreeze(false);
 
+import { FlyToCartHost } from '@/components/FlyToCart';
 import { ui } from '@/components/ui/theme';
 import { GluestackAppProvider } from '@/components/ui/GluestackAppProvider';
 import { ToastHost } from '@/components/ui/Toast';
@@ -52,6 +53,7 @@ export default function RootLayout() {
           <AuthProvider>
             <CartProvider>
               <RootLayoutNav />
+              <FlyToCartHost />
               <ToastHost />
             </CartProvider>
           </AuthProvider>

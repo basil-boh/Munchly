@@ -8,15 +8,22 @@ import {
     ActivityIndicator,
     Platform,
     Pressable,
-    ScrollView,
     StyleSheet,
     Text,
     useWindowDimensions,
     View,
     type ViewStyle,
 } from 'react-native';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CartIconButton } from '@/components/CartIconButton';
 import {
     formatListingPrice,
     LISTING_DETAIL_HERO_HEIGHT_RATIO,
@@ -79,6 +86,30 @@ export default function ListingDetailScreen() {
   const heroHeight = winW * LISTING_DETAIL_HERO_HEIGHT_RATIO;
 
   const { showCartToast, toastElement } = useCartAddedToast({ variant: 'screen' });
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+
+  // Crossfade range: navbar transitions from "Munchly" to the listing title
+  // between heroHeight*0.45 and heroHeight*0.75 (hero is mostly gone by then).
+  const munchlyTitleStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      scrollY.value,
+      [heroHeight * 0.45, heroHeight * 0.75],
+      [1, 0],
+      { extrapolateLeft: Extrapolation.CLAMP, extrapolateRight: Extrapolation.CLAMP },
+    ),
+  }));
+  const listingTitleStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      scrollY.value,
+      [heroHeight * 0.45, heroHeight * 0.75],
+      [0, 1],
+      { extrapolateLeft: Extrapolation.CLAMP, extrapolateRight: Extrapolation.CLAMP },
+    ),
+  }));
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [relatedListings, setRelatedListings] = useState<Listing[]>([]);
@@ -203,7 +234,24 @@ export default function ListingDetailScreen() {
               <Text style={[styles.topNavTitle, { zIndex: 1, fontSize: 20, letterSpacing: 0.5, fontWeight: '800' }]}>
                 Munchly
               </Text>
-              <View style={[styles.topNavSide, { zIndex: 1 }]} />
+              <View style={[styles.topNavActions, { zIndex: 1 }]}>
+              <BackButtonChrome style={styles.glassActionButton}>
+                <CartIconButton
+                  onPress={() => router.push('/cart')}
+                  color="#000000"
+                />
+              </BackButtonChrome>
+              <BackButtonChrome style={styles.glassActionButton}>
+                <Pressable
+                  onPress={() => router.push('/order-progress')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Order progress"
+                  hitSlop={12}
+                  style={styles.backHit}>
+                  <Ionicons name="receipt-outline" size={22} color="#000000" />
+                </Pressable>
+              </BackButtonChrome>
+            </View>
             </View>
           </LinearGradient>
           <View style={styles.pageWrap}>
@@ -246,7 +294,24 @@ export default function ListingDetailScreen() {
               <Text style={[styles.topNavTitle, { zIndex: 1, fontSize: 20, letterSpacing: 0.5, fontWeight: '800' }]}>
                 Munchly
               </Text>
-              <View style={[styles.topNavSide, { zIndex: 1 }]} />
+              <View style={[styles.topNavActions, { zIndex: 1 }]}>
+              <BackButtonChrome style={styles.glassActionButton}>
+                <CartIconButton
+                  onPress={() => router.push('/cart')}
+                  color="#000000"
+                />
+              </BackButtonChrome>
+              <BackButtonChrome style={styles.glassActionButton}>
+                <Pressable
+                  onPress={() => router.push('/order-progress')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Order progress"
+                  hitSlop={12}
+                  style={styles.backHit}>
+                  <Ionicons name="receipt-outline" size={22} color="#000000" />
+                </Pressable>
+              </BackButtonChrome>
+            </View>
             </View>
           </LinearGradient>
           <View style={styles.pageWrap}>
@@ -292,28 +357,47 @@ export default function ListingDetailScreen() {
                 </Pressable>
               </BackButtonChrome>
             </View>
-            <Text
-              style={[
-                styles.topNavTitle,
-                {
-                  zIndex: 1,
-                  fontSize: 20,
-                  letterSpacing: 0.5,
-                  fontWeight: '800',
-                },
-              ]}>
-              Munchly
-            </Text>
-            <View style={[styles.topNavSide, { zIndex: 1 }]} />
+            <View style={[styles.topNavTitleWrap, { zIndex: 1 }]}>
+              <Animated.Text
+                style={[styles.topNavTitleStacked, styles.topNavMunchlyTitle, munchlyTitleStyle]}
+                numberOfLines={1}>
+                Munchly
+              </Animated.Text>
+              <Animated.Text
+                style={[styles.topNavTitleStacked, styles.topNavListingTitle, listingTitleStyle]}
+                numberOfLines={1}>
+                {listing.title}
+              </Animated.Text>
+            </View>
+            <View style={[styles.topNavActions, { zIndex: 1 }]}>
+              <BackButtonChrome style={styles.glassActionButton}>
+                <CartIconButton
+                  onPress={() => router.push('/cart')}
+                  color="#000000"
+                />
+              </BackButtonChrome>
+              <BackButtonChrome style={styles.glassActionButton}>
+                <Pressable
+                  onPress={() => router.push('/order-progress')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Order progress"
+                  hitSlop={12}
+                  style={styles.backHit}>
+                  <Ionicons name="receipt-outline" size={22} color="#000000" />
+                </Pressable>
+              </BackButtonChrome>
+            </View>
           </View>
         </LinearGradient>
 
         <View style={styles.pageWrap}>
-          <ScrollView
+          <Animated.ScrollView
             style={styles.scroll}
             contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 32) }}
             showsVerticalScrollIndicator={false}
-            bounces>
+            bounces
+            scrollEventThrottle={16}
+            onScroll={onScroll}>
             <ListingDetailContent
               listing={listing}
               variant="screen"
@@ -323,6 +407,7 @@ export default function ListingDetailScreen() {
               ratingStats={ratingStats}
               hasPurchased={purchased}
               onReviewChanged={loadReviews}
+              scrollY={scrollY}
             />
 
             {relatedListings.length > 0 ? (
@@ -354,7 +439,7 @@ export default function ListingDetailScreen() {
                 </View>
               </View>
             ) : null}
-          </ScrollView>
+          </Animated.ScrollView>
           {toastElement}
         </View>
       </View>
@@ -390,6 +475,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  topNavActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
+  glassActionButton: {
+    width: GLASS_BACK_SIZE,
+    height: GLASS_BACK_SIZE,
+    borderRadius: GLASS_BACK_RADIUS,
+    // No overflow:hidden — the cart's count badge extends past the circular
+    // glass edge and we don't want it clipped. The GlassView still renders
+    // its blur with its own internal circular clip.
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   topNavTitle: {
     flex: 1,
     minWidth: 0,
@@ -397,6 +498,30 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 22,
     fontWeight: '700',
+    color: ui.listingTitle,
+  },
+  topNavTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+    height: 28,
+    justifyContent: 'center',
+  },
+  topNavTitleStacked: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    textAlign: 'center',
+  },
+  topNavMunchlyTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    color: ui.listingTitle,
+  },
+  topNavListingTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: -0.1,
     color: ui.listingTitle,
   },
   scroll: {
