@@ -169,6 +169,7 @@ export function ListingCard({
   const storeName = listing.seller?.store?.name?.trim() ?? '';
 
   return (
+    <Animated.View entering={FadeInUp.delay(Math.min(index, 8) * 40).duration(280)}>
     <AnimatedPressable
       accessibilityRole="button"
       onPressIn={() => {
@@ -179,7 +180,6 @@ export function ListingCard({
         scale.value = withSpring(1);
       }}
       onPress={onPress}
-      entering={FadeInUp.delay(Math.min(index, 8) * 40).duration(280)}
       style={animatedStyle}>
       <Box mb="$6">
         {/* Image Card */}
@@ -309,6 +309,7 @@ export function ListingCard({
         </VStack>
       </Box>
     </AnimatedPressable>
+    </Animated.View>
   );
 }
 

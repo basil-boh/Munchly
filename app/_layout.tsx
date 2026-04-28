@@ -1,6 +1,6 @@
 import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -16,6 +16,7 @@ import { GluestackAppProvider } from '@/components/ui/GluestackAppProvider';
 import { ToastHost } from '@/components/ui/Toast';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { CartProvider } from '@/contexts/CartContext';
+import { hasSeenOnboarding } from '@/lib/onboarding';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -76,10 +77,29 @@ const navigationTheme = {
 };
 
 function RootLayoutNav() {
+  const router = useRouter();
+
+  // First-launch onboarding redirect — runs once after mount. Doesn't block
+  // initial paint; brief frame of marketplace might appear, then we replace.
+  useEffect(() => {
+    let cancelled = false;
+    void hasSeenOnboarding().then((seen) => {
+      if (cancelled) return;
+      if (!seen) router.replace('/onboarding' as never);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
   return (
     <ThemeProvider value={navigationTheme}>
       <Stack screenOptions={{ detachInactiveScreens: false, freezeOnBlur: false } as any}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="onboarding"
+          options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }}
+        />
         <Stack.Screen name="login" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="checkout-complete" options={{ headerShown: false }} />
         <Stack.Screen name="checkout-cancel" options={{ headerShown: false }} />
