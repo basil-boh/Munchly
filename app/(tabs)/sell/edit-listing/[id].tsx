@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PrimaryButton, Screen } from '@/components/ui';
+import { PrimaryButton, Screen, TextField } from '@/components/ui';
 import { screenEdgesForIosHeaderlessTabRoot } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchListingById, MAX_LISTING_IMAGES, updateListing, uploadListingImage } from '@/lib/api';
@@ -59,8 +59,10 @@ export default function EditListingScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
+  const [titleError, setTitleError] = useState<string | undefined>(undefined);
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
+  const [priceError, setPriceError] = useState<string | undefined>(undefined);
   const [quantity, setQuantity] = useState('');
   type ImageSlot = { key: string; uri: string; mime: string; isRemote: boolean };
   const [imageSlots, setImageSlots] = useState<ImageSlot[]>([]);
@@ -181,8 +183,13 @@ export default function EditListingScreen() {
   async function save() {
     if (!user || !listing) return;
     const priceNum = Number.parseFloat(price);
-    if (!title.trim() || Number.isNaN(priceNum) || priceNum < 0) {
-      toast.error({ title: 'Check fields', message: 'Title and a valid price are required.' });
+    const nextTitleError = !title.trim() ? 'Add a name for your dish.' : undefined;
+    const nextPriceError =
+      Number.isNaN(priceNum) || priceNum < 0 ? 'Enter a valid price.' : undefined;
+    setTitleError(nextTitleError);
+    setPriceError(nextPriceError);
+    if (nextTitleError || nextPriceError) {
+      toast.error({ title: 'Check fields', message: 'Fix the highlighted fields.' });
       return;
     }
     const qtyParsed = parseOptionalListingQuantity(quantity);
@@ -307,14 +314,16 @@ export default function EditListingScreen() {
             styles.scrollContent,
             { paddingBottom: Math.max(insets.bottom, 32) },
           ]}>
-          <Text style={styles.fieldLabel}>{listingFields.title.label}</Text>
-          <TextInput
+          <TextField
+            label={listingFields.title.label}
             value={title}
-            onChangeText={setTitle}
+            onChangeText={(t) => {
+              setTitle(t);
+              if (titleError) setTitleError(undefined);
+            }}
             placeholder="Product name"
-            placeholderTextColor={sell.placeholder}
-            style={styles.textInput}
             maxLength={listingFields.title.maxLength}
+            error={titleError}
           />
 
           <Text style={[styles.fieldLabel, styles.fieldSpacer]}>{listingFields.description.label}</Text>
@@ -329,15 +338,19 @@ export default function EditListingScreen() {
             maxLength={listingFields.description.maxLength}
           />
 
-          <Text style={[styles.fieldLabel, styles.fieldSpacer]}>{listingFields.price.label} (SGD)</Text>
-          <TextInput
-            value={price}
-            onChangeText={setPrice}
-            placeholder="0.00"
-            placeholderTextColor={sell.placeholder}
-            style={styles.textInput}
-            keyboardType="decimal-pad"
-          />
+          <View style={styles.fieldSpacer}>
+            <TextField
+              label={`${listingFields.price.label} (SGD)`}
+              value={price}
+              onChangeText={(t) => {
+                setPrice(t);
+                if (priceError) setPriceError(undefined);
+              }}
+              placeholder="0.00"
+              keyboardType="decimal-pad"
+              error={priceError}
+            />
+          </View>
 
           <Text style={[styles.fieldLabel, styles.fieldSpacer]}>Quantity (optional)</Text>
           <TextInput

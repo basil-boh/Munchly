@@ -28,6 +28,7 @@ import { LineChart } from 'react-native-gifted-charts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui/Screen';
+import { DashboardSkeleton } from '@/components/ui/Skeleton';
 import { ui } from '@/components/ui/theme';
 import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -330,10 +331,9 @@ export default function SellerDashboardScreen() {
         <View style={styles.mainColumn}>
           {loading ? (
             <View
-              style={[styles.loadingBody, { paddingBottom: bottomPad }]}
+              style={[{ flex: 1, paddingBottom: bottomPad }]}
               accessibilityLabel="Loading seller dashboard">
-              <ActivityIndicator size="large" color={ACCENT} />
-              <Text style={styles.loadingHint}>Loading your dashboard…</Text>
+              <DashboardSkeleton />
             </View>
           ) : (
             <ScrollView

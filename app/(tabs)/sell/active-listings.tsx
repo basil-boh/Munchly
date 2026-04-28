@@ -10,12 +10,11 @@ import {
     Pressable,
     RefreshControl,
     StyleSheet,
-    Text,
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PrimaryButton, Screen } from '@/components/ui';
+import { Body, Caption, Heading, PrimaryButton, Screen, Secondary } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -152,12 +151,16 @@ export default function ActiveListingsScreen() {
               style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}>
               <Ionicons name="chevron-back" size={22} color={INK} />
             </Pressable>
-            <Text style={styles.headerTitle} numberOfLines={1}>
+            <Heading style={styles.headerTitle} numberOfLines={1}>
               Active listings
-            </Text>
+            </Heading>
             <View style={styles.headerSide} />
           </View>
-          {countLabel ? <Text style={styles.headerCount}>{countLabel}</Text> : null}
+          {countLabel ? (
+            <Caption tone="muted" style={styles.headerCount}>
+              {countLabel}
+            </Caption>
+          ) : null}
         </View>
 
         <View style={styles.mainColumn}>
@@ -188,10 +191,10 @@ export default function ActiveListingsScreen() {
                   <View style={styles.emptyIconWrap}>
                     <Ionicons name="restaurant-outline" size={28} color={ui.accent} />
                   </View>
-                  <Text style={styles.emptyTitle}>No active listings</Text>
-                  <Text style={styles.emptyBody}>
+                  <Heading style={styles.emptyTitle}>No active listings</Heading>
+                  <Secondary tone="body" style={styles.emptyBody}>
                     Publish a dish from the Sell tab — it will appear here while it’s live.
-                  </Text>
+                  </Secondary>
                   <View style={styles.emptyCtaWrap}>
                     <PrimaryButton onPress={() => router.replace('/(tabs)/sell' as const)}>
                       Go to Sell
@@ -213,22 +216,24 @@ export default function ActiveListingsScreen() {
                       accessibilityLabel={`${item.title}, ${formatPrice(item.price_cents)}. Preview listing`}>
                       <Image source={{ uri: item.image_url }} style={styles.thumb} contentFit="cover" />
                       <View style={styles.cardBody}>
-                        <Text style={styles.cardTitle} numberOfLines={2}>
+                        <Body weight="600" numberOfLines={2}>
                           {item.title}
-                        </Text>
+                        </Body>
                         {item.category ? (
-                          <Text style={styles.cardMeta} numberOfLines={1}>
+                          <Secondary tone="body" numberOfLines={1}>
                             {item.category}
                             {hasRating
                               ? `  ·  ★ ${item.avg_rating!.toFixed(1)} (${item.review_count})`
                               : ''}
-                          </Text>
+                          </Secondary>
                         ) : hasRating ? (
-                          <Text style={styles.cardMeta} numberOfLines={1}>
+                          <Secondary tone="body" numberOfLines={1}>
                             {`★ ${item.avg_rating!.toFixed(1)} (${item.review_count})`}
-                          </Text>
+                          </Secondary>
                         ) : null}
-                        <Text style={styles.cardPrice}>{formatPrice(item.price_cents)}</Text>
+                        <Body weight="700" style={styles.cardPriceSpacer}>
+                          {formatPrice(item.price_cents)}
+                        </Body>
                       </View>
                     </Pressable>
 
@@ -239,7 +244,9 @@ export default function ActiveListingsScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={`Edit ${item.title}`}>
                         <Ionicons name="create-outline" size={16} color={ui.accent} />
-                        <Text style={styles.actionText}>Edit</Text>
+                        <Secondary tone="accent" weight="600">
+                          Edit
+                        </Secondary>
                       </Pressable>
                       <View style={styles.actionDivider} />
                       <Pressable
@@ -248,7 +255,9 @@ export default function ActiveListingsScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={`Remove ${item.title}`}>
                         <Ionicons name="trash-outline" size={16} color={ui.danger} />
-                        <Text style={[styles.actionText, styles.actionTextDanger]}>Remove</Text>
+                        <Secondary tone="danger" weight="600">
+                          Remove
+                        </Secondary>
                       </Pressable>
                     </View>
                   </View>
@@ -368,23 +377,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
   },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    letterSpacing: -0.1,
-    color: INK,
-  },
-  cardMeta: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: BODY,
-  },
-  cardPrice: {
+  cardPriceSpacer: {
     marginTop: 2,
-    fontSize: 15,
-    fontWeight: '700',
-    color: INK,
-    letterSpacing: -0.1,
   },
   cardActions: {
     flexDirection: 'row',
@@ -404,15 +398,6 @@ const styles = StyleSheet.create({
     width: StyleSheet.hairlineWidth,
     backgroundColor: HAIRLINE,
   },
-  actionText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: ui.accent,
-    letterSpacing: -0.1,
-  },
-  actionTextDanger: {
-    color: ui.danger,
-  },
   empty: {
     alignItems: 'center',
     paddingHorizontal: 24,
@@ -430,17 +415,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   emptyTitle: {
-    fontSize: 17,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-    color: INK,
     textAlign: 'center',
   },
   emptyBody: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '400',
-    color: BODY,
     textAlign: 'center',
     marginBottom: 14,
   },

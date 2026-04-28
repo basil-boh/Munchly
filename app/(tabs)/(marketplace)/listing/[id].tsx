@@ -24,6 +24,7 @@ import {
     useCartAddedToast,
 } from '@/components/ListingDetailContent';
 import { Screen } from '@/components/ui/Screen';
+import { ListingDetailSkeleton } from '@/components/ui/Skeleton';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -206,9 +207,7 @@ export default function ListingDetailScreen() {
             </View>
           </LinearGradient>
           <View style={styles.pageWrap}>
-            <View style={styles.centered}>
-              <ActivityIndicator size="large" color={ui.listingAccent} />
-            </View>
+            <ListingDetailSkeleton />
           </View>
         </View>
       </Screen>

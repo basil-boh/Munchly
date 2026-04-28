@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { ListingCard } from '@/components/ListingCard';
-import { ErrorText, Screen, ScreenSubtitle, ScreenTitle } from '@/components/ui';
+import { ErrorText, ListingFeedSkeleton, Screen, ScreenSubtitle, ScreenTitle } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -733,11 +733,11 @@ export default function MarketplaceScreen() {
       {error ? <ErrorText accessibilityLiveRegion="polite">{error}</ErrorText> : null}
 
       {loading ? (
-        <Spinner size="large" color={ui.accent} mt="$6" alignSelf="center" />
+        <ListingFeedSkeleton count={3} />
       ) : activeFilter !== 'listings' ? (
         <Box flex={1}>
           {storesLoading && allStores.length === 0 ? (
-            <Spinner size="large" color={ui.accent} mt="$6" alignSelf="center" />
+            <ListingFeedSkeleton count={3} />
           ) : (
             <FlatList<Store>
               style={{ flex: 1 }}
