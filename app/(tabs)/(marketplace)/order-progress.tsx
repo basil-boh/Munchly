@@ -5,7 +5,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Platform,
   Pressable,
@@ -25,6 +24,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { fetchBuyerOrders, isChatOpenForOrder } from '@/lib/api';
 import { useUnreadOrderCounts } from '@/lib/useUnreadOrderCounts';
 import { isSupabaseConfigured } from '@/lib/env';
+import { toast } from '@/lib/toast';
 import {
   feesCents,
   formatPickupWindow,
@@ -268,7 +268,7 @@ function StoreCard({ order, unreadCount }: { order: Order; unreadCount: number }
     if (!phoneReady) return;
     const dialable = rawPhone.replace(/[^\d+]/g, '');
     if (!dialable) {
-      Alert.alert('Invalid phone', 'This store has not set a valid phone number.');
+      toast.error({ title: 'Invalid phone', message: 'This store has not set a valid phone number.' });
       return;
     }
     void Linking.openURL(`tel:${dialable}`);

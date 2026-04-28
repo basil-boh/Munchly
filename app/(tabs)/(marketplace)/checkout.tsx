@@ -36,6 +36,7 @@ import {
 // not from the client.
 import { isStripeConfigured } from '@/lib/env';
 import { openLegalDocument } from '@/lib/openLegalDocument';
+import { toast } from '@/lib/toast';
 import type { PickupSlot } from '@/lib/types';
 import {
     legacyCheckoutDoneKey,
@@ -241,7 +242,7 @@ export default function CheckoutScreen() {
   const placeOrder = useCallback(async () => {
     if (placingOrder) return;
     if (cartItems.length === 0) {
-      Alert.alert('Empty cart', 'Add items to your cart before checking out.');
+      toast.error({ title: 'Empty cart', message: 'Add items to your cart before checking out.' });
       return;
     }
     if (authLoading) return;
@@ -254,30 +255,30 @@ export default function CheckoutScreen() {
     }
 
     if (cartItems.some((i) => i.sellerId === user.id)) {
-      Alert.alert(
-        'Cannot purchase your own listing',
-        'Remove items you are selling from your cart to continue.',
-      );
+      toast.error({
+        title: 'Cannot purchase your own listing',
+        message: 'Remove items you are selling from your cart to continue.',
+      });
       return;
     }
 
     if (hasPreorderItems && !allPreorderSlotsSelected) {
-      Alert.alert('Select pickup dates', 'Choose a pickup date for all pre-order items before placing your order.');
+      toast.error({ title: 'Select pickup dates', message: 'Choose a pickup date for all pre-order items before placing your order.' });
       return;
     }
 
     if (cartItems.length > 0 && stockFetchState !== 'ready') {
-      Alert.alert(
-        'Inventory',
-        stockFetchState === 'error'
+      toast.error({
+        title: 'Inventory',
+        message: stockFetchState === 'error'
           ? 'Could not verify inventory. Check your connection and try again.'
           : 'Still loading inventory — try again in a moment.',
-      );
+      });
       return;
     }
     const stockMsg = checkoutStockBlockingMessage(cartItems, stockById, true);
     if (stockMsg) {
-      Alert.alert('Cannot place order', stockMsg);
+      toast.error({ title: 'Cannot place order', message: stockMsg });
       return;
     }
 
@@ -403,14 +404,14 @@ export default function CheckoutScreen() {
       } else {
         // Order rows are created server-side after a paid checkout session,
         // so we cannot place an order if no seller can accept payments.
-        Alert.alert(
-          'Payment required',
-          'No seller in your cart has payments configured yet, so an order cannot be created. Try again when at least one seller has finished Stripe onboarding.',
-        );
+        toast.error({
+          title: 'Payment required',
+          message: 'No seller in your cart has payments configured yet, so an order cannot be created. Try again when at least one seller has finished Stripe onboarding.',
+        });
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Something went wrong.';
-      Alert.alert('Order failed', message);
+      toast.error({ title: 'Order failed', message });
     } finally {
       setPlacingOrder(false);
     }

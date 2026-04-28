@@ -39,6 +39,7 @@ import {
   upsertStoreReview,
 } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import { toast } from '@/lib/toast';
 import type { Listing, Store, StoreReview } from '@/lib/types';
 
 const BANNER_ASPECT = 16 / 7;
@@ -223,7 +224,7 @@ export default function StoreScreen() {
         return;
       }
       if (listing.seller_id === user.id) {
-        Alert.alert('Your listing', 'You can’t save your own listing.');
+        toast.info({ title: 'Your listing', message: 'You can’t save your own listing.' });
         return;
       }
       const isSaved = savedListingIds.has(listing.id);
@@ -242,7 +243,7 @@ export default function StoreScreen() {
           setSavedListingIds((prev) => new Set(prev).add(listing.id));
         }
       } catch (e) {
-        Alert.alert('Could not save', e instanceof Error ? e.message : 'Try again.');
+        toast.error({ title: 'Could not save', message: e instanceof Error ? e.message : 'Try again.' });
       }
     },
     [user, savedListingIds, router],
@@ -311,7 +312,7 @@ export default function StoreScreen() {
   async function submitReview() {
     if (!user?.id || !store) return;
     if (reviewRating < 1) {
-      Alert.alert('Rating required', 'Tap the stars to rate this store.');
+      toast.error({ title: 'Rating required', message: 'Tap the stars to rate this store.' });
       return;
     }
     setSubmittingReview(true);
@@ -331,7 +332,7 @@ export default function StoreScreen() {
       setReviews(reviewsRes);
       setEditingMyReview(false);
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'Could not submit review.');
+      toast.error({ title: 'Could not submit review', message: e instanceof Error ? e.message : 'Try again.' });
     } finally {
       setSubmittingReview(false);
     }
@@ -358,7 +359,7 @@ export default function StoreScreen() {
             setReviews(reviewsRes);
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           } catch (e) {
-            Alert.alert('Could not delete', e instanceof Error ? e.message : 'Try again.');
+            toast.error({ title: 'Could not delete', message: e instanceof Error ? e.message : 'Try again.' });
           } finally {
             setDeletingReview(false);
           }

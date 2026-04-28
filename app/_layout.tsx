@@ -12,6 +12,7 @@ enableFreeze(false);
 
 import { ui } from '@/components/ui/theme';
 import { GluestackAppProvider } from '@/components/ui/GluestackAppProvider';
+import { ToastHost } from '@/components/ui/Toast';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { CartProvider } from '@/contexts/CartContext';
 
@@ -51,6 +52,7 @@ export default function RootLayout() {
           <AuthProvider>
             <CartProvider>
               <RootLayoutNav />
+              <ToastHost />
             </CartProvider>
           </AuthProvider>
         </GluestackAppProvider>

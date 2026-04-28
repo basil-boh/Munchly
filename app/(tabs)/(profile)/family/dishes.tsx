@@ -43,6 +43,7 @@ import {
     upsertReaction,
 } from '@/lib/api';
 import { familyDishFields } from '@/lib/prestoStyle';
+import { toast } from '@/lib/toast';
 import type { DishReaction, FamilyDish, FamilyMember } from '@/lib/types';
 
 type Reaction = DishReaction['reaction'];
@@ -225,7 +226,7 @@ export default function FamilyDishesScreen() {
       setDishes(d);
       setReactions((r ?? []) as DishReaction[]);
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'Try again');
+      toast.error({ title: 'Could not load family', message: e instanceof Error ? e.message : 'Try again' });
     } finally {
       setLoading(false);
     }
@@ -279,14 +280,14 @@ export default function FamilyDishesScreen() {
       const next = await fetchReactions(familyId);
       setReactions((next ?? []) as DishReaction[]);
     } catch (e) {
-      Alert.alert('Could not save preference', e instanceof Error ? e.message : 'Try again');
+      toast.error({ title: 'Could not save preference', message: e instanceof Error ? e.message : 'Try again' });
     }
   }
 
   async function pickNewImage() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo library access.');
+      toast.error({ title: 'Permission needed', message: 'Allow photo library access.' });
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -303,7 +304,7 @@ export default function FamilyDishesScreen() {
     if (!familyId || !user) return;
     const name = newName.trim();
     if (!name) {
-      Alert.alert('Name required', 'Enter a dish name.');
+      toast.error({ title: 'Name required', message: 'Enter a dish name.' });
       return;
     }
     setAddSaving(true);
@@ -327,7 +328,7 @@ export default function FamilyDishesScreen() {
       setDishes(d);
       setReactions((react ?? []) as DishReaction[]);
     } catch (e) {
-      Alert.alert('Could not save dish', e instanceof Error ? e.message : 'Try again');
+      toast.error({ title: 'Could not save dish', message: e instanceof Error ? e.message : 'Try again' });
     } finally {
       setAddSaving(false);
     }
@@ -349,7 +350,7 @@ export default function FamilyDishesScreen() {
   async function pickEditImage() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo library access.');
+      toast.error({ title: 'Permission needed', message: 'Allow photo library access.' });
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -366,7 +367,7 @@ export default function FamilyDishesScreen() {
     if (!editingDish || !user || !familyId) return;
     const name = editName.trim();
     if (!name) {
-      Alert.alert('Name required', 'Enter a dish name.');
+      toast.error({ title: 'Name required', message: 'Enter a dish name.' });
       return;
     }
     setEditSaving(true);
@@ -384,7 +385,7 @@ export default function FamilyDishesScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setEditingDish(null);
     } catch (e) {
-      Alert.alert('Could not save dish', e instanceof Error ? e.message : 'Try again');
+      toast.error({ title: 'Could not save dish', message: e instanceof Error ? e.message : 'Try again' });
     } finally {
       setEditSaving(false);
     }
@@ -411,7 +412,7 @@ export default function FamilyDishesScreen() {
       setReactions((r ?? []) as DishReaction[]);
       if (editingDish?.id === dishId) setEditingDish(null);
     } catch (e) {
-      Alert.alert('Could not delete', e instanceof Error ? e.message : 'Try again');
+      toast.error({ title: 'Could not delete', message: e instanceof Error ? e.message : 'Try again' });
     }
   }
 

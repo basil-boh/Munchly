@@ -26,6 +26,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { fetchListingById, MAX_LISTING_IMAGES, updateListing, uploadListingImage } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import { parseOptionalListingQuantity } from '@/lib/listingQuantity';
+import { toast } from '@/lib/toast';
 import {
   dateForEndTimePicker,
   formatHm,
@@ -136,12 +137,12 @@ export default function EditListingScreen() {
   async function pickImage() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo access to change listing photos.');
+      toast.error({ title: 'Permission needed', message: 'Allow photo access to change listing photos.' });
       return;
     }
     const room = MAX_LISTING_IMAGES - imageSlots.length;
     if (room <= 0) {
-      Alert.alert('Photo limit', `At most ${MAX_LISTING_IMAGES} photos per listing.`);
+      toast.error({ title: 'Photo limit', message: `At most ${MAX_LISTING_IMAGES} photos per listing.` });
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -181,32 +182,32 @@ export default function EditListingScreen() {
     if (!user || !listing) return;
     const priceNum = Number.parseFloat(price);
     if (!title.trim() || Number.isNaN(priceNum) || priceNum < 0) {
-      Alert.alert('Check fields', 'Title and a valid price are required.');
+      toast.error({ title: 'Check fields', message: 'Title and a valid price are required.' });
       return;
     }
     const qtyParsed = parseOptionalListingQuantity(quantity);
     if (!qtyParsed.ok) {
-      Alert.alert('Quantity', qtyParsed.message);
+      toast.error({ title: 'Quantity', message: qtyParsed.message });
       return;
     }
     if (listingType === 'preorder') {
       if (pickupSlots.length === 0) {
-        Alert.alert('Pickup dates required', 'Add at least one pickup date for pre-order listings.');
+        toast.error({ title: 'Pickup dates required', message: 'Add at least one pickup date for pre-order listings.' });
         return;
       }
       const invalid = pickupSlots.some(
         (s) => !isPickupEndAfterStart(s.start_time, s.end_time),
       );
       if (invalid) {
-        Alert.alert(
-          'Invalid pickup time',
-          'Each pickup slot needs an end time later than its start time.',
-        );
+        toast.error({
+          title: 'Invalid pickup time',
+          message: 'Each pickup slot needs an end time later than its start time.',
+        });
         return;
       }
     }
     if (imageSlots.length === 0) {
-      Alert.alert(listingFields.image.label, 'Keep at least one photo.');
+      toast.error({ title: listingFields.image.label, message: 'Keep at least one photo.' });
       return;
     }
     setSaving(true);
@@ -228,10 +229,10 @@ export default function EditListingScreen() {
         quantity: qtyParsed.value,
         pickup_slots: listingType === 'preorder' ? pickupSlots : undefined,
       });
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      toast.success({ title: 'Saved', message: 'Your listing is updated.' });
       router.back();
     } catch (e) {
-      Alert.alert('Could not save', e instanceof Error ? e.message : 'Try again.');
+      toast.error({ title: 'Could not save', message: e instanceof Error ? e.message : 'Try again.' });
     } finally {
       setSaving(false);
     }
@@ -457,10 +458,10 @@ export default function EditListingScreen() {
                           prev.map((s, i) => {
                             if (i !== idx) return s;
                             if (s.end_time.trim() && !isPickupEndAfterStart(newStart, s.end_time)) {
-                              Alert.alert(
-                                'Invalid time',
-                                'End time must be later than start time. Choose a new end time after changing start.',
-                              );
+                              toast.error({
+                                title: 'Invalid time',
+                                message: 'End time must be later than start time. Choose a new end time after changing start.',
+                              });
                               return { ...s, start_time: newStart, end_time: '' };
                             }
                             return { ...s, start_time: newStart };
@@ -562,10 +563,10 @@ export default function EditListingScreen() {
                           setPendingSlot((s) => {
                             if (!s) return s;
                             if (s.end_time.trim() && !isPickupEndAfterStart(newStart, s.end_time)) {
-                              Alert.alert(
-                                'Invalid time',
-                                'End time must be later than start time. Choose a new end time after changing start.',
-                              );
+                              toast.error({
+                                title: 'Invalid time',
+                                message: 'End time must be later than start time. Choose a new end time after changing start.',
+                              });
                               return { ...s, start_time: newStart, end_time: '' };
                             }
                             return { ...s, start_time: newStart };
@@ -613,10 +614,10 @@ export default function EditListingScreen() {
                     <Pressable
                       onPress={() => {
                         if (!isPickupEndAfterStart(pendingSlot.start_time, pendingSlot.end_time)) {
-                          Alert.alert(
-                            'Invalid time',
-                            'Choose an end time later than the start time before adding this slot.',
-                          );
+                          toast.error({
+                            title: 'Invalid time',
+                            message: 'Choose an end time later than the start time before adding this slot.',
+                          });
                           return;
                         }
                         setPickupSlots((prev) => [...prev, pendingSlot]);

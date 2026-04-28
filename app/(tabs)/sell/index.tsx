@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { GoogleColorLogo } from '@/components/icons/GoogleColorLogo';
 import { StoreLocationField } from '@/components/StoreLocationField';
+import { toast } from '@/lib/toast';
 import {
   AppTextInput,
   PrimaryButton,
@@ -350,7 +351,7 @@ export default function SellScreen() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       const { error } = await signInWithGoogle();
       if (error) {
-        Alert.alert('Google sign-in failed', error.message);
+        toast.error({ title: 'Google sign-in failed', message: error.message });
       }
     } finally {
       setGoogleBusy(false);
@@ -363,7 +364,7 @@ export default function SellScreen() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       const { error } = await signInWithApple();
       if (error) {
-        Alert.alert('Apple sign-in failed', error.message);
+        toast.error({ title: 'Apple sign-in failed', message: error.message });
       }
     } finally {
       setAppleBusy(false);
@@ -379,7 +380,7 @@ export default function SellScreen() {
           ? await signIn(authEmail.trim(), authPassword)
           : await signUp(authEmail.trim(), authPassword, authName.trim() || undefined);
       if (error) {
-        Alert.alert('Could not continue', error.message);
+        toast.error({ title: 'Could not continue', message: error.message });
       }
     } finally {
       setAuthFormBusy(false);
@@ -553,12 +554,12 @@ export default function SellScreen() {
   async function pickFromLibrary() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo access to upload listing images.');
+      toast.error({ title: 'Permission needed', message: 'Allow photo access to upload listing images.' });
       return;
     }
     const room = MAX_LISTING_IMAGES - pickedImages.length;
     if (room <= 0) {
-      Alert.alert('Photo limit', `You can add up to ${MAX_LISTING_IMAGES} photos per listing.`);
+      toast.error({ title: 'Photo limit', message: `You can add up to ${MAX_LISTING_IMAGES} photos per listing.` });
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -588,7 +589,7 @@ export default function SellScreen() {
   ) {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo access to upload images.');
+      toast.error({ title: 'Permission needed', message: 'Allow photo access to upload images.' });
       return;
     }
     const aspect = crop?.aspect ?? [1, 1];
@@ -614,11 +615,11 @@ export default function SellScreen() {
       return;
     }
     if (!storeName.trim()) {
-      Alert.alert('Store name', 'Enter a name for your store.');
+      toast.error({ title: 'Store name', message: 'Enter a name for your store.' });
       return;
     }
     if (!storePhone.trim()) {
-      Alert.alert('Phone required', 'Add a phone number buyers can reach you on.');
+      toast.error({ title: 'Phone required', message: 'Add a phone number buyers can reach you on.' });
       return;
     }
     setSavingStore(true);
@@ -671,7 +672,7 @@ export default function SellScreen() {
         void ensureStripeAccount(created);
       }
     } catch (e) {
-      Alert.alert('Could not create store', e instanceof Error ? e.message : 'Try again.');
+      toast.error({ title: 'Could not create store', message: e instanceof Error ? e.message : 'Try again.' });
     } finally {
       setSavingStore(false);
     }
@@ -680,11 +681,11 @@ export default function SellScreen() {
   async function saveEditedStore() {
     if (!user || !myStore) return;
     if (!editStoreName.trim()) {
-      Alert.alert('Store name', 'Enter a name for your store.');
+      toast.error({ title: 'Store name', message: 'Enter a name for your store.' });
       return;
     }
     if (!editStorePhone.trim()) {
-      Alert.alert('Phone required', 'Add a phone number buyers can reach you on.');
+      toast.error({ title: 'Phone required', message: 'Add a phone number buyers can reach you on.' });
       return;
     }
     setSavingEditStore(true);
@@ -717,7 +718,7 @@ export default function SellScreen() {
       setEditStoreModal(false);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      Alert.alert('Could not update store', e instanceof Error ? e.message : 'Try again.');
+      toast.error({ title: 'Could not update store', message: e instanceof Error ? e.message : 'Try again.' });
     } finally {
       setSavingEditStore(false);
     }
@@ -754,7 +755,7 @@ export default function SellScreen() {
       // Refresh status after the user returns from onboarding.
       void loadStripeStatus(myStore.stripe_account_id);
     } catch (e) {
-      Alert.alert('Onboarding error', e instanceof Error ? e.message : 'Try again.');
+      toast.error({ title: 'Onboarding error', message: e instanceof Error ? e.message : 'Try again.' });
     } finally {
       setStripeOnboarding(false);
     }
@@ -774,7 +775,7 @@ export default function SellScreen() {
       existingAccountId: storeForAccount.stripe_account_id,
     });
     if (!isStripeConfigured || !user) {
-      Alert.alert('Stripe unavailable', 'Payments are not configured for this build.');
+      toast.error({ title: 'Stripe unavailable', message: 'Payments are not configured for this build.' });
       return;
     }
     setStripeOnboarding(true);
@@ -806,10 +807,10 @@ export default function SellScreen() {
       void loadStripeStatus(persistedAccountId);
     } catch (e) {
       console.warn('[Sell] connectStripe failed:', e);
-      Alert.alert(
-        'Could not open Stripe',
-        e instanceof Error ? e.message : 'Try again.',
-      );
+      toast.error({
+        title: 'Could not open Stripe',
+        message: e instanceof Error ? e.message : 'Try again.',
+      });
     } finally {
       setStripeOnboarding(false);
     }
@@ -824,36 +825,36 @@ export default function SellScreen() {
       return;
     }
     if (!myStore) {
-      Alert.alert('Store required', 'Set up your store before publishing a listing.');
+      toast.error({ title: 'Store required', message: 'Set up your store before publishing a listing.' });
       return;
     }
     if (pickedImages.length === 0) {
-      Alert.alert(listingFields.image.label, 'Add at least one photo of your dish.');
+      toast.error({ title: listingFields.image.label, message: 'Add at least one photo of your dish.' });
       return;
     }
     const priceNum = Number.parseFloat(price);
     if (!title.trim() || Number.isNaN(priceNum) || priceNum < 0) {
-      Alert.alert('Check fields', 'Product name and a valid price are required.');
+      toast.error({ title: 'Check fields', message: 'Product name and a valid price are required.' });
       return;
     }
     const qtyParsed = parseOptionalListingQuantity(quantity);
     if (!qtyParsed.ok) {
-      Alert.alert('Quantity', qtyParsed.message);
+      toast.error({ title: 'Quantity', message: qtyParsed.message });
       return;
     }
     if (listingType === 'preorder') {
       if (pickupSlots.length === 0) {
-        Alert.alert('Pickup dates required', 'Add at least one pickup date for pre-order listings.');
+        toast.error({ title: 'Pickup dates required', message: 'Add at least one pickup date for pre-order listings.' });
         return;
       }
       const invalid = pickupSlots.some(
         (s) => !isPickupEndAfterStart(s.start_time, s.end_time),
       );
       if (invalid) {
-        Alert.alert(
-          'Invalid pickup time',
-          'Each pickup slot needs an end time later than its start time.',
-        );
+        toast.error({
+          title: 'Invalid pickup time',
+          message: 'Each pickup slot needs an end time later than its start time.',
+        });
         return;
       }
     }
@@ -877,23 +878,17 @@ export default function SellScreen() {
         pickup_slots: listingType === 'preorder' ? pickupSlots : undefined,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert('Listed!', 'Your dish is live on the marketplace.', [
-        {
-          text: 'OK',
-          onPress: () => {
-            setTitle('');
-            setProductDescription('');
-            setPrice('');
-            setQuantity('');
-            setPickedImages([]);
-            setListingType('active');
-            setPickupSlots([]);
-            void loadActiveListingCount();
-          },
-        },
-      ]);
+      toast.success({ title: 'Listed!', message: 'Your dish is live on the marketplace.' });
+      setTitle('');
+      setProductDescription('');
+      setPrice('');
+      setQuantity('');
+      setPickedImages([]);
+      setListingType('active');
+      setPickupSlots([]);
+      void loadActiveListingCount();
     } catch (e) {
-      Alert.alert('Upload failed', e instanceof Error ? e.message : 'Try again.');
+      toast.error({ title: 'Upload failed', message: e instanceof Error ? e.message : 'Try again.' });
     } finally {
       setSubmitting(false);
     }
@@ -1983,10 +1978,10 @@ export default function SellScreen() {
                               prev.map((s, i) => {
                                 if (i !== idx) return s;
                                 if (s.end_time.trim() && !isPickupEndAfterStart(newStart, s.end_time)) {
-                                  Alert.alert(
-                                    'Invalid time',
-                                    'End time must be later than start time. Choose a new end time after changing start.',
-                                  );
+                                  toast.error({
+                                    title: 'Invalid time',
+                                    message: 'End time must be later than start time. Choose a new end time after changing start.',
+                                  });
                                   return { ...s, start_time: newStart, end_time: '' };
                                 }
                                 return { ...s, start_time: newStart };
@@ -2088,10 +2083,10 @@ export default function SellScreen() {
                               setPendingSlot((s) => {
                                 if (!s) return s;
                                 if (s.end_time.trim() && !isPickupEndAfterStart(newStart, s.end_time)) {
-                                  Alert.alert(
-                                    'Invalid time',
-                                    'End time must be later than start time. Choose a new end time after changing start.',
-                                  );
+                                  toast.error({
+                                    title: 'Invalid time',
+                                    message: 'End time must be later than start time. Choose a new end time after changing start.',
+                                  });
                                   return { ...s, start_time: newStart, end_time: '' };
                                 }
                                 return { ...s, start_time: newStart };
@@ -2141,10 +2136,10 @@ export default function SellScreen() {
                         <Pressable
                           onPress={() => {
                             if (!isPickupEndAfterStart(pendingSlot.start_time, pendingSlot.end_time)) {
-                              Alert.alert(
-                                'Invalid time',
-                                'Choose an end time later than the start time before adding this slot.',
-                              );
+                              toast.error({
+                                title: 'Invalid time',
+                                message: 'Choose an end time later than the start time before adding this slot.',
+                              });
                               return;
                             }
                             setPickupSlots((prev) => [...prev, pendingSlot]);

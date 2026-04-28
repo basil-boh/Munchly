@@ -7,7 +7,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     Platform,
     Pressable,
     ScrollView,
@@ -39,6 +38,7 @@ import {
 } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import { recommendedDishesForAttendees } from '@/lib/recommendations';
+import { toast } from '@/lib/toast';
 import type { DishReaction, Family, FamilyDish, FamilyMember, Listing } from '@/lib/types';
 
 /** Meal planner: slate / cool mist surfaces; accent stays brand rust #F26B38 */
@@ -197,7 +197,7 @@ export default function FamilyHomeScreen() {
       } catch (e) {
         if (gen !== loadGenerationRef.current) return;
         console.error('Family load failed', e);
-        Alert.alert('Could not load family', loadErrorMessage(e));
+        toast.error({ title: 'Could not load family', message: loadErrorMessage(e) });
       } finally {
         if (gen === loadGenerationRef.current) {
           setLoading(false);
@@ -277,7 +277,7 @@ export default function FamilyHomeScreen() {
       await setAttendees(nightId, next);
       void Haptics.selectionAsync();
     } catch (e) {
-      Alert.alert('Could not save', e instanceof Error ? e.message : 'Try again');
+      toast.error({ title: 'Could not save', message: e instanceof Error ? e.message : 'Try again' });
     }
   }
 

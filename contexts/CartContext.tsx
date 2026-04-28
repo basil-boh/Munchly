@@ -8,9 +8,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Alert } from 'react-native';
-
 import { useAuth } from '@/contexts/AuthContext';
+import { toast } from '@/lib/toast';
 import type { Listing } from '@/lib/types';
 
 const CART_STORAGE_KEY = '@munchly/cart';
@@ -87,7 +86,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const addItem = useCallback((listing: Listing, quantity = 1) => {
     if (user?.id && listing.seller_id === user.id) {
-      Alert.alert('Your listing', 'You can’t purchase your own listing.');
+      toast.info({ title: 'Your listing', message: 'You can’t purchase your own listing.' });
       return;
     }
     setItems((prev) => {

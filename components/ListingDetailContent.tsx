@@ -27,6 +27,7 @@ import { useCart } from '@/contexts/CartContext';
 import { ensureUserProfile, isListingSaved, saveListing, unsaveListing } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import { marketplaceSellerInitial } from '@/lib/marketplaceSeller';
+import { toast } from '@/lib/toast';
 import type { Listing, Review } from '@/lib/types';
 
 /** Design: hero height / screen width (matches listing detail screen). */
@@ -294,7 +295,7 @@ export function ListingDetailContent({
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onReviewChanged?.();
     } catch (e) {
-      Alert.alert('Could not submit review', e instanceof Error ? e.message : 'Try again.');
+      toast.error({ title: 'Could not submit review', message: e instanceof Error ? e.message : 'Try again.' });
     } finally {
       setReviewSubmitting(false);
     }
@@ -316,7 +317,7 @@ export function ListingDetailContent({
             setReviewFormVisible(false);
             onReviewChanged?.();
           } catch (e) {
-            Alert.alert('Could not delete', e instanceof Error ? e.message : 'Try again.');
+            toast.error({ title: 'Could not delete', message: e instanceof Error ? e.message : 'Try again.' });
           }
         },
       },
@@ -345,7 +346,7 @@ export function ListingDetailContent({
       return;
     }
     if (listing.seller_id === user.id) {
-      Alert.alert('Your listing', 'You can’t save your own listing.');
+      toast.info({ title: 'Your listing', message: 'You can’t save your own listing.' });
       return;
     }
     try {
@@ -360,13 +361,13 @@ export function ListingDetailContent({
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      Alert.alert('Could not save', e instanceof Error ? e.message : 'Try again.');
+      toast.error({ title: 'Could not save', message: e instanceof Error ? e.message : 'Try again.' });
     }
   }, [user, listing, saved, router]);
 
   const addToCart = useCallback(() => {
     if (user?.id && listing.seller_id === user.id) {
-      Alert.alert('Your listing', 'You can’t purchase your own listing.');
+      toast.info({ title: 'Your listing', message: 'You can’t purchase your own listing.' });
       return;
     }
     addItem(listing);
@@ -596,10 +597,10 @@ export function ListingDetailContent({
               <Pressable
                 onPress={() => {
                   if (!canReview) {
-                    Alert.alert(
-                      'Purchase required',
-                      'You need to purchase this item before you can write a review.',
-                    );
+                    toast.info({
+                      title: 'Purchase required',
+                      message: 'You need to purchase this item before you can write a review.',
+                    });
                     return;
                   }
                   setReviewFormVisible((v) => !v);

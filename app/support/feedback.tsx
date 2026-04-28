@@ -5,7 +5,6 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -22,6 +21,7 @@ import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { submitFeedback, type FeedbackCategory } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import { toast } from '@/lib/toast';
 
 const MARKET_HERO = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 const MAX_LENGTH = 5000;
@@ -51,11 +51,11 @@ export default function SupportFeedbackScreen() {
   const onSubmit = async () => {
     const trimmed = message.trim();
     if (!trimmed) {
-      Alert.alert('Add a message', 'Tell us what you’d like us to know.');
+      toast.error({ title: 'Add a message', message: 'Tell us what you’d like us to know.' });
       return;
     }
     if (!isSupabaseConfigured) {
-      Alert.alert('Not configured', 'Set up Supabase to send feedback.');
+      toast.error({ title: 'Not configured', message: 'Set up Supabase to send feedback.' });
       return;
     }
     setSubmitting(true);
@@ -68,14 +68,14 @@ export default function SupportFeedbackScreen() {
         platform: Platform.OS,
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(
-        'Thanks for the feedback',
-        'We read every message — we’ll follow up if we need more details.',
-        [{ text: 'OK', onPress: () => router.back() }],
-      );
+      toast.success({
+        title: 'Thanks for the feedback',
+        message: 'We read every message — we’ll follow up if we need more details.',
+      });
       setMessage('');
+      router.back();
     } catch (e) {
-      Alert.alert('Could not send', e instanceof Error ? e.message : 'Try again.');
+      toast.error({ title: 'Could not send', message: e instanceof Error ? e.message : 'Try again.' });
     } finally {
       setSubmitting(false);
     }

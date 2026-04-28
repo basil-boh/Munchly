@@ -5,7 +5,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -31,6 +30,7 @@ import {
 } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
 import { formatTransactionId } from '@/lib/orderFormat';
+import { toast } from '@/lib/toast';
 import type { Conversation, Message, Order } from '@/lib/types';
 import { notifyConversationRead } from '@/lib/useUnreadOrderCounts';
 
@@ -187,7 +187,7 @@ export default function ChatScreen() {
     const body = draft.trim();
     if (!body || !conversation?.id || !user?.id) return;
     if (locked) {
-      Alert.alert('Chat closed', 'Messaging is no longer available for this order.');
+      toast.info({ title: 'Chat closed', message: 'Messaging is no longer available for this order.' });
       return;
     }
     setSending(true);
@@ -212,7 +212,7 @@ export default function ChatScreen() {
     } catch (e) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
       setDraft(body);
-      Alert.alert('Message not sent', e instanceof Error ? e.message : 'Please try again.');
+      toast.error({ title: 'Message not sent', message: e instanceof Error ? e.message : 'Please try again.' });
     } finally {
       setSending(false);
     }

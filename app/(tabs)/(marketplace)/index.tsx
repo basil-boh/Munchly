@@ -39,6 +39,7 @@ import {
 } from '@/lib/api';
 import { formatDistanceKm, haversineKm } from '@/lib/distance';
 import { isSupabaseConfigured } from '@/lib/env';
+import { toast } from '@/lib/toast';
 import type { Listing, Store } from '@/lib/types';
 
 /**
@@ -491,7 +492,7 @@ export default function MarketplaceScreen() {
         return;
       }
       if (listing.seller_id === user.id) {
-        Alert.alert('Your listing', 'You can’t save your own listing.');
+        toast.info({ title: 'Your listing', message: 'You can’t save your own listing.' });
         return;
       }
       const isSaved = savedListingIds.has(listing.id);
@@ -510,7 +511,7 @@ export default function MarketplaceScreen() {
           setSavedListingIds((prev) => new Set(prev).add(listing.id));
         }
       } catch (e) {
-        Alert.alert('Could not save', e instanceof Error ? e.message : 'Try again.');
+        toast.error({ title: 'Could not save', message: e instanceof Error ? e.message : 'Try again.' });
       }
     },
     [user, savedListingIds, router]

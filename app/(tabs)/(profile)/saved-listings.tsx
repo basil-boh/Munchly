@@ -5,7 +5,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     Platform,
     Pressable,
     ScrollView,
@@ -22,6 +21,7 @@ import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchSavedListings, unsaveListing } from '@/lib/api';
 import { isSupabaseConfigured } from '@/lib/env';
+import { toast } from '@/lib/toast';
 import type { SavedListing } from '@/lib/types';
 
 const INK = '#201A18';
@@ -103,7 +103,7 @@ export default function SavedListingsScreen() {
         try {
           await unsaveListing(user.id, listingId);
         } catch (e) {
-          Alert.alert('Could not update', e instanceof Error ? e.message : 'Try again.');
+          toast.error({ title: 'Could not update', message: e instanceof Error ? e.message : 'Try again.' });
           void load();
         }
       })();

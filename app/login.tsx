@@ -2,11 +2,12 @@ import * as Haptics from 'expo-haptics';
 import { Box, KeyboardAvoidingView, Text, VStack } from '@gluestack-ui/themed';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text as RNText } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text as RNText } from 'react-native';
 
 import { AppTextInput, BackLink, PrimaryButton, Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
+import { toast } from '@/lib/toast';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -39,7 +40,7 @@ export default function LoginScreen() {
           ? await signIn(email.trim(), password)
           : await signUp(email.trim(), password, name.trim() || undefined);
       if (error) {
-        Alert.alert('Could not continue', error.message);
+        toast.error({ title: 'Could not continue', message: error.message });
         return;
       }
       router.back();

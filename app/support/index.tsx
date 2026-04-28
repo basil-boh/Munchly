@@ -3,11 +3,12 @@ import * as Linking from 'expo-linking';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
+import { toast } from '@/lib/toast';
 
 const MARKET_HERO = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 export const SUPPORT_EMAIL = 'basil.boh001@gmail.com';
@@ -54,7 +55,7 @@ export default function SupportIndexScreen() {
     const url = `mailto:${SUPPORT_EMAIL}?subject=${subject}`;
     const can = await Linking.canOpenURL(url);
     if (!can) {
-      Alert.alert('No mail client', `Email us at ${SUPPORT_EMAIL}`);
+      toast.info({ title: 'No mail client', message: `Email us at ${SUPPORT_EMAIL}` });
       return;
     }
     await Linking.openURL(url);

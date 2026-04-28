@@ -39,6 +39,7 @@ import {
     usernameFormatError,
 } from '@/lib/api';
 import { openLegalDocument } from '@/lib/openLegalDocument';
+import { toast } from '@/lib/toast';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -219,12 +220,12 @@ export default function ProfileScreen() {
 
   async function handleAvatarPress() {
     if (!user || !configured) {
-      Alert.alert('Sign in required', 'Sign in to set a profile photo.');
+      toast.info({ title: 'Sign in required', message: 'Sign in to set a profile photo.' });
       return;
     }
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission needed', 'Allow access to your photos to set a profile picture.');
+      toast.error({ title: 'Permission needed', message: 'Allow access to your photos to set a profile picture.' });
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -244,7 +245,7 @@ export default function ProfileScreen() {
       setAvatarUrl(`${url}?v=${Date.now()}`);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'Failed to upload photo.');
+      toast.error({ title: 'Could not upload photo', message: e instanceof Error ? e.message : 'Try again.' });
     } finally {
       setAvatarUploading(false);
     }
@@ -261,7 +262,7 @@ export default function ProfileScreen() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       const { error } = await signInWithGoogle();
       if (error) {
-        Alert.alert('Google sign-in failed', error.message);
+        toast.error({ title: 'Google sign-in failed', message: error.message });
       }
     } finally {
       setGoogleBusy(false);
@@ -274,7 +275,7 @@ export default function ProfileScreen() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       const { error } = await signInWithApple();
       if (error) {
-        Alert.alert('Apple sign-in failed', error.message);
+        toast.error({ title: 'Apple sign-in failed', message: error.message });
       }
     } finally {
       setAppleBusy(false);
@@ -290,7 +291,7 @@ export default function ProfileScreen() {
           ? await signIn(authEmail.trim(), authPassword)
           : await signUp(authEmail.trim(), authPassword, authName.trim() || undefined);
       if (error) {
-        Alert.alert('Could not continue', error.message);
+        toast.error({ title: 'Could not continue', message: error.message });
       }
     } finally {
       setAuthFormBusy(false);
@@ -303,7 +304,7 @@ export default function ProfileScreen() {
     try {
       const { error } = await deleteAccount();
       if (error) {
-        Alert.alert('Could not delete account', error.message);
+        toast.error({ title: 'Could not delete account', message: error.message });
         return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

@@ -3,7 +3,8 @@
     "allow": [
       "Bash(npx tsc *)",
       "Bash(node -c server.js)",
-      "Bash(xargs ls *)"
+      "Bash(xargs ls *)",
+      "Bash(grep *)"
     ]
   }
 }

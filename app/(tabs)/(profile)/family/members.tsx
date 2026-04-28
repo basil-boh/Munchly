@@ -2,7 +2,7 @@ import { Box, HStack, Spinner, Text, VStack } from '@gluestack-ui/themed';
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, Platform } from 'react-native';
+import { FlatList, Platform } from 'react-native';
 
 import { screenEdgesForTabs } from '@/constants/Navigation';
 
@@ -19,6 +19,7 @@ import {
     requireAuthedUserId,
 } from '@/lib/api';
 import { familyMemberFields } from '@/lib/prestoStyle';
+import { toast } from '@/lib/toast';
 import type { FamilyMember } from '@/lib/types';
 import { FormControl, FormControlLabel, FormControlLabelText, Input, InputField } from '@gluestack-ui/themed';
 
@@ -49,7 +50,7 @@ export default function FamilyMembersScreen() {
       setFamilyId(id);
       setMembers(await fetchMembers(id));
     } catch (e) {
-      Alert.alert('Error', e instanceof Error ? e.message : 'Try again');
+      toast.error({ title: 'Could not load family', message: e instanceof Error ? e.message : 'Try again' });
     } finally {
       setLoading(false);
     }
@@ -69,7 +70,7 @@ export default function FamilyMembersScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setMembers(await fetchMembers(familyId));
     } catch (e) {
-      Alert.alert('Could not add', e instanceof Error ? e.message : 'Try again');
+      toast.error({ title: 'Could not add', message: e instanceof Error ? e.message : 'Try again' });
     }
   }
 
@@ -79,7 +80,7 @@ export default function FamilyMembersScreen() {
       void Haptics.selectionAsync();
       if (familyId) setMembers(await fetchMembers(familyId));
     } catch (e) {
-      Alert.alert('Could not remove', e instanceof Error ? e.message : 'Try again');
+      toast.error({ title: 'Could not remove', message: e instanceof Error ? e.message : 'Try again' });
     }
   }
 
