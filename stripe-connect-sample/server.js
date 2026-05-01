@@ -657,7 +657,7 @@ apiRouter.post('/checkout', async (req, res) => {
       return res.status(401).json({ error: 'Authentication required.' });
     }
 
-    const { items, currency, mobile, returnUrl } = req.body;
+    const { items, currency, mobile, returnUrl, idempotencyKey } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({
@@ -808,16 +808,33 @@ apiRouter.post('/checkout', async (req, res) => {
         ? `${returnUrl}/cart`
         : `${ROOT_URL}/storefront.html`;
 
-    const session = await stripeClient.checkout.sessions.create({
-      line_items: lineItems,
-      mode: 'payment',
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-      metadata: {
-        buyer_id: buyerId,
-        allocations: allocationsJson,
+    // Idempotency key is namespaced by buyer so one user's key cannot collide
+    // with another's. Stripe accepts strings up to 255 chars.
+    const stripeOptions = {};
+    if (idempotencyKey != null) {
+      if (
+        typeof idempotencyKey !== 'string' ||
+        idempotencyKey.length === 0 ||
+        idempotencyKey.length > 200
+      ) {
+        return res.status(400).json({ error: 'Invalid idempotencyKey.' });
+      }
+      stripeOptions.idempotencyKey = `checkout:${buyerId}:${idempotencyKey}`;
+    }
+
+    const session = await stripeClient.checkout.sessions.create(
+      {
+        line_items: lineItems,
+        mode: 'payment',
+        success_url: successUrl,
+        cancel_url: cancelUrl,
+        metadata: {
+          buyer_id: buyerId,
+          allocations: allocationsJson,
+        },
       },
-    });
+      stripeOptions,
+    );
 
     const grandTotal = allocations.reduce((s, a) => s + a.gross_cents, 0);
     console.log(

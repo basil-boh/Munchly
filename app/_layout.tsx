@@ -11,6 +11,7 @@ import { enableFreeze } from 'react-native-screens';
 enableFreeze(false);
 
 import { FlyToCartHost } from '@/components/FlyToCart';
+import { RootErrorBoundary } from '@/components/RootErrorBoundary';
 import { ui } from '@/components/ui/theme';
 import { GluestackAppProvider } from '@/components/ui/GluestackAppProvider';
 import { ToastHost } from '@/components/ui/Toast';
@@ -50,15 +51,17 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <GluestackAppProvider>
-          <AuthProvider>
-            <CartProvider>
-              <RootLayoutNav />
-              <FlyToCartHost />
-              <ToastHost />
-            </CartProvider>
-          </AuthProvider>
-        </GluestackAppProvider>
+        <RootErrorBoundary>
+          <GluestackAppProvider>
+            <AuthProvider>
+              <CartProvider>
+                <RootLayoutNav />
+                <FlyToCartHost />
+                <ToastHost />
+              </CartProvider>
+            </AuthProvider>
+          </GluestackAppProvider>
+        </RootErrorBoundary>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -107,6 +110,7 @@ function RootLayoutNav() {
         <Stack.Screen name="legal" options={{ headerShown: false }} />
         <Stack.Screen name="support" options={{ headerShown: false }} />
         <Stack.Screen name="report" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="auth" options={{ headerShown: false, animation: 'fade' }} />
       </Stack>
     </ThemeProvider>
   );

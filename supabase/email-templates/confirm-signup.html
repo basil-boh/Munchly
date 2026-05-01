@@ -1,0 +1,160 @@
+<!--
+  Munchly — Confirm signup email
+  Paste into: Supabase Dashboard → Authentication → Email Templates → "Confirm signup"
+  Subject line suggestion: "Confirm your email — Munchly"
+
+  Available Go template variables (Supabase): {{ .ConfirmationURL }}, {{ .Email }}, {{ .SiteURL }}, {{ .Data.display_name }}
+  Tested in Gmail, Outlook, Apple Mail.
+-->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light only" />
+    <meta name="supported-color-schemes" content="light" />
+    <title>Confirm your Munchly account</title>
+    <style>
+      /* Email-client resets — kept minimal because most clients strip <style>. Critical styles are inlined below. */
+      body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+      table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+      img { -ms-interpolation-mode: bicubic; border: 0; outline: none; text-decoration: none; display: block; }
+      a { color: #ea580c; text-decoration: none; }
+      .btn:hover { background-color: #c2410c !important; }
+      @media screen and (max-width: 600px) {
+        .container { width: 100% !important; }
+        .px { padding-left: 24px !important; padding-right: 24px !important; }
+        .py { padding-top: 32px !important; padding-bottom: 32px !important; }
+        .h1 { font-size: 26px !important; line-height: 1.2 !important; }
+      }
+    </style>
+  </head>
+  <body style="margin:0; padding:0; background-color:#f9fafb; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#111827;">
+    <!-- Hidden preheader: shows next to subject line in inbox previews -->
+    <div style="display:none; max-height:0; overflow:hidden; mso-hide:all; font-size:1px; line-height:1px; color:#f9fafb;">
+      One click to confirm your email and start cooking on Munchly.
+    </div>
+
+    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color:#f9fafb;">
+      <tr>
+        <td align="center" style="padding: 32px 16px;">
+          <!-- Card -->
+          <table role="presentation" class="container" width="560" border="0" cellspacing="0" cellpadding="0" style="width:560px; max-width:560px; background-color:#ffffff; border-radius:16px; overflow:hidden; box-shadow: 0 1px 3px rgba(17,24,39,0.06);">
+
+            <!-- Top accent stripe -->
+            <tr>
+              <td height="6" style="background-color:#ea580c; line-height:6px; font-size:6px;">&nbsp;</td>
+            </tr>
+
+            <!-- Logo + brand -->
+            <tr>
+              <td class="px py" align="center" style="padding: 40px 48px 8px 48px;">
+                <img src="data:image/png;base64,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" alt="Munchly" width="56" height="56" style="display:block; width:56px; height:56px; border:0; outline:none; border-radius:12px;" />
+                <div style="margin-top:14px; font-size:18px; font-weight:800; color:#ea580c; letter-spacing:0.18em;">MUNCHLY</div>
+              </td>
+            </tr>
+
+            <!-- Headline + body -->
+            <tr>
+              <td class="px" align="center" style="padding: 24px 48px 8px 48px;">
+                <h1 class="h1" style="margin:0; font-size:30px; line-height:1.15; font-weight:800; color:#111827; letter-spacing:-0.02em;">
+                  Confirm your email.
+                </h1>
+                <p style="margin: 16px 0 0; font-size:16px; line-height:1.55; color:#374151;">
+                  Welcome to Munchly &mdash; you&rsquo;re one click away from
+                  joining a marketplace built for home cooks and the people
+                  who love their food.
+                </p>
+              </td>
+            </tr>
+
+            <!-- CTA button -->
+            <tr>
+              <td class="px" align="center" style="padding: 28px 48px 8px 48px;">
+                <table role="presentation" border="0" cellspacing="0" cellpadding="0">
+                  <tr>
+                    <td align="center" style="border-radius:12px; background-color:#ea580c;">
+                      <a href="{{ .ConfirmationURL }}" target="_blank" class="btn"
+                        style="display:inline-block; padding:14px 28px; font-size:16px; font-weight:600; color:#ffffff; text-decoration:none; border-radius:12px; background-color:#ea580c;">
+                        Confirm my email
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Fallback link -->
+            <tr>
+              <td class="px" align="center" style="padding: 20px 48px 0 48px;">
+                <p style="margin:0; font-size:13px; line-height:1.55; color:#6b7280;">
+                  Button not working?
+                  <a href="{{ .ConfirmationURL }}" style="color:#ea580c; text-decoration:underline; font-weight:600;">Open this link instead</a>.
+                </p>
+              </td>
+            </tr>
+
+            <!-- Divider -->
+            <tr>
+              <td class="px" style="padding: 32px 48px 0 48px;">
+                <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                  <tr><td style="border-top:1px solid #e5e7eb; line-height:1px; font-size:1px;">&nbsp;</td></tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- What you get -->
+            <tr>
+              <td class="px" style="padding: 24px 48px 0 48px;">
+                <p style="margin:0 0 12px; font-size:11px; font-weight:700; color:#ea580c; letter-spacing:0.18em; text-transform:uppercase;">
+                  What&rsquo;s next
+                </p>
+                <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+                  <tr>
+                    <td style="padding: 6px 0; font-size:14px; line-height:1.55; color:#374151;">
+                      <span style="color:#ea580c; font-weight:700;">&#10003;</span>&nbsp;&nbsp;Set up your store and list your first dish.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; font-size:14px; line-height:1.55; color:#374151;">
+                      <span style="color:#ea580c; font-weight:700;">&#10003;</span>&nbsp;&nbsp;Connect a Stripe account to receive payouts.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 6px 0; font-size:14px; line-height:1.55; color:#374151;">
+                      <span style="color:#ea580c; font-weight:700;">&#10003;</span>&nbsp;&nbsp;Or just browse &mdash; discover home-cooked food nearby.
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Footer note -->
+            <tr>
+              <td class="px py" style="padding: 32px 48px 40px 48px;">
+                <p style="margin:0; font-size:12px; line-height:1.6; color:#6b7280;">
+                  This link expires in 24 hours. If you didn&rsquo;t sign up
+                  for Munchly, you can safely ignore this email &mdash; no
+                  account will be created.
+                </p>
+              </td>
+            </tr>
+          </table>
+
+          <!-- Outside the card: brand footer -->
+          <table role="presentation" class="container" width="560" border="0" cellspacing="0" cellpadding="0" style="width:560px; max-width:560px;">
+            <tr>
+              <td align="center" style="padding: 24px 24px 16px;">
+                <p style="margin:0; font-size:12px; color:#9ca3af; letter-spacing:0.04em;">
+                  Munchly &middot; Singapore &middot;
+                  <a href="{{ .SiteURL }}" style="color:#9ca3af; text-decoration:underline;">munchly.sg</a>
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

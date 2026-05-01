@@ -6,7 +6,13 @@
       "Bash(xargs ls *)",
       "Bash(grep *)",
       "Bash(echo \"web exit=$?\")",
-      "Bash('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless --disable-gpu --no-sandbox --no-pdf-header-footer --print-to-pdf=/Users/basil/Desktop/Munchly_BD_Deck.pdf --print-to-pdf-no-header file:///tmp/munchly-deck/deck.html)"
+      "Bash('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless --disable-gpu --no-sandbox --no-pdf-header-footer --print-to-pdf=/Users/basil/Desktop/Munchly_BD_Deck.pdf --print-to-pdf-no-header file:///tmp/munchly-deck/deck.html)",
+      "Bash(sips -g pixelWidth -g pixelHeight /Users/basil/Desktop/munchly/assets/icon/MunchlyIcon.png)",
+      "Bash(sed -e 's|{{ .ConfirmationURL }}|https://munchly.sg/auth/v1/verify?token=sample\\\\&type=signup|g' -e 's|{{ .Email }}|chef@example.com|g' -e 's|{{ .SiteURL }}|https://munchly.sg|g' /Users/basil/Desktop/munchly/supabase/email-templates/confirm-signup.html)",
+      "Bash('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless --disable-gpu --no-sandbox --hide-scrollbars --window-size=900,1100 --screenshot=/tmp/munchly-auth-shots/email.png file:///tmp/munchly-auth-shots/email-preview.html)",
+      "Bash('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless=new --disable-gpu --no-pdf-header-footer --print-to-pdf=/Users/basil/Desktop/munchly/docs/recruit/seller-recruiting.pdf file:///Users/basil/Desktop/munchly/docs/recruit/seller-recruiting.html)",
+      "Bash(node --check /Users/basil/Desktop/munchly/stripe-connect-sample/server.js)",
+      "Bash('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless=new --disable-gpu --no-pdf-header-footer --print-to-pdf=/Users/basil/Desktop/munchly/docs/recruit/buyer-flyer.pdf file:///Users/basil/Desktop/munchly/docs/recruit/buyer-flyer.html)"
     ]
   }
 }

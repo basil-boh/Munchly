@@ -5,7 +5,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
     ActivityIndicator,
     Alert,
@@ -140,6 +140,9 @@ export default function CheckoutScreen() {
   // Checkout is pickup-only for now (Stripe will handle delivery/payment details).
   const delivery: 'pickup' = 'pickup';
   const [placingOrder, setPlacingOrder] = useState(false);
+  // Synchronous in-flight flag — state updates don't flush before a fast double-tap
+  // re-enters placeOrder, so the ref blocks the second call before any network hit.
+  const placingOrderRef = useRef(false);
 
   const sellerGroups = useMemo(() => groupBySeller(cartItems), [cartItems]);
   const numSellers = sellerGroups.length;
@@ -240,7 +243,7 @@ export default function CheckoutScreen() {
 
   // ── Place order ──
   const placeOrder = useCallback(async () => {
-    if (placingOrder) return;
+    if (placingOrderRef.current) return;
     if (cartItems.length === 0) {
       toast.error({ title: 'Empty cart', message: 'Add items to your cart before checking out.' });
       return;
@@ -282,6 +285,7 @@ export default function CheckoutScreen() {
       return;
     }
 
+    placingOrderRef.current = true;
     setPlacingOrder(true);
     try {
       const { id: buyerId, email } = await requireAuthedUserId();
@@ -366,12 +370,15 @@ export default function CheckoutScreen() {
 
       if (isStripeConfigured && anySellerHasStripe) {
         // ── Single platform-charge checkout session for ALL items ──
+        // Idempotency key dedupes if the request is retried mid-flight (network blip).
+        const idempotencyKey = `co_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
         const { url, sessionId } = await createCheckoutSession({
           items: cartItems.map((i) => ({
             listing_id: i.listingId,
             quantity: i.quantity,
           })),
           currency: 'sgd',
+          idempotencyKey,
         });
 
         // Persist enough to recreate orders after payment. No allocations
@@ -413,10 +420,10 @@ export default function CheckoutScreen() {
       const message = e instanceof Error ? e.message : 'Something went wrong.';
       toast.error({ title: 'Order failed', message });
     } finally {
+      placingOrderRef.current = false;
       setPlacingOrder(false);
     }
   }, [
-    placingOrder,
     cartItems,
     authLoading,
     user,

@@ -124,6 +124,8 @@ export type CheckoutSessionResult = {
 export async function createCheckoutSession(params: {
   items: { listing_id: string; quantity: number }[];
   currency: string;
+  /** Optional client-generated key — if the request retries, Stripe returns the same session. */
+  idempotencyKey?: string;
 }): Promise<CheckoutSessionResult> {
   return stripeApi('/api/checkout', {
     method: 'POST',

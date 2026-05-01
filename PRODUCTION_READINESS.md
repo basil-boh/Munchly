@@ -4,7 +4,7 @@
 > **Scope:** mobile app (Expo/React Native), web admin (Next.js), Supabase backend, Stripe Connect Express
 > **Method:** Five parallel audit subagents covering security, features, correctness, performance, and operations.
 
-**Overall verdict:** ❌ **NO-GO for production.** ~12 blockers across security, features, correctness, and ops (down from 15 — env-var partitioning + SecureStore migration resolved 2026-05-01). Estimated 1–3 week hardening sprint required (longest pole: legal counsel review of ToS/Privacy).
+**Overall verdict:** ❌ **NO-GO for production.** ~9 blockers across security, features, correctness, and ops (down from 15 — env-var partitioning, SecureStore migration, Android notifications permission, double-submit guard, and root error boundary all resolved 2026-05-01). Estimated 1–3 week hardening sprint required (longest pole: legal counsel review of ToS/Privacy).
 
 Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** · ✅ **OK**
 
@@ -115,7 +115,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - 🟡 Inconsistent `data || []` null-guards in `lib/api.ts:82,699,720,776`.
 
 ### 3.2 Race Conditions / State Bugs
-- ❌ **BLOCKER — Double-submit on checkout.** `app/(tabs)/(marketplace)/checkout.tsx:242-285` only guards inside the handler; button stays tappable until state flips. **Fix:** `disabled={placingOrder || ...}` directly in JSX + add client-side idempotency key.
+- ✅ **Double-submit on checkout fixed** (resolved 2026-05-01). Synchronous `placingOrderRef` blocks re-entry before any state flush; idempotency key sent to server, namespaced per-buyer, and forwarded to `stripe.checkout.sessions.create` so retries return the same session instead of creating duplicates. `app/(tabs)/(marketplace)/checkout.tsx`, `lib/stripe.ts`, `stripe-connect-sample/server.js`.
 - ⚠️ **HIGH — Stale closure / setState-after-unmount** in `app/checkout-complete.tsx:97-107` retry loop. **Fix:** check `cancelled` flag inside the for-loop.
 - 🟡 **MEDIUM — Missing `useCallback` deps** (`selectedSlots`, `preorderSlots`) in `placeOrder` (`checkout.tsx:419`).
 
@@ -207,7 +207,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 
 ### 5.2 Error Monitoring & Logging
 - ❌ **BLOCKER — No Sentry integration.** Privacy policy claims Sentry usage (`lib/legalContent.ts:141`) but the package isn't in `package.json`. Either install or remove the claim (legal exposure).
-- ❌ **BLOCKER — Error boundary defined but never mounted.** `app/_layout.tsx` exports `ErrorBoundary`; root tree isn't wrapped. Uncaught errors → white screen.
+- ✅ **Root error boundary mounted** (resolved 2026-05-01). New `components/RootErrorBoundary.tsx` wraps `<GluestackAppProvider>`, `<AuthProvider>`, `<CartProvider>` and the route stack. Catches errors thrown by provider initialization (which `expo-router`'s built-in route-level boundary cannot reach) and shows a "Try again" recovery UI instead of a white screen. Errors are forwarded to `console.error` today; ready to wire to Sentry once installed.
 - ❌ **BLOCKER — Silent error swallowing** across 15+ `console.warn`/empty `.catch` sites.
 - ⚠️ No Babel plugin to strip console calls in prod builds.
 
@@ -226,7 +226,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - ✅ iOS bundle ID, icon, splash, location permission set.
 - ⚠️ **HIGH — iOS privacy manifest missing** (`ITSAppUsesNonExemptEncryption`, required iOS 17+).
 - ⚠️ APNS certs not yet configured.
-- ❌ **BLOCKER — Android `POST_NOTIFICATIONS` permission missing.** Required for Android 13+ runtime prompt; absent in `AndroidManifest.xml`.
+- ✅ **Android `POST_NOTIFICATIONS` permission added** (resolved 2026-05-01) — `app.config.ts` `android.permissions` includes it; will appear in `AndroidManifest.xml` after next prebuild.
 - ⚠️ FCM credentials not documented.
 - ❌ **BLOCKER — Push token registration / server sender absent** (see §2.4).
 
@@ -263,22 +263,23 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 | 1 | Features | No password reset flow | 4h |
 | 2 | Features | No failed-payment recovery (cart lost on decline) | 4h |
 | 3 | Features | All legal docs marked "draft" — counsel review | 1–2 weeks |
-| 4 | Correctness | Double-submit on checkout (`checkout.tsx:242-285`) | 1h |
-| 5 | Correctness | Timezone-unsafe pickup slots (`pickupSlotTime.ts:23-31`) | 4h |
-| 6 | Correctness | Zero test coverage on payment / auth / transfer flows | 1–2 weeks |
-| 7 | Ops | No Sentry + error boundary not mounted — invisible crashes | 3h |
-| 8 | Ops | No observability (logs, health, webhook DLQ, request IDs) | 2–3d |
-| 9 | Ops | No CI/CD — no lint/typecheck/test on PR | 1d |
-| 10 | Ops | Android `POST_NOTIFICATIONS` permission missing | 30m |
-| 11 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
-| 12 | Ops | Sentry claimed in privacy policy but not installed (legal exposure) | 1h |
+| 4 | Correctness | Timezone-unsafe pickup slots (`pickupSlotTime.ts:23-31`) | 4h |
+| 5 | Correctness | Zero test coverage on payment / auth / transfer flows | 1–2 weeks |
+| 6 | Ops | No Sentry installed — errors caught by boundary go to console only | 3h |
+| 7 | Ops | No observability (logs, health, webhook DLQ, request IDs) | 2–3d |
+| 8 | Ops | No CI/CD — no lint/typecheck/test on PR | 1d |
+| 9 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
 
 ### Recently resolved (2026-05-01)
+- ✅ **Double-submit on checkout fixed** — synchronous `useRef` guard + per-buyer-namespaced Stripe idempotency key forwarded from client → server → Stripe. Retries now return the same session instead of charging twice.
+- ✅ **Root error boundary mounted** — new `components/RootErrorBoundary.tsx` catches provider-init errors (above expo-router's auto-mounted route boundary) and shows a "Try again" UI.
+- ✅ **Android `POST_NOTIFICATIONS` permission** added to `app.config.ts` (will land in `AndroidManifest.xml` on next prebuild).
 - ✅ **Auth tokens now in SecureStore** (Keychain on iOS, Keystore on Android) with web AsyncStorage fallback and one-time legacy migration — `lib/supabase.ts`
 - ✅ `expo-secure-store` installed (~55.0.13) and registered in `app.config.ts` plugins
 - ✅ Env-var partitioning across `/.env`, `/web/.env`, `/stripe-connect-sample/.env` with documented headers
 - ✅ Dead `STRIPE_PUBLISHABLE_KEY` removed (was unused everywhere)
 - ✅ Verified git history clean — no scrub needed
+- ✅ Sentry/error-boundary blocker collapsed into a single ops task: install Sentry & wire it to `RootErrorBoundary.componentDidCatch` (also resolves the privacy-policy legal-exposure item — one fix, two checks)
 
 ## Top High-Priority Items (fix before launch or hot-fix shortly after)
 

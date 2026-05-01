@@ -5,19 +5,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
-import { Flame } from "lucide-react";
+import { Flame, Mail } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SocialAuthSection } from "../social-auth-section";
 
 export default function SignupPage() {
-  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
 
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
@@ -30,16 +29,62 @@ export default function SignupPage() {
         password,
         options: {
           data: { display_name: name },
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/auth/confirmed`,
         },
       });
       if (error) throw error;
-      router.push("/dashboard");
-      router.refresh();
+      setSubmittedEmail(email);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Signup failed");
     } finally {
       setLoading(false);
     }
+  }
+
+  if (submittedEmail) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-surface px-4 py-12">
+        <Card className="w-full max-w-md overflow-hidden">
+          <div className="h-1.5 bg-primary" aria-hidden />
+          <CardContent className="p-8 text-center">
+            <Link
+              href="/"
+              className="mx-auto mb-6 flex h-12 w-12 items-center justify-center rounded-xl bg-primary outline-none ring-offset-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Munchly — home"
+            >
+              <Flame className="h-6 w-6 text-white" />
+            </Link>
+
+            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
+              <Mail className="h-9 w-9 text-primary" strokeWidth={2.25} />
+            </div>
+
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              Check your email.
+            </h1>
+            <p className="mt-2 text-base text-muted">
+              We sent a confirmation link to{" "}
+              <span className="font-medium text-foreground">
+                {submittedEmail}
+              </span>
+              . Click it to finish creating your account.
+            </p>
+
+            <p className="mt-6 text-xs text-muted">
+              Didn&apos;t get it? Check your spam folder, or{" "}
+              <button
+                type="button"
+                onClick={() => setSubmittedEmail(null)}
+                className="text-primary hover:underline"
+              >
+                try a different email
+              </button>
+              .
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   return (

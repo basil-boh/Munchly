@@ -34,6 +34,8 @@ const config: ExpoConfig = {
     package: 'com.basil.munchly.app.mobile',
     /** Lets the form scroll so the address dropdown stays above the software keyboard. */
     softwareKeyboardLayoutMode: 'resize',
+    /** POST_NOTIFICATIONS is required for the runtime prompt on Android 13+ (API 33). */
+    permissions: ['POST_NOTIFICATIONS'],
     config: {
       googleMaps: {
         apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY ?? '',

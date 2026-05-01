@@ -8,10 +8,21 @@ function safeNextPath(next: string | null): string {
   return next;
 }
 
-function buildLoginRedirect(origin: string, reason: string, description?: string | null) {
-  const url = new URL(`${origin}/login`);
-  url.searchParams.set("error", reason);
-  if (description) url.searchParams.set("error_description", description);
+/** True when this callback is finalising an email-confirmation link. */
+function isConfirmFlow(next: string): boolean {
+  return next.startsWith("/auth/confirmed");
+}
+
+function buildErrorRedirect(
+  origin: string,
+  next: string,
+  reason: string,
+  description?: string | null,
+) {
+  const target = isConfirmFlow(next) ? "/auth/confirm-error" : "/login";
+  const url = new URL(`${origin}${target}`);
+  url.searchParams.set(isConfirmFlow(next) ? "reason" : "error", reason);
+  if (description) url.searchParams.set("description", description);
   return NextResponse.redirect(url);
 }
 
@@ -24,7 +35,7 @@ export async function GET(request: Request) {
   const providerErrorDesc =
     searchParams.get("error_description") ?? searchParams.get("error_code");
   if (providerError) {
-    return buildLoginRedirect(origin, providerError, providerErrorDesc);
+    return buildErrorRedirect(origin, next, providerError, providerErrorDesc);
   }
 
   if (code) {
@@ -33,8 +44,8 @@ export async function GET(request: Request) {
     if (!error) {
       return NextResponse.redirect(`${origin}${next}`);
     }
-    return buildLoginRedirect(origin, "exchange_failed", error.message);
+    return buildErrorRedirect(origin, next, "exchange_failed", error.message);
   }
 
-  return buildLoginRedirect(origin, "missing_code");
+  return buildErrorRedirect(origin, next, "missing_code");
 }

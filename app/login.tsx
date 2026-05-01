@@ -109,6 +109,12 @@ export default function LoginScreen() {
         toast.error({ title: 'Could not continue', message: error.message });
         return;
       }
+      if (mode === 'signup') {
+        toast.success({
+          title: 'Check your email',
+          message: `We sent a confirmation link to ${email.trim()}. Tap it to finish creating your account.`,
+        });
+      }
       router.back();
     } finally {
       setBusy(false);

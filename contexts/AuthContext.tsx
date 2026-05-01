@@ -76,10 +76,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUp = useCallback(async (email: string, password: string, displayName?: string) => {
+    /** Sends users back into the app via the `munchly://` scheme after they tap the confirmation link. */
+    const emailRedirectTo = Linking.createURL('auth/confirmed');
     const { error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { display_name: displayName } },
+      options: { data: { display_name: displayName }, emailRedirectTo },
     });
     return { error: error ? new Error(error.message) : null };
   }, []);
