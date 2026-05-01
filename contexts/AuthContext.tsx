@@ -14,6 +14,7 @@ import {
 import { Platform } from 'react-native';
 
 import { isSupabaseConfigured } from '@/lib/env';
+import { setSentryUser } from '@/lib/sentry';
 import { supabase } from '@/lib/supabase';
 
 type AuthContextValue = {
@@ -48,12 +49,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(({ data }) => {
         if (!cancelled) {
           setSession(data.session ?? null);
+          setSentryUser(data.session?.user ? { id: data.session.user.id } : null);
           setLoading(false);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setSession(null);
+          setSentryUser(null);
           setLoading(false);
         }
       });
@@ -62,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next);
+      setSentryUser(next?.user ? { id: next.user.id } : null);
     });
 
     return () => {

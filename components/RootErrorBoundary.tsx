@@ -1,6 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { captureException } from '@/lib/sentry';
+
 type Props = { children: React.ReactNode };
 type State = { error: Error | null };
 
@@ -15,6 +17,10 @@ export class RootErrorBoundary extends React.Component<Props, State> {
     // expo-router's ErrorBoundary handles errors inside the route tree; this
     // catches anything thrown above it (provider init, font loading, etc.).
     console.error('[RootErrorBoundary]', error, info.componentStack);
+    captureException(error, {
+      source: 'RootErrorBoundary',
+      componentStack: info.componentStack,
+    });
   }
 
   reset = () => this.setState({ error: null });

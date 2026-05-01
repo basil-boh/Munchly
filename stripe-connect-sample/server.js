@@ -25,7 +25,9 @@
 //   • Handle thin webhook events      (V2 Events)
 // ════════════════════════════════════════════════════════════
 
-require('dotenv').config();
+// instrument.js loads dotenv and initialises Sentry. Must come before any
+// module Sentry needs to auto-patch (express, http, etc.) — do not move.
+const Sentry = require('./instrument');
 const express = require('express');
 const Stripe = require('stripe');
 const { createClient } = require('@supabase/supabase-js');
@@ -291,6 +293,9 @@ async function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Invalid or expired session.' });
   }
   req.authUser = user;
+  // Tag the request scope so any Sentry event captured downstream is attributed
+  // to the authenticated user — UID only, no email/PII.
+  Sentry.getCurrentScope().setUser({ id: user.id });
   next();
 }
 
@@ -1437,6 +1442,29 @@ adminRouter.post('/reports/resolve', async (req, res) => {
 
 app.use('/api/admin', requireAuth, adminRouter);
 app.use('/api', apiRouter);
+
+// Verify endpoint (dev only) — visit /debug-sentry to confirm events land in
+// the dashboard. Disabled in production to avoid a public crash trigger.
+if (process.env.NODE_ENV !== 'production') {
+  app.get('/debug-sentry', function debugSentry(_req, _res) {
+    throw new Error('Sentry test error from /debug-sentry');
+  });
+}
+
+// Sentry's express error handler must come AFTER all routes and BEFORE any
+// other error middleware. Captures any error that bubbles out of a route.
+Sentry.setupExpressErrorHandler(app);
+
+// Fallthrough error handler — runs after Sentry has captured the error.
+// Returns the Sentry event ID so support can correlate a user report to a
+// specific captured exception.
+app.use(function onError(err, _req, res, _next) {
+  res.statusCode = err.statusCode || 500;
+  res.json({
+    error: process.env.NODE_ENV === 'production' ? 'Internal server error.' : String(err),
+    sentryId: res.sentry,
+  });
+});
 
 // ────────────────────────────────────────────────────────────
 // 11. START SERVER

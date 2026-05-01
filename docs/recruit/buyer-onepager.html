@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Munchly — Now in Tengah</title>
+<link rel="stylesheet" href="_chrome.css" />
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 36px;
+    align-items: start;
+    flex: 1;
+  }
+
+  .reasons {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+    margin-top: 22px;
+  }
+  .reasons .card { padding: 14px 14px 12px; }
+  .reasons .card h2 { font-size: 11pt; margin: 0 0 4px; line-height: 1.2; }
+  .reasons .card p { font-size: 9.5pt; line-height: 1.45; }
+
+  .how {
+    background: #FFFFFF;
+    border: 1px solid rgba(32,26,24,0.07);
+    border-radius: 16px;
+    padding: 16px 18px 14px;
+  }
+  .how .label {
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #A93702;
+    margin-bottom: 10px;
+  }
+  .how .steps {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+    row-gap: 12px;
+  }
+  .how .step {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .how .step .chip-num { margin-top: 1px; }
+  .how .step strong {
+    font-size: 10.5pt;
+    color: #201A18;
+    display: block;
+    margin-bottom: 1px;
+  }
+  .how .step span.detail {
+    font-size: 9pt;
+    color: #58423A;
+    line-height: 1.4;
+  }
+
+  .qr-card {
+    margin-top: 12px;
+    background: linear-gradient(160deg, #F26B38 0%, #A93702 100%);
+    border-radius: 16px;
+    padding: 16px 18px;
+    color: #FFFFFF;
+    display: grid;
+    grid-template-columns: 1fr 110px;
+    gap: 16px;
+    align-items: center;
+  }
+  .qr-card .k {
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.88);
+    margin-bottom: 4px;
+  }
+  .qr-card .h {
+    font-size: 14pt;
+    font-weight: 800;
+    letter-spacing: -0.3px;
+    line-height: 1.1;
+    margin: 0 0 8px;
+    color: #FFFFFF;
+  }
+  .qr-card .url {
+    display: inline-block;
+    background: #FFFFFF;
+    color: #A93702;
+    font-weight: 800;
+    font-size: 9pt;
+    letter-spacing: 0.4px;
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+  .qr-box {
+    width: 110px;
+    height: 110px;
+    background: #FFFFFF;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: #58423A;
+    font-size: 8pt;
+    font-weight: 600;
+    line-height: 1.3;
+    padding: 8px;
+  }
+  .qr-box strong { color: #201A18; font-size: 9pt; margin-bottom: 3px; }
+  .qr-box .hint { color: #A93702; font-size: 7.5pt; margin-top: 3px; font-weight: 700; }
+
+  .topline-pill { margin-bottom: 12px; }
+
+  h1 { font-size: 50pt; }
+</style>
+</head>
+<body>
+<div class="slide">
+
+  <header class="top">
+    <span class="logo" aria-hidden="true">
+      <img src="data:image/png;base64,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" alt="Munchly logo" />
+    </span>
+    <span class="section-tag">
+      <span class="num">MUNCHLY</span>
+      <span class="dot">·</span>
+      <span>NOW IN TENGAH</span>
+    </span>
+  </header>
+
+  <div class="grid">
+    <div class="left">
+      <span class="pill topline-pill">Pickup only · Walking distance</span>
+      <p class="kicker">Real food · Real people · Real local</p>
+      <h1>Hungry?<br/><span class="o">Look around.</span></h1>
+      <p class="lede">
+        Munchly connects you to home cooks living in Tengah &mdash; not
+        restaurants, not dark kitchens, not delivery chains. Order in the
+        app, walk over, pick it up. Food cooked that morning, by someone two
+        blocks away.
+      </p>
+
+      <div class="reasons">
+        <div class="card">
+          <span class="chip-icon">
+            <svg viewBox="0 0 24 24"><path d="M5 2v7a3 3 0 0 0 2 2.83V22h2v-10.17A3 3 0 0 0 11 9V2H9v6H8V2H6v6H5V2zm12 0c-1.66 0-3 1.34-3 3v7h2v10h2V2h-1z"/></svg>
+          </span>
+          <h2>Food you can&rsquo;t order anywhere else</h2>
+          <p>Auntie&rsquo;s kueh. The neighbour with the best mee rebus. Dishes no restaurant bothers with.</p>
+        </div>
+        <div class="card">
+          <span class="chip-icon orange">
+            <svg viewBox="0 0 24 24"><path d="M12 2a8 8 0 0 0-8 8c0 5.4 8 12 8 12s8-6.6 8-12a8 8 0 0 0-8-8Zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></svg>
+          </span>
+          <h2>A two-minute walk away</h2>
+          <p>Every cook lives in Tengah. Pickup is part of it &mdash; you meet the person who cooked your food.</p>
+        </div>
+        <div class="card">
+          <span class="chip-icon green">
+            <svg viewBox="0 0 24 24"><path d="M11 2v2.06A4 4 0 0 0 7.5 8c0 2.2 1.8 3 4 3.5 2.2.5 3 1 3 2 0 .96-1.34 1.5-3 1.5s-3-.67-3-1.5h-2c0 1.94 1.5 3.5 4 3.93V20h2v-2.07c2.5-.43 4-1.99 4-3.93 0-2.2-1.79-3-4-3.5s-3-1.04-3-2c0-.96 1.34-1.5 3-1.5s3 .67 3 1.5h2c0-1.94-1.5-3.5-4-3.94V2h-2z"/></svg>
+          </span>
+          <h2>Support your neighbours</h2>
+          <p>Every order pays a home cook on your street. No middleman, no overseas chain taking a cut.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="how">
+        <div class="label">How it works</div>
+        <div class="steps">
+          <div class="step">
+            <span class="chip-num">1</span>
+            <div>
+              <strong>Browse nearby</strong>
+              <span class="detail">Open the app — see what&rsquo;s cooking in Tengah today.</span>
+            </div>
+          </div>
+          <div class="step">
+            <span class="chip-num">2</span>
+            <div>
+              <strong>Order &amp; pay</strong>
+              <span class="detail">Pick a dish, pick a pickup window, pay by card or Apple Pay.</span>
+            </div>
+          </div>
+          <div class="step">
+            <span class="chip-num">3</span>
+            <div>
+              <strong>Walk over</strong>
+              <span class="detail">A live progress bar tells you when it&rsquo;s ready. Say hi to the cook.</span>
+            </div>
+          </div>
+          <div class="step">
+            <span class="chip-num">4</span>
+            <div>
+              <strong>Eat well</strong>
+              <span class="detail">Rate the dish so other neighbours know it&rsquo;s good.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="qr-card">
+        <div>
+          <div class="k">Try it this weekend</div>
+          <p class="h">Free download.<br/>No subscription.</p>
+          <span class="url">munchly.sg</span>
+        </div>
+        <div class="qr-box">
+          <strong>Scan to install</strong>
+          QR placeholder
+          <span class="hint">replace before print</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <span class="left">MUNCHLY</span>
+    <span class="right">01</span>
+  </div>
+
+</div>
+</body>
+</html>

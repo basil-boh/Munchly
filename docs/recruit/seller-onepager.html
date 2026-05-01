@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Munchly — Seller invitation</title>
+<link rel="stylesheet" href="_chrome.css" />
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 36px;
+    align-items: start;
+  }
+
+  .how-strip {
+    margin-top: 14px;
+    background: #FFFFFF;
+    border: 1px solid rgba(32,26,24,0.07);
+    border-radius: 14px;
+    padding: 14px 18px 12px;
+  }
+  .how-strip .label {
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #A93702;
+    margin-bottom: 10px;
+  }
+  .how-strip .track {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 18px;
+  }
+  .how-strip .item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .how-strip .item .chip-num { margin-top: 1px; flex-shrink: 0; }
+  .how-strip .item strong {
+    display: block;
+    font-size: 10.5pt;
+    color: #201A18;
+    margin-bottom: 1px;
+    letter-spacing: -0.1px;
+  }
+  .how-strip .item span.detail {
+    font-size: 9pt;
+    color: #58423A;
+    line-height: 1.4;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap: 10px;
+    margin-top: 22px;
+  }
+  .stat {
+    background: #FFFFFF;
+    border: 1px solid rgba(32,26,24,0.07);
+    border-radius: 12px;
+    padding: 12px 12px 11px;
+  }
+  .stat .num {
+    font-size: 20pt;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.6px;
+    color: #201A18;
+  }
+  .stat .num small {
+    font-size: 11pt;
+    color: #58423A;
+    font-weight: 700;
+    margin-left: 1px;
+  }
+  .stat .label {
+    font-size: 7.5pt;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: #A93702;
+    margin-top: 7px;
+    line-height: 1.3;
+  }
+
+  .subhead {
+    font-size: 17pt;
+    font-weight: 700;
+    color: #A93702;
+    letter-spacing: -0.3px;
+    line-height: 1.2;
+    margin: -4px 0 12px;
+  }
+
+  .tiles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .tile {
+    border-radius: 14px;
+    padding: 16px 16px 14px;
+    position: relative;
+    min-height: 108px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+  .tile.orange { background: linear-gradient(160deg, #F26B38 0%, #DC5A2E 100%); color: #FFFFFF; }
+  .tile.red    { background: linear-gradient(160deg, #C62828 0%, #A21F1F 100%); color: #FFFFFF; }
+  .tile.ink    { background: linear-gradient(160deg, #2A211E 0%, #1A1413 100%); color: #FFFFFF; }
+  .tile.ember  { background: linear-gradient(160deg, #F26B38 0%, #A93702 100%); color: #FFFFFF; }
+  .tile h2 {
+    font-size: 17pt;
+    line-height: 1.05;
+    letter-spacing: -0.5px;
+    margin: 0;
+    font-weight: 800;
+    color: #FFFFFF;
+  }
+  .tile .meta {
+    font-size: 8pt;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    line-height: 1.4;
+    margin-top: 12px;
+    color: rgba(255,255,255,0.92);
+  }
+  .tile .icon {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 22px;
+    height: 22px;
+    opacity: 0.85;
+  }
+  .tile .icon svg { width: 100%; height: 100%; fill: #FFFFFF; }
+
+  .cta {
+    margin-top: 12px;
+    background: #2A211E;
+    color: #FFFFFF;
+    border-radius: 14px;
+    padding: 14px 18px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 18px;
+    align-items: center;
+  }
+  .cta .k {
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: #F26B38;
+    margin-bottom: 2px;
+  }
+  .cta .h {
+    font-size: 13pt;
+    font-weight: 800;
+    letter-spacing: -0.2px;
+    color: #FFFFFF;
+    margin: 0;
+  }
+  .cta .s {
+    font-size: 9.5pt;
+    color: rgba(255,255,255,0.78);
+    margin-top: 3px;
+  }
+  .cta .contact {
+    text-align: right;
+    font-size: 9.5pt;
+    line-height: 1.45;
+    color: rgba(255,255,255,0.92);
+  }
+  .cta .contact .mail { color: #F26B38; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="slide">
+
+  <header class="top">
+    <span class="logo" aria-hidden="true">
+      <img src="data:image/png;base64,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" alt="Munchly logo" />
+    </span>
+    <span class="section-tag">
+      <span class="num">SELLER</span>
+      <span class="dot">·</span>
+      <span>INVITATION</span>
+    </span>
+  </header>
+
+  <div class="grid">
+    <div class="left">
+      <p class="kicker">Already selling on IG, TikTok, or WhatsApp?</p>
+      <h1>You cook.<br/><span class="o">We handle the rest.</span></h1>
+      <p class="subhead">Stop chasing PayNow screenshots.</p>
+      <p class="lede">
+        If you&rsquo;re taking orders in your DMs, you&rsquo;re running checkout,
+        inventory, dispatch, and customer service by hand. Munchly is the back
+        office you&rsquo;ve been missing &mdash; one app that handles all of it.
+      </p>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="num">0<small>%</small> &rarr; 10<small>%</small></div>
+          <div class="label">Munchly commission · 0% during the 60-day founder window, 10% per order after</div>
+        </div>
+        <div class="stat">
+          <div class="num">$0</div>
+          <div class="label">Sign-up · no monthly fee, cancel anytime</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="tiles">
+        <div class="tile orange">
+          <span class="icon">
+            <svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6zm2 4v2h14v-2H5zm0 4v4h7v-4H5z"/></svg>
+          </span>
+          <h2>Real checkout</h2>
+          <div class="meta">Card · Apple Pay · Google Pay<br/>No PayNow chases</div>
+        </div>
+        <div class="tile red">
+          <span class="icon">
+            <svg viewBox="0 0 24 24"><path d="M21 8H3l3-5h12l3 5zM3 10v10a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V10H3zm6 4h6v2H9v-2z"/></svg>
+          </span>
+          <h2>Auto stock</h2>
+          <div class="meta">Set a portion limit<br/>Closes when sold out</div>
+        </div>
+        <div class="tile ink">
+          <span class="icon">
+            <svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2zm12 5H8v2h8V9zm-3 4H8v2h5v-2z"/></svg>
+          </span>
+          <h2>Per-order chat</h2>
+          <div class="meta">Locked to each order<br/>Nothing in your DMs</div>
+        </div>
+        <div class="tile ember">
+          <span class="icon">
+            <svg viewBox="0 0 24 24"><path d="M12 2a8 8 0 0 0-8 8c0 5.4 8 12 8 12s8-6.6 8-12a8 8 0 0 0-8-8zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg>
+          </span>
+          <h2>Map discovery</h2>
+          <div class="meta">New buyers in Tengah<br/>No ad spend, no IG ads</div>
+        </div>
+      </div>
+
+      <div class="cta">
+        <div>
+          <div class="k">Founding Cohort · Limited to 10</div>
+          <p class="h">Want in? Reply this week.</p>
+          <div class="s">We&rsquo;re onboarding the first ten cooks personally.</div>
+        </div>
+        <div class="contact">
+          <span class="mail">basil.boh001@gmail.com</span><br/>
+          WhatsApp / Telegram · 9224 0889<br/>
+          munchly.sg
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="how-strip">
+    <div class="label">Four steps · ten minutes to live</div>
+    <div class="track">
+      <div class="item">
+        <span class="chip-num">1</span>
+        <div>
+          <strong>Sign up &amp; verify</strong>
+          <span class="detail">Stripe Connect Express, NRIC + bank. ~10 minutes.</span>
+        </div>
+      </div>
+      <div class="item">
+        <span class="chip-num">2</span>
+        <div>
+          <strong>List a dish</strong>
+          <span class="detail">Photo, price, allergens, pickup window. Live the same minute.</span>
+        </div>
+      </div>
+      <div class="item">
+        <span class="chip-num">3</span>
+        <div>
+          <strong>We bring buyers</strong>
+          <span class="detail">Tengah-only discovery via map &amp; feed. No algorithm guesswork.</span>
+        </div>
+      </div>
+      <div class="item">
+        <span class="chip-num">4</span>
+        <div>
+          <strong>Cook &amp; collect</strong>
+          <span class="detail">Confirm &rarr; ready &rarr; hand off. Money in your bank.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <span class="left">MUNCHLY</span>
+    <span class="right">01</span>
+  </div>
+
+</div>
+</body>
+</html>

@@ -18,6 +18,9 @@ import { ToastHost } from '@/components/ui/Toast';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { CartProvider } from '@/contexts/CartContext';
 import { hasSeenOnboarding } from '@/lib/onboarding';
+import { initSentry, wrapRoot } from '@/lib/sentry';
+
+initSentry();
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -27,7 +30,7 @@ export const unstable_settings = {
 
 // SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+function RootLayout() {
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
@@ -115,3 +118,5 @@ function RootLayoutNav() {
     </ThemeProvider>
   );
 }
+
+export default wrapRoot(RootLayout);

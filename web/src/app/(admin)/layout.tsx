@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AdminSidebar } from "@/components/admin/sidebar";
 import { AdminTopbar } from "@/components/admin/topbar";
+import { SentryUserContext } from "@/components/SentryUserContext";
 
 export default async function AdminLayout({
   children,
@@ -29,6 +30,7 @@ export default async function AdminLayout({
 
   return (
     <div className="flex min-h-screen">
+      <SentryUserContext userId={user.id} />
       <AdminSidebar />
       <div className="flex-1 ml-60">
         <AdminTopbar

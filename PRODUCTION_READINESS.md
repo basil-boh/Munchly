@@ -4,7 +4,7 @@
 > **Scope:** mobile app (Expo/React Native), web admin (Next.js), Supabase backend, Stripe Connect Express
 > **Method:** Five parallel audit subagents covering security, features, correctness, performance, and operations.
 
-**Overall verdict:** ❌ **NO-GO for production.** ~9 blockers across security, features, correctness, and ops (down from 15 — env-var partitioning, SecureStore migration, Android notifications permission, double-submit guard, and root error boundary all resolved 2026-05-01). Estimated 1–3 week hardening sprint required (longest pole: legal counsel review of ToS/Privacy).
+**Overall verdict:** ❌ **NO-GO for production.** ~7 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications permission, double-submit guard, root error boundary, **Sentry fully deployed across mobile/web/server**, and the privacy-policy/Sentry legal-exposure all resolved 2026-05-01). Estimated 1–3 week hardening sprint required (longest pole: legal counsel review of ToS/Privacy).
 
 Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** · ✅ **OK**
 
@@ -206,8 +206,21 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - 🟡 **MEDIUM — Production secret store.** Local `.env` is fine for dev, but production Railway deployment of `stripe-connect-sample` should pull `STRIPE_SECRET_KEY` etc. from Railway's secret manager (not from a committed file). Verify Railway env config matches `stripe-connect-sample/.env.example`.
 
 ### 5.2 Error Monitoring & Logging
-- ❌ **BLOCKER — No Sentry integration.** Privacy policy claims Sentry usage (`lib/legalContent.ts:141`) but the package isn't in `package.json`. Either install or remove the claim (legal exposure).
-- ✅ **Root error boundary mounted** (resolved 2026-05-01). New `components/RootErrorBoundary.tsx` wraps `<GluestackAppProvider>`, `<AuthProvider>`, `<CartProvider>` and the route stack. Catches errors thrown by provider initialization (which `expo-router`'s built-in route-level boundary cannot reach) and shows a "Try again" recovery UI instead of a white screen. Errors are forwarded to `console.error` today; ready to wire to Sentry once installed.
+- ✅ **Sentry integrated across all three surfaces** (resolved 2026-05-01):
+  - **Mobile (`@sentry/react-native@~7.11`)** — `lib/sentry.ts` (init + helpers + PII scrubbing), called at module load in `app/_layout.tsx`, root export wrapped with `Sentry.wrap`. Plugin `@sentry/react-native/expo` registered in `app.config.ts`.
+  - **Web admin (`@sentry/nextjs@^10.51`)** — `web/src/instrumentation.ts` (server/edge), `web/src/instrumentation-client.ts` (browser), `next.config.ts` wrapped with `withSentryConfig`. Browser router transitions auto-traced via `captureRouterTransitionStart`.
+  - **Stripe server (`@sentry/node@^10.51`)** — `stripe-connect-sample/instrument.js` loaded as the very first require so auto-instrumentation patches `express`/`http`. `Sentry.setupExpressErrorHandler(app)` mounted after all routes.
+- ✅ **`RootErrorBoundary` forwards to Sentry** via `captureException(error, { source, componentStack })`.
+- ✅ **User context wired** to Supabase auth state change (mobile `contexts/AuthContext.tsx`, server `requireAuth` middleware, web admin layout via `<SentryUserContext userId={user.id} />`). Only the UID is sent — no email/IP/username. Cleared on signout.
+- ✅ **PII scrubbing** in `beforeSend` on every surface — redacts `email`, `phone`, `password`, `token`, `authorization`, `cookie`, `secret`, `address`, `postcode`, `postal` keys recursively; strips query strings; deletes auto-collected `email`/`ip_address`/`username` from `event.user`.
+- ✅ **`sendDefaultPii: false`** everywhere; **`tracesSampleRate: 0.1`** in production (1.0 in dev). Mobile drops `console.log` breadcrumbs in production (keeps warn/error).
+- ✅ **DSNs deployed across all three production environments** (resolved 2026-05-01):
+  - **EAS (mobile)** — `EXPO_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN` (secret-visibility), `SENTRY_ORG=nus-f4`, `SENTRY_PROJECT=react-native` set as project-scoped vars on production environment via `eas env:create`.
+  - **Vercel (web admin)** — `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT_WEB`, `SENTRY_AUTH_TOKEN` set in Vercel project env (production scope, sensitive).
+  - **Railway (Stripe server)** — `SENTRY_DSN`, `NODE_ENV=production` set in Railway service env.
+- ✅ **Server-only secrets purged from EAS** (resolved 2026-05-01) — `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_PUBLISHABLE_KEY`, bare `SUPABASE_URL` deleted from EAS production environment. Mobile env now contains only `EXPO_PUBLIC_*` vars + Sentry build-time identifiers.
+- ✅ **`EXPO_PUBLIC_STRIPE_API_URL` switched to HTTPS** (resolved 2026-05-01) on EAS production. Required for iOS App Transport Security; plain-HTTP Stripe API calls would have silently failed on device.
+- ⚠️ **HIGH — Source maps require one more step on mobile.** EAS build env is configured, but the build phases that invoke `sentry-cli upload` need to be added to iOS/Android via the wizard (one-time): `npx @sentry/wizard@latest -i reactNative --saas --org nus-f4 --project react-native`. Choose "use existing setup" when prompted. Web source maps upload automatically via `withSentryConfig` in `next.config.ts` when `SENTRY_AUTH_TOKEN` is present at build time (now done).
 - ❌ **BLOCKER — Silent error swallowing** across 15+ `console.warn`/empty `.catch` sites.
 - ⚠️ No Babel plugin to strip console calls in prod builds.
 
@@ -265,12 +278,12 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 | 3 | Features | All legal docs marked "draft" — counsel review | 1–2 weeks |
 | 4 | Correctness | Timezone-unsafe pickup slots (`pickupSlotTime.ts:23-31`) | 4h |
 | 5 | Correctness | Zero test coverage on payment / auth / transfer flows | 1–2 weeks |
-| 6 | Ops | No Sentry installed — errors caught by boundary go to console only | 3h |
-| 7 | Ops | No observability (logs, health, webhook DLQ, request IDs) | 2–3d |
-| 8 | Ops | No CI/CD — no lint/typecheck/test on PR | 1d |
-| 9 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
+| 6 | Ops | No observability beyond Sentry (structured logs, health endpoints, webhook DLQ, request IDs) | 2–3d |
+| 7 | Ops | No CI/CD — no lint/typecheck/test on PR | 1d |
+| 8 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
 
 ### Recently resolved (2026-05-01)
+- ✅ **Sentry production-grade monitoring across mobile, web admin, and Stripe server** — PII scrubbing, user context (UID-only) on auth state change, error boundary forwarding, browser router tracing, Express auto-instrumentation. **All DSNs and auth tokens deployed to EAS / Vercel / Railway production environments** and verified live (Stripe server confirmed receiving events via `/debug-sentry` test). EAS server-only secrets purged. Only outstanding step: run `npx @sentry/wizard@latest -i reactNative` once to add mobile source-map upload to native build phases.
 - ✅ **Double-submit on checkout fixed** — synchronous `useRef` guard + per-buyer-namespaced Stripe idempotency key forwarded from client → server → Stripe. Retries now return the same session instead of charging twice.
 - ✅ **Root error boundary mounted** — new `components/RootErrorBoundary.tsx` catches provider-init errors (above expo-router's auto-mounted route boundary) and shows a "Try again" UI.
 - ✅ **Android `POST_NOTIFICATIONS` permission** added to `app.config.ts` (will land in `AndroidManifest.xml` on next prebuild).
@@ -279,6 +292,8 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - ✅ Env-var partitioning across `/.env`, `/web/.env`, `/stripe-connect-sample/.env` with documented headers
 - ✅ Dead `STRIPE_PUBLISHABLE_KEY` removed (was unused everywhere)
 - ✅ Verified git history clean — no scrub needed
+- ✅ **Server-only secrets removed from EAS production env** — `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_PUBLISHABLE_KEY`, bare `SUPABASE_URL` all deleted (they had no business sitting on the mobile build environment, even unused)
+- ✅ **`EXPO_PUBLIC_STRIPE_API_URL` switched to HTTPS** on EAS production — was `http://munchly-production-sg...`; iOS App Transport Security would have blocked every Stripe API call on a release build
 - ✅ Sentry/error-boundary blocker collapsed into a single ops task: install Sentry & wire it to `RootErrorBoundary.componentDidCatch` (also resolves the privacy-policy legal-exposure item — one fix, two checks)
 
 ## Top High-Priority Items (fix before launch or hot-fix shortly after)
