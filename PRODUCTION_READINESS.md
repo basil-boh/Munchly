@@ -1,0 +1,312 @@
+# Munchly Production Readiness Checklist
+
+> **Generated:** 2026-05-01
+> **Scope:** mobile app (Expo/React Native), web admin (Next.js), Supabase backend, Stripe Connect Express
+> **Method:** Five parallel audit subagents covering security, features, correctness, performance, and operations.
+
+**Overall verdict:** ❌ **NO-GO for production.** ~12 blockers across security, features, correctness, and ops (down from 15 — env-var partitioning + SecureStore migration resolved 2026-05-01). Estimated 1–3 week hardening sprint required (longest pole: legal counsel review of ToS/Privacy).
+
+Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** · ✅ **OK**
+
+---
+
+## 1. Security Audit
+
+**Verdict:** ⚠️ NEAR READY — original 3 blockers resolved (env-var partitioning + SecureStore for auth tokens, both 2026-05-01). 2 remaining items are MEDIUM/HIGH polish, not blockers.
+
+### 1.1 Secrets & Credentials
+- ✅ **Git history clean.** Verified 2026-05-01 via `git log --all -- .env web/.env stripe-connect-sample/.env` (empty result) and `git ls-files | grep .env` (only `.env.example` tracked). The audit's "live keys committed to git" claim was a false positive — `.gitignore` (`.env`, `.env.*`, `!.env.example`) has prevented commits. No history scrub needed.
+- ✅ **`STRIPE_SECRET_KEY` relocated to `stripe-connect-sample/.env`** (2026-05-01). Root `.env` now contains only `EXPO_PUBLIC_*` vars; `web/.env` contains only `NEXT_PUBLIC_*` vars. Both files have headers documenting the rule.
+- ✅ Dead `STRIPE_PUBLISHABLE_KEY` (no consumers in any source file) removed from `web/.env` and `stripe-connect-sample/.env`.
+- ✅ Service-role key not exposed in client bundles. `lib/env.ts` and `web/src/lib/*` only read `EXPO_PUBLIC_*` / `NEXT_PUBLIC_*`. `stripe-connect-sample/server.js:28` calls `dotenv.config()` from its own folder.
+- 🟡 **MEDIUM — Test-mode keys still in use.** Current values are `sk_test_*` / `pk_test_*`. Before launch, swap to live keys via Stripe dashboard and store in Railway secret manager (not committed `.env`).
+
+### 1.2 Supabase Row-Level Security
+- ✅ All user-data tables have RLS enabled with `FORCE ROW LEVEL SECURITY` (`supabase/migrations/20260426120000_enable_rls_policies.sql:97-608`).
+- ✅ Orders (lines 281-294), messages (364-408), listings (150-169), saved lists (414-428) correctly scoped.
+- ✅ No permissive `using (true)` policies.
+- ✅ Admin tables gated by `is_admin()` (`supabase/migrations/20260501000000_admin_dashboard.sql:33-46`).
+
+### 1.3 Authentication & Authorization
+- ✅ **Auth tokens now in SecureStore** (resolved 2026-05-01). `lib/supabase.ts` uses a `SecureStore` adapter on iOS (Keychain) and Android (Keystore), with an AsyncStorage fallback on web (localStorage is the only persistent option in browsers). One-time migration moves any legacy AsyncStorage session into SecureStore on first read so existing users stay signed in.
+- ✅ Server-side JWT validation: `stripe-connect-sample/server.js:289`, `supabase/functions/delete-account/index.ts:61`.
+- ✅ Web admin redirects unauthorized users (`web/src/app/(admin)/layout.tsx:26-29`).
+
+### 1.4 Stripe / Payments Security
+- ✅ Webhook signatures verified via `parseThinEvent` (`stripe-connect-sample/server.js:173-176`).
+- ✅ Idempotency keys on transfers (line 521) and refunds (line 525).
+- ✅ Amounts computed server-side; client only sends listing IDs.
+
+### 1.5 Injection / XSS / SSRF
+- ✅ All DB access via parameterized Supabase SDK calls.
+- ✅ Only safe `dangerouslySetInnerHTML` use (internal CSS, `app/+html.tsx:22`).
+- ✅ No SSRF vectors.
+
+### 1.6 Mobile-Specific
+- ✅ OAuth deep-link uses `Linking.createURL('auth/callback')` (`contexts/AuthContext.tsx:88`).
+- ✅ HTTPS-only network calls.
+
+### 1.7 Other
+- ⚠️ **HIGH — CORS wildcard.** `stripe-connect-sample/server.js:145` sets `Access-Control-Allow-Origin: '*'`. **Fix:** allowlist known origins.
+- 🟡 **MEDIUM — No rate limiting on auth endpoints.** Brute-force / credential-stuffing risk. **Fix:** add rate-limit middleware on `/auth/*`, signup, refunds.
+- ✅ No PII in logs; storage bucket policies enforce per-user folders; immutable admin audit log present.
+
+---
+
+## 2. Feature Completeness
+
+**Verdict:** ⚠️ ~68% complete — core marketplace works; ~5 blockers and 6 high-priority gaps.
+
+### 2.1 Marketplace Core
+- ✅ Listing CRUD (`lib/api.ts`, `app/(tabs)/sell/edit-listing/[id].tsx`).
+- ✅ Search / browse / filter / map (`app/(tabs)/(marketplace)/index.tsx`).
+- ✅ Order placement, tracking, history.
+- ✅ Order cancellation (buyer + seller).
+- ⚠️ **HIGH — Refund flow partial.** Schema + admin UI ready (`web/src/app/(admin)/admin/refunds/page.tsx`), but no buyer-initiated cancellation→refund trigger. **Fix:** wire RPC + buyer-side refund request UI.
+- 🟡 **MEDIUM — Reviews schema-only.** No post-completion review prompt UI.
+
+### 2.2 Payments (Stripe Connect)
+- ✅ Buyer checkout, multi-seller grouping, GST 9% calculation.
+- ✅ Seller onboarding via Stripe V2 Accounts (Express).
+- 🟡 **MEDIUM — Payouts partial.** Auto-transfers work post-checkout; no manual payout UI for failed/incomplete transfers.
+- ✅ Refund end-to-end (admin only): UI + API + webhook + ledger update.
+- ❌ **BLOCKER — No failed-payment recovery.** `checkout-cancel.tsx` only routes home; cart lost on declined card. **Fix:** preserve cart, show retry CTA with new payment method.
+- ✅ Tax + platform commission (2%) + Stripe fee deduction computed server-side.
+
+### 2.3 Account Management
+- ✅ Sign up / sign in / sign out (email + Google + Apple).
+- ❌ **BLOCKER — No password reset flow.** Locked-out users have no recovery path. **Fix:** add "Forgot password?" on `app/login.tsx`, wire Supabase reset email + deep-link handler.
+- ⚠️ **HIGH — No email verification gate.** Users can sign in unverified. **Fix:** check `email_confirmed_at` post-login, show verify-email screen.
+- ⚠️ **HIGH — `delete_account_data` RPC.** Edge function calls an RPC; per ops audit, RPC was added in `20260428000000_delete_account_rpc.sql` — **verify migration applied to production DB**.
+- ✅ Profile editing + avatar upload.
+
+### 2.4 Communication & Support
+- ✅ Buyer-seller per-order chat (`app/chat/[orderId].tsx`) via Supabase Realtime.
+- ✅ Support form writes to `feedback` table.
+- ⚠️ **HIGH — Push notifications half-wired.** Plugin configured; no token registration, no server sender, missing Android 13+ `POST_NOTIFICATIONS`.
+- ⚠️ **HIGH — No email notifications.** No transactional email (Resend/SendGrid) wired. Order receipts, refund notices, status updates absent.
+
+### 2.5 Legal & Compliance
+- ❌ **BLOCKER — All legal docs marked "draft pending lawyer review"** (`lib/legalContent.ts:9, 111-112`). App Store/Play Store will reject.
+- 🟡 **MEDIUM — No age gate / dietary-allergen filtering** on a food marketplace.
+- ⚠️ **HIGH — No GDPR data-export endpoint.** Required for EU users.
+
+### 2.6 Admin (`web/src/app/(admin)`)
+- ⚠️ **HIGH — User management partial.** Counts shown; no list/suspend/export UI.
+- ✅ Order management + dispute view + admin-issued refunds.
+- 🟡 **MEDIUM — Listing moderation stub only.** No moderation queue or takedown.
+- 🟢 **LOW — Analytics light.** Counts only; no revenue/cohort breakdown.
+
+### 2.7 Edge Cases & Resilience
+- ✅ Skeleton loaders, empty states, currency in cents (SGD, `Intl.NumberFormat('en-SG')`).
+- ⚠️ **HIGH — Error boundary not mounted at root** (defined but unused — see §5.2).
+- 🟡 **MEDIUM — Offline handling unclear.** No explicit offline queue for orders/chat.
+- 🟡 **MEDIUM — Address validation missing** at checkout.
+
+---
+
+## 3. Bugs & Correctness
+
+**Verdict:** ⚠️ NOT READY — 3 critical bugs, ~2–3 days to fix.
+
+### 3.1 Error Handling Gaps
+- ⚠️ **HIGH — Silent transfer-failure swallow.** `app/checkout-complete.tsx:401-403` and `stripe-connect-sample/server.js:245-247` only `console.warn` on transfer failure → seller never paid, buyer unaware. **Fix:** persist failed transfer to retry queue + surface to user/admin.
+- 🟡 **MEDIUM — Empty `.catch`** in `app/(tabs)/(marketplace)/checkout.tsx:190-192` and `app/chat/[orderId].tsx:169`. **Fix:** at minimum log with context.
+- 🟡 Inconsistent `data || []` null-guards in `lib/api.ts:82,699,720,776`.
+
+### 3.2 Race Conditions / State Bugs
+- ❌ **BLOCKER — Double-submit on checkout.** `app/(tabs)/(marketplace)/checkout.tsx:242-285` only guards inside the handler; button stays tappable until state flips. **Fix:** `disabled={placingOrder || ...}` directly in JSX + add client-side idempotency key.
+- ⚠️ **HIGH — Stale closure / setState-after-unmount** in `app/checkout-complete.tsx:97-107` retry loop. **Fix:** check `cancelled` flag inside the for-loop.
+- 🟡 **MEDIUM — Missing `useCallback` deps** (`selectedSlots`, `preorderSlots`) in `placeOrder` (`checkout.tsx:419`).
+
+### 3.3 Data Integrity
+- ❌ **BLOCKER — Timezone-unsafe pickup slot math.** `lib/pickupSlotTime.ts:23-31` uses local `setHours()` and stores `HH:MM` strings without TZ info → slots shift across timezones. **Fix:** store ISO 8601 with seller TZ; validate server-side.
+- ⚠️ **HIGH — Client/server GST base mismatch.** `checkout.tsx:232` adds shipping into GST base; `server.js:769` doesn't. Fragile if shipping ever non-zero.
+- 🟡 Approximate Stripe fee formula (`server.js:637-640`) drifts $0.01–0.02/txn.
+- 🟡 No runtime validation that `price_cents` is a non-negative integer.
+
+### 3.4 TypeScript Correctness
+- ⚠️ **HIGH — `stripeApi<T = any>`** (`lib/stripe.ts:12`) — no compile-time guarantee server response matches type. **Fix:** add zod runtime validation.
+- 🟡 Unsafe `JSON.parse` with no schema validation (`checkout-complete.tsx:139`).
+- 🟡 Defensive `as { quantity?: unknown }` casts in `lib/api.ts:84-87` indicate missing Supabase codegen types.
+
+### 3.5 API / Network
+- ⚠️ **HIGH — No deduplication of Stripe webhook events.** `server.js:181` retrieves full event by ID; no `processed_event_ids` table. **Fix:** add idempotency table.
+- 🟡 Global 10s fetch timeout (`lib/stripe.ts:39-62`); some transfers exceed.
+- 🟡 No retry on transient 5xx; no client-side idempotency on checkout session create.
+
+### 3.6 UX Bugs
+- ⚠️ **HIGH — No persistent error UI** on Google sign-in failure (`login.tsx:122-127`); 3-second toast only.
+- 🟡 Toast queue has no max-count limit (`lib/toast.ts`).
+- 🟡 Disabled-button styling not validated on Android.
+
+### 3.7 Mobile-Specific
+- 🟡 Manual `cancelled` flags everywhere; should use `AbortController` (cleaner cleanup).
+- 🟡 No Android hardware back-button handler on checkout (no "discard order?" prompt).
+
+### 3.8 Test Coverage
+- ❌ **BLOCKER — Zero tests.** No `*.test.ts` / `*.spec.tsx` files. No Jest/Detox/Maestro. Critical paths (checkout, refund, auth, transfers) entirely untested. **Fix:** minimum Jest + RTL coverage on payment state machine, stock validation, double-submit guard, transfer retry.
+
+---
+
+## 4. Performance
+
+**Verdict:** ⚠️ Will struggle past ~1000 concurrent users. ~5 high-impact wins, ~5 hours total to implement.
+
+### 4.1 Database
+- ⚠️ **HIGH — No indexes on FK columns.** `supabase/schema.sql` has zero indexes. `seller_id`, `buyer_id`, `listing_id`, `conversation_id`, `family_id`, `created_at DESC` all unindexed → full-table scans. **Fix:**
+  ```sql
+  CREATE INDEX idx_listings_seller_id ON listings(seller_id);
+  CREATE INDEX idx_listings_created_at ON listings(created_at DESC);
+  CREATE INDEX idx_listings_is_available ON listings(is_available);
+  CREATE INDEX idx_orders_buyer_id ON orders(buyer_id);
+  CREATE INDEX idx_orders_seller_id ON orders(seller_id);
+  CREATE INDEX idx_orders_created_at ON orders(created_at DESC);
+  CREATE INDEX idx_listing_reviews_listing_id ON listing_reviews(listing_id);
+  CREATE INDEX idx_messages_conversation_id ON messages(conversation_id);
+  CREATE INDEX idx_family_members_family_id ON family_members(family_id);
+  ```
+- ⚠️ **HIGH — Unbounded `fetchListings()`** (`lib/api.ts:250` → marketplace screen). No `.limit()` / `.range()` → mobile OOM at scale. **Fix:** cursor pagination, default 50/page.
+- ⚠️ **HIGH — N+1 ratings query.** `fetchAllListingRatingStats()` (`lib/api.ts:1810`) loads every review row, aggregates in JS. **Fix:** SQL `GROUP BY listing_id, AVG(rating), COUNT(*)`.
+- 🟡 **MEDIUM — Loop of store ratings** (`(marketplace)/index.tsx:346-351`) issues 150+ queries on a 50-store load. **Fix:** single batched JOIN+GROUP BY.
+
+### 4.2 Mobile
+- 🟡 No `React.memo` on `ListingCard` / no `useCallback` on `keyExtractor`.
+- 🟡 Animation paths look fine (Reanimated v4 native by default), but unverified on login.
+- 🟡 Likely re-render hotspots from inline object/array prop literals — profile with React DevTools.
+
+### 4.3 Web Admin
+- ✅ RSC + server-side auth check, no oversized client bundles, recharts only in admin.
+
+### 4.4 Network
+- ⚠️ **HIGH — No client-side cache.** Every screen mount re-queries Supabase; no React Query / SWR. **Fix:** TanStack Query with `staleTime: 60000`.
+- 🟡 Verify `subscribeToConversation()` (`app/chat/[orderId].tsx:162`) is filter-scoped to one conversation.
+
+### 4.5 Build / Startup
+- ✅ Root layouts minimal; providers initialize lazily.
+
+### 4.6 Memory
+- 🟡 `expo-image` cache size not tuned; unbounded by default.
+
+---
+
+## 5. Production Infrastructure & Operations
+
+**Verdict:** ❌ NO-GO — 5 ops blockers; ~1-week hardening sprint.
+
+### 5.1 Environment Configuration
+- ✅ **Secrets correctly partitioned across three `.env` files** (resolved 2026-05-01):
+  - `/.env` → `EXPO_PUBLIC_*` only (mobile)
+  - `/web/.env` → `NEXT_PUBLIC_*` only (web admin)
+  - `/stripe-connect-sample/.env` → `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` (server only)
+- ✅ All three `.env` files gitignored and never committed (verified via `git log --all`).
+- ✅ All three `.env.example` files now have headers documenting which vars belong where and why.
+- ✅ `app.config.ts` branches per platform with correct bundle IDs and permissions.
+- ✅ `lib/env.ts` exposes `isSupabaseConfigured` / `isStripeConfigured` flags.
+- 🟡 **MEDIUM — Production secret store.** Local `.env` is fine for dev, but production Railway deployment of `stripe-connect-sample` should pull `STRIPE_SECRET_KEY` etc. from Railway's secret manager (not from a committed file). Verify Railway env config matches `stripe-connect-sample/.env.example`.
+
+### 5.2 Error Monitoring & Logging
+- ❌ **BLOCKER — No Sentry integration.** Privacy policy claims Sentry usage (`lib/legalContent.ts:141`) but the package isn't in `package.json`. Either install or remove the claim (legal exposure).
+- ❌ **BLOCKER — Error boundary defined but never mounted.** `app/_layout.tsx` exports `ErrorBoundary`; root tree isn't wrapped. Uncaught errors → white screen.
+- ❌ **BLOCKER — Silent error swallowing** across 15+ `console.warn`/empty `.catch` sites.
+- ⚠️ No Babel plugin to strip console calls in prod builds.
+
+### 5.3 Observability
+- ❌ **BLOCKER — No structured logging, no health checks, no Stripe webhook DLQ, no request IDs, no Supabase alerts.** Ops will be blind day 1.
+
+### 5.4 Build & Deployment
+- ✅ `eas.json` has dev/preview/production profiles.
+- ✅ `next.config.ts` configured for Next 16 + Turbopack.
+- ⚠️ EAS submit profile empty — needs Apple/Google team IDs at submission.
+- ❌ **BLOCKER — No CI/CD.** No `.github/workflows/`, no pre-commit hooks, no lint/typecheck on PRs.
+- ❌ **BLOCKER — No test runner / no tests** (cross-listed with §3.8).
+- ⚠️ Migration baseline unclear — `schema.sql` is reference-only; bootstrap path on fresh env not documented.
+
+### 5.5 App Store Readiness
+- ✅ iOS bundle ID, icon, splash, location permission set.
+- ⚠️ **HIGH — iOS privacy manifest missing** (`ITSAppUsesNonExemptEncryption`, required iOS 17+).
+- ⚠️ APNS certs not yet configured.
+- ❌ **BLOCKER — Android `POST_NOTIFICATIONS` permission missing.** Required for Android 13+ runtime prompt; absent in `AndroidManifest.xml`.
+- ⚠️ FCM credentials not documented.
+- ❌ **BLOCKER — Push token registration / server sender absent** (see §2.4).
+
+### 5.6 Data Lifecycle / Backups
+- 🟡 Supabase backup status not documented (verify in dashboard — managed default likely fine).
+- ✅ Account deletion RPC now present (`20260428000000_delete_account_rpc.sql`); verify applied to prod.
+- ⚠️ No GDPR data-export endpoint (cross-listed §2.5).
+- 🟢 No log/chat retention policy documented.
+
+### 5.7 Legal & Compliance
+- ❌ **BLOCKER — All legal docs are draft** (cross-listed §2.5). Counsel review required before App Store submission.
+- ✅ Stripe Connect ToS shown at seller onboarding.
+- 🟡 No cookie consent banner on web (relevant if EU users).
+
+### 5.8 Operational Readiness
+- ❌ **BLOCKER — No on-call doc, no runbook, no support backend wiring, no status page, no feature flags / kill switches.**
+
+### 5.9 Stripe Connect
+- ✅ `stripe-connect-sample/` IS the production server (deployed at `munchly-production-sg.up.railway.app`).
+- ✅ Webhook signature verification, server-side order creation, idempotency keys.
+- 🟡 No per-user rate limiting on `/api/checkout*`.
+
+### 5.10 Repo Hygiene
+- ✅ `.gitignore` covers node_modules, `.env`, native builds, `.DS_Store`.
+- ✅ No binaries / `.DS_Store` committed.
+- 🟢 ~15 stray `console.*` calls in app code; one TODO in marketplace screen.
+
+---
+
+## Top Blockers (synthesized — must fix before launch)
+
+| # | Category | Blocker | Effort |
+|---|---|---|---|
+| 1 | Features | No password reset flow | 4h |
+| 2 | Features | No failed-payment recovery (cart lost on decline) | 4h |
+| 3 | Features | All legal docs marked "draft" — counsel review | 1–2 weeks |
+| 4 | Correctness | Double-submit on checkout (`checkout.tsx:242-285`) | 1h |
+| 5 | Correctness | Timezone-unsafe pickup slots (`pickupSlotTime.ts:23-31`) | 4h |
+| 6 | Correctness | Zero test coverage on payment / auth / transfer flows | 1–2 weeks |
+| 7 | Ops | No Sentry + error boundary not mounted — invisible crashes | 3h |
+| 8 | Ops | No observability (logs, health, webhook DLQ, request IDs) | 2–3d |
+| 9 | Ops | No CI/CD — no lint/typecheck/test on PR | 1d |
+| 10 | Ops | Android `POST_NOTIFICATIONS` permission missing | 30m |
+| 11 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
+| 12 | Ops | Sentry claimed in privacy policy but not installed (legal exposure) | 1h |
+
+### Recently resolved (2026-05-01)
+- ✅ **Auth tokens now in SecureStore** (Keychain on iOS, Keystore on Android) with web AsyncStorage fallback and one-time legacy migration — `lib/supabase.ts`
+- ✅ `expo-secure-store` installed (~55.0.13) and registered in `app.config.ts` plugins
+- ✅ Env-var partitioning across `/.env`, `/web/.env`, `/stripe-connect-sample/.env` with documented headers
+- ✅ Dead `STRIPE_PUBLISHABLE_KEY` removed (was unused everywhere)
+- ✅ Verified git history clean — no scrub needed
+
+## Top High-Priority Items (fix before launch or hot-fix shortly after)
+
+1. **Refund flow:** wire buyer-initiated cancellation→refund.
+2. **Email verification gate:** check `email_confirmed_at` post-login.
+3. **Email notifications:** integrate Resend/SendGrid for receipts + refund notices.
+4. **GDPR data-export endpoint** for EU users.
+5. **Database indexes** on FK + sort columns (5-min change, 10× perf at scale).
+6. **Pagination on `fetchListings()`** (prevents mobile OOM).
+7. **N+1 ratings → SQL `GROUP BY`** (`fetchAllListingRatingStats`, store ratings loop).
+8. **Client cache layer** (TanStack Query) — eliminate redundant Supabase queries.
+9. **Silent transfer-failure handling** — persist + surface to admin/buyer.
+10. **CORS allowlist** on Stripe Connect server (currently `*`).
+11. **Webhook event-id deduplication** table.
+12. **Stale-closure / setState-after-unmount** in `checkout-complete.tsx`.
+13. **Persistent error UI** on auth / payment failures (replace 3s toast).
+14. **iOS privacy manifest** + APNS cert config.
+15. **Admin moderation UI** (listing takedown queue, user list/suspend).
+16. **Error boundary at root** + structured logging.
+17. **Stripe response validation** (zod) — eliminate `<T = any>` blind spots.
+18. **Rate limiting** on auth + payment endpoints.
+
+---
+
+## Estimated Timeline to Production
+
+- **Week 1 (engineering hardening):** secrets rotation, SecureStore swap, error boundary + Sentry, CI workflow, password reset, Android perms, double-submit fix, DB indexes + pagination, push token registration, error-handling cleanup.
+- **Week 2 (parallel):** legal counsel review of ToS / Privacy / Refund / Community / Cookies; counsel-approved versions hosted at real URLs.
+- **Week 3 (test + observability):** Jest + RTL coverage on payment/auth/transfer state machines, structured logging + request IDs, webhook DLQ + idempotency, support inbox wiring, runbook draft.
+
+**Earliest realistic launch:** 3 weeks from today (2026-05-22) assuming legal review starts immediately and runs in parallel with engineering.

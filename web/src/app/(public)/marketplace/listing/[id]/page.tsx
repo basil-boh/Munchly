@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { ReportButton } from "@/components/marketplace/report-button";
 import { useCart } from "@/contexts/cart-context";
 import {
   Star,
@@ -287,6 +288,10 @@ export default function ListingDetailPage() {
             )}
           </div>
         </div>
+      </div>
+
+      <div className="mt-10 flex justify-center">
+        <ReportButton targetType="listing" targetId={listing.id} />
       </div>
 
       {/* Reviews */}

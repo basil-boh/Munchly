@@ -294,6 +294,46 @@ async function requireAuth(req, res, next) {
   next();
 }
 
+// requireAdmin runs after requireAuth. It rejects unless the caller's
+// profile row has is_admin = true. The lookup uses the service-role key
+// so RLS does not get in the way.
+async function requireAdmin(req, res, next) {
+  if (allowUnauthenticatedApi) return next();
+  if (!supabaseAdmin) {
+    return res.status(500).json({ error: 'Server is not configured.' });
+  }
+  const userId = req.authUser?.id;
+  if (!userId) return res.status(401).json({ error: 'Authentication required.' });
+
+  const { data, error } = await supabaseAdmin
+    .from('profiles')
+    .select('is_admin')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) {
+    console.error('[admin] profile lookup failed:', error);
+    return res.status(500).json({ error: 'Could not verify admin status.' });
+  }
+  if (!data?.is_admin) {
+    return res.status(403).json({ error: 'Admin access required.' });
+  }
+  next();
+}
+
+async function writeAuditLog(actorId, action, targetType, targetId, details) {
+  if (!supabaseAdmin) return;
+  const { error } = await supabaseAdmin.from('admin_audit_log').insert({
+    actor_id: actorId,
+    action,
+    target_type: targetType || null,
+    target_id: targetId ? String(targetId) : null,
+    details: details || {},
+  });
+  if (error) {
+    console.error('[admin] audit log write failed:', error);
+  }
+}
+
 const apiRouter = express.Router();
 apiRouter.use(requireAuth);
 
@@ -1109,10 +1149,280 @@ apiRouter.get('/checkout/session/:id', async (req, res) => {
   }
 });
 
+// ────────────────────────────────────────────────────────────
+// 9. ADMIN API
+// ────────────────────────────────────────────────────────────
+//
+// All routes require requireAuth + requireAdmin (profiles.is_admin = true).
+// Stripe-side actions live here because the secret key only lives on this
+// server. Each write also appends an admin_audit_log row so we have a
+// permanent record of who did what.
+
+const adminRouter = express.Router();
+adminRouter.use(requireAdmin);
+
+// ── 9a. Refund an order ──
+// Body: { orderId, amountCents?, reason }
+//   - amountCents omitted → full refund
+//   - reverses the per-seller transfer too, so the platform isn't out of pocket
+adminRouter.post('/refund', async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
+
+    const { orderId, amountCents, reason } = req.body || {};
+    if (!orderId || typeof orderId !== 'string') {
+      return res.status(400).json({ error: 'orderId is required.' });
+    }
+
+    const { data: order, error: orderErr } = await supabaseAdmin
+      .from('orders')
+      .select('id, order_number, buyer_id, seller_id, total_cents, stripe_session_id, refunded_at')
+      .eq('id', orderId)
+      .maybeSingle();
+    if (orderErr || !order) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+    if (order.refunded_at) {
+      return res.status(409).json({ error: 'This order has already been refunded.' });
+    }
+    if (!order.stripe_session_id) {
+      return res.status(422).json({ error: 'Order has no Stripe session — cannot refund.' });
+    }
+
+    const refundAmount = Number.isFinite(amountCents) && amountCents > 0
+      ? Math.min(Math.floor(amountCents), order.total_cents)
+      : order.total_cents;
+
+    const session = await stripeClient.checkout.sessions.retrieve(order.stripe_session_id, {
+      expand: ['payment_intent.latest_charge'],
+    });
+    const charge = session.payment_intent?.latest_charge;
+    if (!charge?.id) {
+      return res.status(422).json({ error: 'Could not resolve charge for refund.' });
+    }
+
+    const refund = await stripeClient.refunds.create(
+      {
+        charge: charge.id,
+        amount: refundAmount,
+        // reverse_transfer pulls funds back from the seller's connected
+        // account so the platform doesn't eat the refund.
+        reverse_transfer: true,
+        // refund_application_fee: false — there is no application fee in our
+        // separate-charges-and-transfers model. The platform's commission was
+        // never an application fee, just a smaller transfer.
+        metadata: {
+          order_id: order.id,
+          admin_id: req.authUser.id,
+          reason: reason || '',
+        },
+      },
+      { idempotencyKey: `refund:${order.id}` },
+    );
+
+    const { error: updateErr } = await supabaseAdmin
+      .from('orders')
+      .update({
+        refunded_at: new Date().toISOString(),
+        refund_amount_cents: refundAmount,
+        refund_reason: reason || null,
+        stripe_refund_id: refund.id,
+        status: 'cancelled',
+      })
+      .eq('id', order.id);
+    if (updateErr) {
+      console.error('[admin/refund] order update failed:', updateErr);
+    }
+
+    await writeAuditLog(req.authUser.id, 'refund.issued', 'order', order.id, {
+      order_number: order.order_number,
+      amount_cents: refundAmount,
+      reason: reason || null,
+      stripe_refund_id: refund.id,
+    });
+
+    console.log(`[admin/refund] $${refundAmount / 100} refunded on order ${order.id} by ${req.authUser.id}`);
+    res.json({ refund: { id: refund.id, amount: refund.amount, status: refund.status } });
+  } catch (err) {
+    console.error('[admin/refund] error:', err.message);
+    res.status(500).json({ error: err.message || 'Refund failed.' });
+  }
+});
+
+// ── 9b. Get a connected account's Stripe balance ──
+adminRouter.get('/balance/:accountId', async (req, res) => {
+  try {
+    const accountId = req.params.accountId;
+    if (!accountId) return res.status(400).json({ error: 'accountId required.' });
+
+    // V1 balance retrieve, scoped to the connected account.
+    const balance = await stripeClient.balance.retrieve({
+      stripeAccount: accountId,
+    });
+
+    res.json({
+      available: balance.available,
+      pending: balance.pending,
+      livemode: balance.livemode,
+    });
+  } catch (err) {
+    console.error('[admin/balance] error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── 9c. List recent disputes across the platform ──
+adminRouter.get('/disputes', async (req, res) => {
+  try {
+    const limit = Math.min(parseInt(req.query.limit, 10) || 25, 100);
+    const disputes = await stripeClient.disputes.list({ limit });
+    res.json({
+      disputes: disputes.data.map((d) => ({
+        id: d.id,
+        amount: d.amount,
+        currency: d.currency,
+        reason: d.reason,
+        status: d.status,
+        charge: d.charge,
+        evidence_due_by: d.evidence_details?.due_by,
+        created: d.created,
+      })),
+    });
+  } catch (err) {
+    console.error('[admin/disputes] error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── 9d. Suspend / restore a user account ──
+// Body: { userId, suspended: boolean, reason? }
+// Done here (rather than via direct Supabase write from the web app) so the
+// audit log entry is colocated with the action.
+adminRouter.post('/suspend', async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
+    const { userId, suspended, reason } = req.body || {};
+    if (!userId || typeof userId !== 'string') {
+      return res.status(400).json({ error: 'userId is required.' });
+    }
+    if (typeof suspended !== 'boolean') {
+      return res.status(400).json({ error: 'suspended must be a boolean.' });
+    }
+    if (userId === req.authUser.id) {
+      return res.status(422).json({ error: 'You cannot suspend your own account.' });
+    }
+
+    const update = suspended
+      ? { suspended_at: new Date().toISOString(), suspension_reason: reason || null }
+      : { suspended_at: null, suspension_reason: null };
+
+    const { error } = await supabaseAdmin.from('profiles').update(update).eq('id', userId);
+    if (error) {
+      console.error('[admin/suspend] update failed:', error);
+      return res.status(500).json({ error: 'Could not update profile.' });
+    }
+
+    await writeAuditLog(
+      req.authUser.id,
+      suspended ? 'account.suspended' : 'account.restored',
+      'profile',
+      userId,
+      { reason: reason || null },
+    );
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[admin/suspend] error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── 9e. Soft-remove a listing ──
+// Body: { listingId, reason }
+adminRouter.post('/listings/remove', async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
+    const { listingId, reason } = req.body || {};
+    if (!listingId || typeof listingId !== 'string') {
+      return res.status(400).json({ error: 'listingId is required.' });
+    }
+
+    const { error } = await supabaseAdmin
+      .from('listings')
+      .update({
+        removed_at: new Date().toISOString(),
+        removed_reason: reason || null,
+        removed_by: req.authUser.id,
+        is_available: false,
+      })
+      .eq('id', listingId);
+    if (error) {
+      console.error('[admin/remove-listing] update failed:', error);
+      return res.status(500).json({ error: 'Could not remove listing.' });
+    }
+
+    await writeAuditLog(req.authUser.id, 'listing.removed', 'listing', listingId, {
+      reason: reason || null,
+    });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[admin/remove-listing] error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── 9f. Resolve a report ──
+// Body: { reportId, resolution: 'actioned' | 'dismissed', notes? }
+adminRouter.post('/reports/resolve', async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
+    const { reportId, resolution, notes } = req.body || {};
+    if (!reportId || typeof reportId !== 'string') {
+      return res.status(400).json({ error: 'reportId is required.' });
+    }
+    if (resolution !== 'actioned' && resolution !== 'dismissed') {
+      return res.status(400).json({ error: 'resolution must be "actioned" or "dismissed".' });
+    }
+
+    const { error } = await supabaseAdmin
+      .from('reports')
+      .update({
+        status: resolution,
+        resolved_by: req.authUser.id,
+        resolved_at: new Date().toISOString(),
+        resolution_notes: notes || null,
+      })
+      .eq('id', reportId);
+    if (error) {
+      console.error('[admin/resolve-report] update failed:', error);
+      return res.status(500).json({ error: 'Could not resolve report.' });
+    }
+
+    await writeAuditLog(req.authUser.id, `report.${resolution}`, 'report', reportId, {
+      notes: notes || null,
+    });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[admin/resolve-report] error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.use('/api/admin', requireAuth, adminRouter);
 app.use('/api', apiRouter);
 
 // ────────────────────────────────────────────────────────────
-// 9. START SERVER
+// 11. START SERVER
 // ────────────────────────────────────────────────────────────
 app.listen(PORT, () => {
   const authLine = allowUnauthenticatedApi

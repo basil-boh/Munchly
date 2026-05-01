@@ -439,6 +439,24 @@ export default function ListingDetailScreen() {
                 </View>
               </View>
             ) : null}
+
+            {user?.id && listing.seller_id !== user.id ? (
+              <View style={styles.reportSection}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Report this listing"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/report',
+                      params: { target_type: 'listing', target_id: listing.id },
+                    })
+                  }
+                  style={({ pressed }) => [styles.reportLink, pressed && { opacity: 0.7 }]}>
+                  <Ionicons name="flag-outline" size={14} color={ui.textMuted} />
+                  <Text style={styles.reportLinkText}>Report this listing</Text>
+                </Pressable>
+              </View>
+            ) : null}
           </Animated.ScrollView>
           {toastElement}
         </View>
@@ -604,5 +622,22 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontWeight: '700',
     color: ui.listingPrice,
+  },
+  reportSection: {
+    alignItems: 'center',
+    paddingVertical: 28,
+    paddingHorizontal: 24,
+  },
+  reportLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  reportLinkText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: ui.textMuted,
   },
 });

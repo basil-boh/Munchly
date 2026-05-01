@@ -1465,3 +1465,26 @@ export async function fetchListingMapPins(): Promise<ListingMapPin[]> {
   }
   return pins;
 }
+
+
+// ─── Reports ─────────────────────────────────────────
+
+export type ReportTargetType = "profile" | "listing" | "store" | "message" | "order";
+
+export async function submitReport(input: {
+  reporter_id: string;
+  target_type: ReportTargetType;
+  target_id: string;
+  reason: string;
+}): Promise<void> {
+  const reason = input.reason.trim();
+  if (!reason) throw new Error("Please describe what is wrong.");
+  const supabase = getSupabase();
+  const { error } = await supabase.from("reports").insert({
+    reporter_id: input.reporter_id,
+    target_type: input.target_type,
+    target_id: input.target_id,
+    reason: reason.slice(0, 2000),
+  });
+  if (error) throw error;
+}

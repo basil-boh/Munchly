@@ -578,6 +578,25 @@ export default function StoreScreen() {
             </>
           )}
         </View>
+
+        {/* Report */}
+        {user?.id && store.owner_id !== user.id ? (
+          <View style={s.reportSection}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Report this store"
+              onPress={() =>
+                router.push({
+                  pathname: '/report',
+                  params: { target_type: 'store', target_id: store.id },
+                })
+              }
+              style={({ pressed }) => [s.reportLink, pressed && { opacity: 0.7 }]}>
+              <Ionicons name="flag-outline" size={14} color={ui.textMuted} />
+              <Text style={s.reportLinkText}>Report this store</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -734,6 +753,22 @@ const s = StyleSheet.create({
   reviewsSection: {
     paddingHorizontal: 16,
     paddingTop: 24,
+  },
+  reportSection: {
+    alignItems: 'center',
+    paddingVertical: 28,
+  },
+  reportLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  reportLinkText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: ui.textMuted,
   },
   reviewForm: {
     backgroundColor: ui.surface,

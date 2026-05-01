@@ -92,6 +92,7 @@ const config: ExpoConfig = {
     ],
     'expo-font',
     '@react-native-community/datetimepicker',
+    'expo-secure-store',
   ],
   experiments: {
     typedRoutes: true,

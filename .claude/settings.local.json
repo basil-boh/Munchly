@@ -4,7 +4,9 @@
       "Bash(npx tsc *)",
       "Bash(node -c server.js)",
       "Bash(xargs ls *)",
-      "Bash(grep *)"
+      "Bash(grep *)",
+      "Bash(echo \"web exit=$?\")",
+      "Bash('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless --disable-gpu --no-sandbox --no-pdf-header-footer --print-to-pdf=/Users/basil/Desktop/Munchly_BD_Deck.pdf --print-to-pdf-no-header file:///tmp/munchly-deck/deck.html)"
     ]
   }
 }

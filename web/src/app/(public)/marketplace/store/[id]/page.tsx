@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { ReportButton } from "@/components/marketplace/report-button";
 import { Star, MapPin, ArrowLeft } from "lucide-react";
 
 function normalizeSocialUrl(raw: string | null | undefined): string | null {
@@ -333,6 +334,10 @@ export default function StorePublicPage() {
           </div>
         </div>
       )}
+
+      <div className="mt-10 flex justify-center">
+        <ReportButton targetType="store" targetId={store.id} />
+      </div>
     </div>
   );
 }
