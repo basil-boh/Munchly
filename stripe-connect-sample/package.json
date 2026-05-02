@@ -4,7 +4,10 @@
   "description": "Stripe Connect integration sample for the Munchly marketplace",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node --check server.js && node --check instrument.js",
+    "test": "jest",
+    "test:ci": "jest --ci --coverage --maxWorkers=2"
   },
   "dependencies": {
     "@sentry/node": "^10.51.0",
@@ -12,5 +15,9 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "stripe": "^21.0.1"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.2.2"
   }
 }

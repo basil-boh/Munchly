@@ -28,9 +28,11 @@
 // instrument.js loads dotenv and initialises Sentry. Must come before any
 // module Sentry needs to auto-patch (express, http, etc.) — do not move.
 const Sentry = require('./instrument');
+const crypto = require('node:crypto');
 const express = require('express');
 const Stripe = require('stripe');
 const { createClient } = require('@supabase/supabase-js');
+const { logger } = require('./lib/logger');
 
 // ────────────────────────────────────────────────────────────
 // 1. CONFIGURATION & VALIDATION
@@ -146,9 +148,63 @@ const app = express();
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Id');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
+});
+
+// Request ID + per-request logger. Honours an inbound `X-Request-Id` header so
+// the same id flows mobile → server → Sentry → log aggregator. Without it we
+// generate one. Tagged onto the Sentry scope so any captured exception during
+// the request includes the same id as the access log line.
+app.use((req, res, next) => {
+  const inbound = req.headers['x-request-id'];
+  const requestId =
+    typeof inbound === 'string' && /^[A-Za-z0-9._-]{6,64}$/.test(inbound)
+      ? inbound
+      : crypto.randomUUID();
+  req.requestId = requestId;
+  req.log = logger.child({ requestId, method: req.method, path: req.path });
+  res.setHeader('X-Request-Id', requestId);
+  Sentry.getCurrentScope().setTag('request_id', requestId);
+
+  const startedAt = Date.now();
+  res.on('finish', () => {
+    req.log.info('http_request', {
+      status: res.statusCode,
+      durationMs: Date.now() - startedAt,
+    });
+  });
+  next();
+});
+
+// Liveness + readiness probe. Liveness only confirms the process is up;
+// readiness checks the dependencies the server actually needs to serve real
+// traffic (Supabase + Stripe key presence). Returns 200 / 503 so platform
+// orchestrators (Railway, k8s) can route correctly.
+app.get('/health', (_req, res) => {
+  res.json({ status: 'ok', uptimeSec: Math.round(process.uptime()) });
+});
+
+app.get('/health/ready', async (_req, res) => {
+  const checks = { stripeKeyConfigured: Boolean(STRIPE_SECRET_KEY), supabase: 'unknown' };
+  if (supabaseAdmin) {
+    try {
+      // Lightest possible touch — head request, count only. Fast even on cold
+      // connections; surfaces auth/url misconfiguration without scanning data.
+      const { error } = await supabaseAdmin
+        .from('profiles')
+        .select('id', { count: 'exact', head: true })
+        .limit(1);
+      checks.supabase = error ? `error:${error.code || 'unknown'}` : 'ok';
+    } catch (e) {
+      checks.supabase = `exception:${e instanceof Error ? e.message : 'unknown'}`;
+    }
+  } else {
+    checks.supabase = 'not-configured';
+  }
+  const allOk = checks.stripeKeyConfigured && checks.supabase === 'ok';
+  res.status(allOk ? 200 : 503).json({ status: allOk ? 'ready' : 'degraded', checks });
 });
 
 // Serve the HTML pages from /public.
@@ -174,11 +230,34 @@ app.post(
     try {
       thinEvent = stripeClient.parseThinEvent(req.body, sig, STRIPE_WEBHOOK_SECRET);
     } catch (err) {
-      console.error('Webhook signature verification failed:', err.message);
+      req.log.warn('webhook_signature_invalid', { err: err.message });
       return res.status(400).json({ error: 'Signature verification failed' });
     }
 
-    console.log(`[webhook] Received: ${thinEvent.type}  (${thinEvent.id})`);
+    req.log.info('webhook_received', { eventType: thinEvent.type, eventId: thinEvent.id });
+
+    // ── 5a.5 Idempotency check ──
+    // Stripe redelivers the same event id on retry. Insert into a dedup table
+    // first; UNIQUE conflict → we've already processed this event, so 200 OK
+    // immediately and skip the side effects (transfers, order updates, etc.).
+    if (supabaseAdmin) {
+      const { error: dedupError } = await supabaseAdmin
+        .from('processed_stripe_events')
+        .insert({ event_id: thinEvent.id, type: thinEvent.type, status: 'processing' });
+      if (dedupError) {
+        // 23505 = unique_violation in Postgres. Anything else is a real failure
+        // we want to know about (e.g. table missing) — log + Sentry, but still
+        // 200 so Stripe doesn't retry against an unhealthy DB.
+        if (dedupError.code === '23505') {
+          req.log.info('webhook_duplicate_skipped', { eventId: thinEvent.id });
+          return res.status(200).json({ received: true, deduplicated: true });
+        }
+        req.log.error('webhook_dedup_table_failed', { err: dedupError.message, code: dedupError.code });
+        Sentry.captureException(dedupError, { tags: { stage: 'webhook_dedup' } });
+        // Fall through and process anyway — better to risk a duplicate than
+        // drop the event entirely. Stripe will retry on a non-2xx response.
+      }
+    }
 
     // ── 5b. Retrieve the full event to inspect the data ──
     try {
@@ -242,13 +321,29 @@ app.post(
         }
 
         default:
-          console.log(`[webhook] Unhandled event type: ${event.type}`);
+          req.log.info('webhook_unhandled_type', { eventType: event.type });
+      }
+
+      // Mark completed so this event_id is durably skipped on any retry.
+      if (supabaseAdmin) {
+        await supabaseAdmin
+          .from('processed_stripe_events')
+          .update({ status: 'completed', completed_at: new Date().toISOString() })
+          .eq('event_id', thinEvent.id);
       }
     } catch (err) {
-      console.error('[webhook] Error processing event:', err.message);
+      req.log.error('webhook_processing_failed', { err: err.message, eventId: thinEvent.id });
+      Sentry.captureException(err, { tags: { stage: 'webhook_process', event_type: thinEvent.type } });
+      if (supabaseAdmin) {
+        await supabaseAdmin
+          .from('processed_stripe_events')
+          .update({ status: 'failed', error_message: err.message })
+          .eq('event_id', thinEvent.id);
+      }
     }
 
-    // Always acknowledge receipt so Stripe does not retry.
+    // Always acknowledge receipt so Stripe does not retry — duplicates are
+    // already handled by the dedup table at the top of this handler.
     res.json({ received: true });
   }
 );

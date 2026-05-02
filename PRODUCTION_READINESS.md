@@ -4,7 +4,7 @@
 > **Scope:** mobile app (Expo/React Native), web admin (Next.js), Supabase backend, Stripe Connect Express
 > **Method:** Five parallel audit subagents covering security, features, correctness, performance, and operations.
 
-**Overall verdict:** ⚠️ **Close to launch-ready with caveats.** 6 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications permission, double-submit guard, root error boundary, Sentry fully deployed, password reset on mobile + web, **DB perf indexes, fetchListings pagination, pickup-slot timezone fix (all 2026-05-02)**, and the privacy-policy/Sentry legal-exposure all resolved). Estimated 1–3 week hardening sprint required (longest pole: legal counsel review of ToS/Privacy + at least one engineering sprint on tests/CI/observability).
+**Overall verdict:** ⚠️ **Launch-ready core, polish remaining.** 3 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications, double-submit guard, root error boundary, Sentry across all 3 surfaces, password reset on mobile + web, DB perf indexes, fetchListings pagination, pickup-slot timezone fix, **CI/CD + observability foundations + Jest seed coverage (all 2026-05-02)**, plus the privacy-policy/Sentry legal-exposure all resolved). Remaining: failed-payment recovery (4h), legal counsel review (1–2 weeks external), push notifications backend (2d).
 
 Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** · ✅ **OK**
 
@@ -148,7 +148,11 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - 🟡 No Android hardware back-button handler on checkout (no "discard order?" prompt).
 
 ### 3.8 Test Coverage
-- ❌ **BLOCKER — Zero tests.** No `*.test.ts` / `*.spec.tsx` files. No Jest/Detox/Maestro. Critical paths (checkout, refund, auth, transfers) entirely untested. **Fix:** minimum Jest + RTL coverage on payment state machine, stock validation, double-submit guard, transfer retry.
+- ⚠️ **Foundations + 62 unit tests shipped** (started 2026-05-02). Jest infrastructure in place; broader coverage is an ongoing investment.
+  - **Mobile (Jest + jest-expo, `jest.config.js`):** 23 tests covering `lib/pickupSlotTime` — `formatHm12h` regression for the timezone bug, date/time range helpers, validation, `MUNCHLY_TIMEZONE` invariant.
+  - **Server (Jest, `stripe-connect-sample/jest.config.js`):** 39 tests covering PII scrubbing (regex, recursive redaction, Sentry `beforeSend` integration) + structured logger (level filtering, child-context inheritance, stdout/stderr routing, PII redaction in extras).
+  - **Scripts:** `npm test` + `npm run test:ci` in both projects; CI runs `test:ci` with coverage on every PR.
+  - **Still ahead:** integration tests for payment flow, stock validation, double-submit guard, transfer retries. That's a multi-week effort. The PII scrub and timezone-fix tests prioritize security-critical + regression-prone paths; the rule going forward is "write the test alongside the change" so coverage compounds with feature work.
 
 ---
 
@@ -217,14 +221,32 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - ⚠️ No Babel plugin to strip console calls in prod builds.
 
 ### 5.3 Observability
-- ❌ **BLOCKER — No structured logging, no health checks, no Stripe webhook DLQ, no request IDs, no Supabase alerts.** Ops will be blind day 1.
+- ✅ **Foundations shipped (2026-05-02).** What's now in place:
+  - **Structured JSON logger** (`stripe-connect-sample/lib/logger.js`) with levels (debug/info/warn/error), `LOG_LEVEL` env-driven floor, child loggers for per-request context, PII auto-redaction on extras, stdout/stderr routing for platform native log capture (Railway, Vercel, etc.).
+  - **Request IDs** — every inbound request gets a `req.requestId` (honours inbound `X-Request-Id` header, generates UUID otherwise) wired into Sentry scope and the access-log line. Client → server → Sentry → log aggregator share one id.
+  - **Access log** — one JSON line per request with method, path, status, durationMs, requestId.
+  - **Liveness / readiness probes** — `GET /health` (always-200, uptime) and `GET /health/ready` (checks Stripe key + Supabase reachability, returns 503 on degraded).
+  - **Webhook idempotency table** (`processed_stripe_events`, migration `20260502010000_webhook_idempotency.sql`) — UNIQUE on `event_id`; INSERT-and-catch-23505 dedup pattern in the webhook handler. Status field (`processing`/`completed`/`failed`) makes stuck events queryable for ops triage.
+  - **Webhook handler** logs structured events (`webhook_received`, `webhook_duplicate_skipped`, `webhook_processing_failed`), captures unhandled errors to Sentry with stage tags, and durably marks each `event_id` so a Stripe retry against the same event becomes a 200 OK no-op.
+- ⚠️ **Still ahead** (~1–2d when you have time):
+  - Replace remaining `console.log` calls in `server.js` (account/checkout/refund flows) with the structured logger so log lines are uniform.
+  - Set up Supabase alerts (DB connections, RLS policy errors) in the Supabase dashboard.
+  - Wire a "stuck webhooks" alert (`select count(*) from processed_stripe_events where status='failed'` polled hourly).
 
 ### 5.4 Build & Deployment
 - ✅ `eas.json` has dev/preview/production profiles.
 - ✅ `next.config.ts` configured for Next 16 + Turbopack.
 - ⚠️ EAS submit profile empty — needs Apple/Google team IDs at submission.
-- ❌ **BLOCKER — No CI/CD.** No `.github/workflows/`, no pre-commit hooks, no lint/typecheck on PRs.
-- ❌ **BLOCKER — No test runner / no tests** (cross-listed with §3.8).
+- ✅ **CI/CD shipped (2026-05-02)** — `.github/workflows/ci.yml` runs on every PR + push to `master`/`main`:
+  - `mobile-typecheck` — `tsc --noEmit` against the Expo app
+  - `mobile-test` — `jest --ci --coverage`
+  - `web-lint` — `eslint`
+  - `web-typecheck` — `tsc --noEmit` against the Next.js admin
+  - `server-check` — `node --check` syntax pass + `jest --ci --coverage`
+  - `security-audit` — `npm audit --audit-level=high` per project (soft-fails today; flip to hard-fail once Dependabot remediations land)
+  - All jobs run in parallel with concurrency cancellation on the same ref. Add the `npm run` scripts: `typecheck`, `test`, `test:ci` are wired in each project's `package.json`.
+- ⚠️ **Recommended next:** turn on **Dependabot** (Settings → Code security → Dependency graph + Dependabot alerts/updates) and **GitHub secret scanning** + **CodeQL** (free for public + GitHub Advanced Security on private). Layered on top of the CI we just set up, that closes the gap on supply-chain + accidentally-committed secrets.
+- ✅ **Test runner / tests shipped** (cross-listed with §3.8).
 - ⚠️ Migration baseline unclear — `schema.sql` is reference-only; bootstrap path on fresh env not documented.
 
 ### 5.5 App Store Readiness
@@ -267,12 +289,12 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 |---|---|---|---|
 | 1 | Features | No failed-payment recovery (cart lost on decline) | 4h |
 | 2 | Features | All legal docs marked "draft" — counsel review | 1–2 weeks |
-| 3 | Correctness | Zero test coverage on payment / auth / transfer flows | 1–2 weeks |
-| 4 | Ops | No observability beyond Sentry (structured logs, health endpoints, webhook DLQ, request IDs) | 2–3d |
-| 5 | Ops | No CI/CD — no lint/typecheck/test on PR | 1d |
-| 6 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
+| 3 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
 
 ### Recently resolved
+- ✅ **CI/CD pipeline (2026-05-02)** — `.github/workflows/ci.yml` running 6 parallel jobs on every PR + push to master: mobile typecheck + jest, web lint + typecheck, server syntax + jest, security npm-audit. Adds `typecheck` and `test:ci` scripts to all three `package.json`s.
+- ✅ **Observability foundations (2026-05-02)** — structured JSON logger (`stripe-connect-sample/lib/logger.js`) with PII redaction; per-request `requestId` middleware (Sentry-tagged + access log); `/health` + `/health/ready` probes (Stripe key + Supabase ping); webhook idempotency table + dedup pattern that turns Stripe retries into 200-OK no-ops with status tracking for ops triage.
+- ✅ **Jest seed coverage (2026-05-02)** — 62 unit tests across mobile + server. Mobile (jest-expo): `lib/pickupSlotTime` regression suite for the timezone-fix bug. Server (plain Jest): PII scrubbing (regex + recursive redaction + Sentry `beforeSend` integration) and the structured logger (level filter, child context, stdout/stderr routing). All tests run in CI on every PR.
 - ✅ **DB perf indexes (2026-05-02)** — `supabase/migrations/20260502000000_perf_indexes.sql` adds idempotent `IF NOT EXISTS` indexes on every hot FK column + sort key (listings/orders/messages/conversations/reviews/saves/family/feedback). Apply via `supabase db push`.
 - ✅ **`fetchListings()` paginated (2026-05-02)** — `{ limit, cursor }` API, default 50 rows; cursor uses `created_at` for infinite-scroll-ready ordering.
 - ✅ **Pickup-slot timezone fix (2026-05-02)** — `formatHm12h` is now pure string math (no `Date` / local TZ dep). Buyers abroad see the seller's canonical Singapore time. `MUNCHLY_TIMEZONE` constant + `formatPickupDate` / `formatPickupTimeRange` helpers added for future per-store TZ evolution.

@@ -13,5 +13,16 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "web",
+    "stripe-connect-sample",
+    "supabase",
+    "android",
+    "ios",
+    "dist",
+    "**/*.test.ts",
+    "**/*.test.tsx"
   ]
 }
