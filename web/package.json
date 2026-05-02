@@ -41,8 +41,10 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "ajv": "^6.15.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.3",
+    "json-schema-traverse": "^0.4.1",
     "tailwindcss": "^4",
     "typescript": "^5",
     "webpack": "^5.106.2"
