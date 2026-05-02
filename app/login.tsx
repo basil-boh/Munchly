@@ -328,12 +328,7 @@ export default function LoginScreen() {
                 exiting={FadeOutUp.duration(180)}
                 style={{ alignSelf: 'flex-end', marginTop: 4 }}>
                 <Pressable
-                  onPress={() =>
-                    toast.info({
-                      title: 'Reset coming soon',
-                      message: 'Email reset will land in the next update.',
-                    })
-                  }
+                  onPress={() => router.push('/auth/forgot-password' as never)}
                   hitSlop={6}
                   style={({ pressed }) => [pressed && { opacity: 0.55 }]}>
                   <Text style={styles.forgotText}>Forgot password?</Text>

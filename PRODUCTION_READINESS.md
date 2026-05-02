@@ -4,7 +4,7 @@
 > **Scope:** mobile app (Expo/React Native), web admin (Next.js), Supabase backend, Stripe Connect Express
 > **Method:** Five parallel audit subagents covering security, features, correctness, performance, and operations.
 
-**Overall verdict:** ❌ **NO-GO for production.** ~7 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications permission, double-submit guard, root error boundary, **Sentry fully deployed across mobile/web/server**, and the privacy-policy/Sentry legal-exposure all resolved 2026-05-01). Estimated 1–3 week hardening sprint required (longest pole: legal counsel review of ToS/Privacy).
+**Overall verdict:** ❌ **NO-GO for production.** ~7 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications permission, double-submit guard, root error boundary, Sentry fully deployed across mobile/web/server, **password reset flow shipped (2026-05-02)**, and the privacy-policy/Sentry legal-exposure all resolved). Estimated 1–3 week hardening sprint required (longest pole: legal counsel review of ToS/Privacy).
 
 Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** · ✅ **OK**
 
@@ -75,7 +75,10 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 
 ### 2.3 Account Management
 - ✅ Sign up / sign in / sign out (email + Google + Apple).
-- ❌ **BLOCKER — No password reset flow.** Locked-out users have no recovery path. **Fix:** add "Forgot password?" on `app/login.tsx`, wire Supabase reset email + deep-link handler.
+- ✅ **Password reset flow shipped on mobile + web admin** (resolved 2026-05-02).
+  - **Mobile:** `app/auth/forgot-password.tsx`, `app/auth/reset-password.tsx`, `AuthContext.resetPassword`/`updatePassword`. Redirect target: `munchly://auth/reset-password`.
+  - **Web admin:** `web/src/app/(auth)/forgot-password/page.tsx` (request) + `web/src/app/auth/reset-password/page.tsx` (set new password). Routes via existing `/auth/callback?next=/auth/reset-password` so the recovery code is exchanged server-side (cookie session) before landing on the form. Login page gained an inline "Forgot password?" link plus a `?reset=ok` success banner shown after a successful reset.
+  - Both: requires Supabase redirect URLs allow-listed (`munchly://auth/reset-password` for mobile, `https://<your-vercel-domain>/auth/callback` for web).
 - ⚠️ **HIGH — No email verification gate.** Users can sign in unverified. **Fix:** check `email_confirmed_at` post-login, show verify-email screen.
 - ⚠️ **HIGH — `delete_account_data` RPC.** Edge function calls an RPC; per ops audit, RPC was added in `20260428000000_delete_account_rpc.sql` — **verify migration applied to production DB**.
 - ✅ Profile editing + avatar upload.
@@ -273,17 +276,17 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 
 | # | Category | Blocker | Effort |
 |---|---|---|---|
-| 1 | Features | No password reset flow | 4h |
-| 2 | Features | No failed-payment recovery (cart lost on decline) | 4h |
-| 3 | Features | All legal docs marked "draft" — counsel review | 1–2 weeks |
-| 4 | Correctness | Timezone-unsafe pickup slots (`pickupSlotTime.ts:23-31`) | 4h |
-| 5 | Correctness | Zero test coverage on payment / auth / transfer flows | 1–2 weeks |
-| 6 | Ops | No observability beyond Sentry (structured logs, health endpoints, webhook DLQ, request IDs) | 2–3d |
-| 7 | Ops | No CI/CD — no lint/typecheck/test on PR | 1d |
-| 8 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
+| 1 | Features | No failed-payment recovery (cart lost on decline) | 4h |
+| 2 | Features | All legal docs marked "draft" — counsel review | 1–2 weeks |
+| 3 | Correctness | Timezone-unsafe pickup slots (`pickupSlotTime.ts:23-31`) | 4h |
+| 4 | Correctness | Zero test coverage on payment / auth / transfer flows | 1–2 weeks |
+| 5 | Ops | No observability beyond Sentry (structured logs, health endpoints, webhook DLQ, request IDs) | 2–3d |
+| 6 | Ops | No CI/CD — no lint/typecheck/test on PR | 1d |
+| 7 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
 
-### Recently resolved (2026-05-01)
-- ✅ **Sentry production-grade monitoring across mobile, web admin, and Stripe server** — PII scrubbing, user context (UID-only) on auth state change, error boundary forwarding, browser router tracing, Express auto-instrumentation. **All DSNs and auth tokens deployed to EAS / Vercel / Railway production environments** and verified live (Stripe server confirmed receiving events via `/debug-sentry` test). EAS server-only secrets purged. Only outstanding step: run `npx @sentry/wizard@latest -i reactNative` once to add mobile source-map upload to native build phases.
+### Recently resolved
+- ✅ **Password reset flow shipped (2026-05-02)** — `app/auth/forgot-password.tsx` (request link), `app/auth/reset-password.tsx` (set new password), `AuthContext.resetPassword(email)` + `AuthContext.updatePassword(newPassword)`. Deep link `munchly://auth/reset-password` redirected from the Supabase reset email. Login screen's "Forgot password?" link now navigates instead of showing a "coming soon" toast.
+- ✅ **Sentry production-grade monitoring across mobile, web admin, and Stripe server** (2026-05-01) — PII scrubbing, user context (UID-only) on auth state change, error boundary forwarding, browser router tracing, Express auto-instrumentation. **All DSNs and auth tokens deployed to EAS / Vercel / Railway production environments** and verified live (Stripe server confirmed receiving events via `/debug-sentry` test). EAS server-only secrets purged. Only outstanding step: run `npx @sentry/wizard@latest -i reactNative` once to add mobile source-map upload to native build phases.
 - ✅ **Double-submit on checkout fixed** — synchronous `useRef` guard + per-buyer-namespaced Stripe idempotency key forwarded from client → server → Stripe. Retries now return the same session instead of charging twice.
 - ✅ **Root error boundary mounted** — new `components/RootErrorBoundary.tsx` catches provider-init errors (above expo-router's auto-mounted route boundary) and shows a "Try again" UI.
 - ✅ **Android `POST_NOTIFICATIONS` permission** added to `app.config.ts` (will land in `AndroidManifest.xml` on next prebuild).

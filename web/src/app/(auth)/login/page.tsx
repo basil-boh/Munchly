@@ -31,11 +31,23 @@ function LoginErrorFromQuery({ onError }: { onError: (message: string) => void }
   return null;
 }
 
+function ResetSuccessFromQuery({ onSuccess }: { onSuccess: (message: string) => void }) {
+  const params = useSearchParams();
+  const reset = params.get("reset");
+  useEffect(() => {
+    if (reset === "ok") {
+      onSuccess("Password updated. Sign in with your new password.");
+    }
+  }, [reset, onSuccess]);
+  return null;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleLogin(e: React.FormEvent) {
@@ -75,7 +87,13 @@ export default function LoginPage() {
         <CardContent>
           <Suspense fallback={null}>
             <LoginErrorFromQuery onError={setError} />
+            <ResetSuccessFromQuery onSuccess={setSuccess} />
           </Suspense>
+          {success ? (
+            <p className="mb-4 rounded-md bg-primary/10 px-3 py-2 text-sm text-primary">
+              {success}
+            </p>
+          ) : null}
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
@@ -89,7 +107,15 @@ export default function LoginPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs text-primary hover:underline font-medium"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <Input
                 id="password"
                 type="password"

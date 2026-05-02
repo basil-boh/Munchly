@@ -28,6 +28,10 @@ type AuthContextValue = {
   signInWithApple: () => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<{ error: Error | null }>;
+  /** Sends a password reset email; the link deep-links into /auth/reset-password. */
+  resetPassword: (email: string) => Promise<{ error: Error | null }>;
+  /** Updates the current user's password (requires an active recovery session). */
+  updatePassword: (newPassword: string) => Promise<{ error: Error | null }>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -223,6 +227,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const resetPassword = useCallback(async (email: string) => {
+    const redirectTo = Linking.createURL('auth/reset-password');
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+    return { error: error ? new Error(error.message) : null };
+  }, []);
+
+  const updatePassword = useCallback(async (newPassword: string) => {
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    return { error: error ? new Error(error.message) : null };
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -235,8 +250,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithApple,
       signOut,
       deleteAccount,
+      resetPassword,
+      updatePassword,
     }),
-    [session, loading, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount]
+    [
+      session,
+      loading,
+      signIn,
+      signUp,
+      signInWithGoogle,
+      signInWithApple,
+      signOut,
+      deleteAccount,
+      resetPassword,
+      updatePassword,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
