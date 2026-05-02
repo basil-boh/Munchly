@@ -247,13 +247,30 @@ const SAVED_LISTING_SELLER_EMBED = `
         listing_images!listing_images_listing_id_fkey ( id, image_url, position )
       `;
 
-export async function fetchListings(): Promise<Listing[]> {
-  const { data, error } = await supabase
+/** Default page size for marketplace lists. Without a limit, the query is
+ *  unbounded — fine at 10 listings, an OOM risk at 10k. Override only when
+ *  the caller genuinely needs more (e.g. an admin export). */
+export const FETCH_LISTINGS_DEFAULT_LIMIT = 50;
+
+export type FetchListingsOptions = {
+  limit?: number;
+  /** ISO `created_at` of the last item from the previous page; loads older rows. */
+  cursor?: string;
+};
+
+export async function fetchListings(
+  opts: FetchListingsOptions = {},
+): Promise<Listing[]> {
+  const limit = opts.limit ?? FETCH_LISTINGS_DEFAULT_LIMIT;
+  let q = supabase
     .from('listings')
     .select(LISTING_SELLER_EMBED)
     .eq('is_available', true)
     .is('deleted_at', null)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (opts.cursor) q = q.lt('created_at', opts.cursor);
+  const { data, error } = await q;
   if (error) throw error;
   return (data ?? []).map((row) => normalizeListingSeller(row as Record<string, unknown>));
 }

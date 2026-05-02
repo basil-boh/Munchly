@@ -4,7 +4,7 @@
 > **Scope:** mobile app (Expo/React Native), web admin (Next.js), Supabase backend, Stripe Connect Express
 > **Method:** Five parallel audit subagents covering security, features, correctness, performance, and operations.
 
-**Overall verdict:** ❌ **NO-GO for production.** ~7 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications permission, double-submit guard, root error boundary, Sentry fully deployed across mobile/web/server, **password reset flow shipped (2026-05-02)**, and the privacy-policy/Sentry legal-exposure all resolved). Estimated 1–3 week hardening sprint required (longest pole: legal counsel review of ToS/Privacy).
+**Overall verdict:** ⚠️ **Close to launch-ready with caveats.** 6 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications permission, double-submit guard, root error boundary, Sentry fully deployed, password reset on mobile + web, **DB perf indexes, fetchListings pagination, pickup-slot timezone fix (all 2026-05-02)**, and the privacy-policy/Sentry legal-exposure all resolved). Estimated 1–3 week hardening sprint required (longest pole: legal counsel review of ToS/Privacy + at least one engineering sprint on tests/CI/observability).
 
 Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** · ✅ **OK**
 
@@ -123,7 +123,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - 🟡 **MEDIUM — Missing `useCallback` deps** (`selectedSlots`, `preorderSlots`) in `placeOrder` (`checkout.tsx:419`).
 
 ### 3.3 Data Integrity
-- ❌ **BLOCKER — Timezone-unsafe pickup slot math.** `lib/pickupSlotTime.ts:23-31` uses local `setHours()` and stores `HH:MM` strings without TZ info → slots shift across timezones. **Fix:** store ISO 8601 with seller TZ; validate server-side.
+- ✅ **Pickup-slot timezone fix shipped** (resolved 2026-05-02). `formatHm12h` rewritten as pure string math (no `Date` / `setHours` / local-TZ dependence) so a buyer abroad sees the same `2:00 PM` the seller meant in Singapore — not a misinterpreted local time. New `MUNCHLY_TIMEZONE = 'Asia/Singapore'` constant + `formatPickupDate` / `formatPickupTimeRange` helpers anchor any date display to the seller's canonical TZ. Storage format unchanged (`HH:MM` strings, `pickup_date` DATE column). When/if Munchly expands beyond Singapore, swap the constant for a per-store `timezone` column — the helpers are the only call sites that need to evolve.
 - ⚠️ **HIGH — Client/server GST base mismatch.** `checkout.tsx:232` adds shipping into GST base; `server.js:769` doesn't. Fragile if shipping ever non-zero.
 - 🟡 Approximate Stripe fee formula (`server.js:637-640`) drifts $0.01–0.02/txn.
 - 🟡 No runtime validation that `price_cents` is a non-negative integer.
@@ -157,19 +157,8 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 **Verdict:** ⚠️ Will struggle past ~1000 concurrent users. ~5 high-impact wins, ~5 hours total to implement.
 
 ### 4.1 Database
-- ⚠️ **HIGH — No indexes on FK columns.** `supabase/schema.sql` has zero indexes. `seller_id`, `buyer_id`, `listing_id`, `conversation_id`, `family_id`, `created_at DESC` all unindexed → full-table scans. **Fix:**
-  ```sql
-  CREATE INDEX idx_listings_seller_id ON listings(seller_id);
-  CREATE INDEX idx_listings_created_at ON listings(created_at DESC);
-  CREATE INDEX idx_listings_is_available ON listings(is_available);
-  CREATE INDEX idx_orders_buyer_id ON orders(buyer_id);
-  CREATE INDEX idx_orders_seller_id ON orders(seller_id);
-  CREATE INDEX idx_orders_created_at ON orders(created_at DESC);
-  CREATE INDEX idx_listing_reviews_listing_id ON listing_reviews(listing_id);
-  CREATE INDEX idx_messages_conversation_id ON messages(conversation_id);
-  CREATE INDEX idx_family_members_family_id ON family_members(family_id);
-  ```
-- ⚠️ **HIGH — Unbounded `fetchListings()`** (`lib/api.ts:250` → marketplace screen). No `.limit()` / `.range()` → mobile OOM at scale. **Fix:** cursor pagination, default 50/page.
+- ✅ **FK + sort indexes added** (resolved 2026-05-02). New migration `supabase/migrations/20260502000000_perf_indexes.sql` covers `listings.seller_id`, `listings(is_available, created_at DESC)`, `orders.{buyer_id,seller_id}` (composite with `created_at DESC`), `orders.status`, `messages(conversation_id, created_at)`, `conversations.{buyer_id,seller_id}` (composite with `updated_at DESC`), all reviews/saves/family-feature FKs, and `feedback.user_id`. Idempotent (`IF NOT EXISTS`). Apply with `supabase db push` or via the Supabase dashboard SQL editor.
+- ✅ **`fetchListings()` paginated** (resolved 2026-05-02) — `lib/api.ts:250` now accepts `{ limit, cursor }` with `FETCH_LISTINGS_DEFAULT_LIMIT = 50`. `cursor` is ISO `created_at` of the last item from the previous page; the query uses `.lt('created_at', cursor)` so future infinite-scroll wiring is a one-line change in the marketplace screen.
 - ⚠️ **HIGH — N+1 ratings query.** `fetchAllListingRatingStats()` (`lib/api.ts:1810`) loads every review row, aggregates in JS. **Fix:** SQL `GROUP BY listing_id, AVG(rating), COUNT(*)`.
 - 🟡 **MEDIUM — Loop of store ratings** (`(marketplace)/index.tsx:346-351`) issues 150+ queries on a 50-store load. **Fix:** single batched JOIN+GROUP BY.
 
@@ -278,13 +267,15 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 |---|---|---|---|
 | 1 | Features | No failed-payment recovery (cart lost on decline) | 4h |
 | 2 | Features | All legal docs marked "draft" — counsel review | 1–2 weeks |
-| 3 | Correctness | Timezone-unsafe pickup slots (`pickupSlotTime.ts:23-31`) | 4h |
-| 4 | Correctness | Zero test coverage on payment / auth / transfer flows | 1–2 weeks |
-| 5 | Ops | No observability beyond Sentry (structured logs, health endpoints, webhook DLQ, request IDs) | 2–3d |
-| 6 | Ops | No CI/CD — no lint/typecheck/test on PR | 1d |
-| 7 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
+| 3 | Correctness | Zero test coverage on payment / auth / transfer flows | 1–2 weeks |
+| 4 | Ops | No observability beyond Sentry (structured logs, health endpoints, webhook DLQ, request IDs) | 2–3d |
+| 5 | Ops | No CI/CD — no lint/typecheck/test on PR | 1d |
+| 6 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
 
 ### Recently resolved
+- ✅ **DB perf indexes (2026-05-02)** — `supabase/migrations/20260502000000_perf_indexes.sql` adds idempotent `IF NOT EXISTS` indexes on every hot FK column + sort key (listings/orders/messages/conversations/reviews/saves/family/feedback). Apply via `supabase db push`.
+- ✅ **`fetchListings()` paginated (2026-05-02)** — `{ limit, cursor }` API, default 50 rows; cursor uses `created_at` for infinite-scroll-ready ordering.
+- ✅ **Pickup-slot timezone fix (2026-05-02)** — `formatHm12h` is now pure string math (no `Date` / local TZ dep). Buyers abroad see the seller's canonical Singapore time. `MUNCHLY_TIMEZONE` constant + `formatPickupDate` / `formatPickupTimeRange` helpers added for future per-store TZ evolution.
 - ✅ **Password reset flow shipped (2026-05-02)** — `app/auth/forgot-password.tsx` (request link), `app/auth/reset-password.tsx` (set new password), `AuthContext.resetPassword(email)` + `AuthContext.updatePassword(newPassword)`. Deep link `munchly://auth/reset-password` redirected from the Supabase reset email. Login screen's "Forgot password?" link now navigates instead of showing a "coming soon" toast.
 - ✅ **Sentry production-grade monitoring across mobile, web admin, and Stripe server** (2026-05-01) — PII scrubbing, user context (UID-only) on auth state change, error boundary forwarding, browser router tracing, Express auto-instrumentation. **All DSNs and auth tokens deployed to EAS / Vercel / Railway production environments** and verified live (Stripe server confirmed receiving events via `/debug-sentry` test). EAS server-only secrets purged. Only outstanding step: run `npx @sentry/wizard@latest -i reactNative` once to add mobile source-map upload to native build phases.
 - ✅ **Double-submit on checkout fixed** — synchronous `useRef` guard + per-buyer-namespaced Stripe idempotency key forwarded from client → server → Stripe. Retries now return the same session instead of charging twice.
