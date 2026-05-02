@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [master, main]
+  push:
+    branches: [master, main]
+
+# Cancel in-progress runs on the same ref so PR pushes don't pile up.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  # ── Mobile (Expo / React Native) ─────────────────────────────
+  mobile-typecheck:
+    name: Mobile · typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+
+  mobile-test:
+    name: Mobile · jest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run test:ci
+        env:
+          CI: true
+
+  # ── Web admin (Next.js) ──────────────────────────────────────
+  web-lint:
+    name: Web · lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+
+  web-typecheck:
+    name: Web · typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+
+  # ── Stripe Connect server (Node / Express) ───────────────────
+  server-check:
+    name: Server · syntax + jest
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: stripe-connect-sample
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: stripe-connect-sample/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:ci
+        env:
+          CI: true
+
+  # ── Security: high-severity vulnerability gate ──────────────
+  # Soft-fails on advisories so a single transitive bump in a dev dep doesn't
+  # block delivery. Pair with Dependabot for active remediation PRs and turn
+  # `continue-on-error` off once the dependency tree is clean.
+  security-audit:
+    name: Security · npm audit (high)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Mobile audit
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+      - name: Web audit
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+      - name: Server audit
+        working-directory: stripe-connect-sample
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  # ── Secret scanning (free alt to GitHub Advanced Security) ──
+  # GHAS secret scanning is paid for private repos, so we use the open-source
+  # TruffleHog scanner in CI. `--only-verified` filters to credentials that
+  # were live-tested against their respective providers — near-zero false
+  # positives. Hard-fails the build if anything is found.
+  secret-scan:
+    name: Security · trufflehog (secret scan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so the scanner can diff against base on PRs and
+          # walk every commit on a push event.
+          fetch-depth: 0
+      - name: TruffleHog OSS
+        uses: trufflesecurity/trufflehog@main
+        with:
+          extra_args: --only-verified
