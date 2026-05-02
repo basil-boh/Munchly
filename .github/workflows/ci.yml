@@ -12,10 +12,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Match local dev (Node 22 / npm 11). Lockfiles generated with npm 11 use a
-  # format that older npm versions read as "missing transitive deps", causing
-  # `npm ci` to fail even though the lockfile is in sync.
-  NODE_VERSION: '22'
+  # Node 20 LTS — matches the runtime most hosting platforms (Railway, Vercel)
+  # default to, and ships npm 10 to match the lockfiles in this repo.
+  NODE_VERSION: '20'
 
 jobs:
   # ── Mobile (Expo / React Native) ─────────────────────────────
@@ -29,10 +28,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: package-lock.json
-      # Match the npm version we develop against locally — Node 22 LTS still
-      # ships npm 10, but our lockfiles are generated with npm 11. Without this
-      # step `npm ci` fails with phantom "Missing: webpack/..." errors.
-      - run: npm install -g npm@11
       - run: npm ci
       - run: npm run typecheck
 
@@ -46,10 +41,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: package-lock.json
-      # Match the npm version we develop against locally — Node 22 LTS still
-      # ships npm 10, but our lockfiles are generated with npm 11. Without this
-      # step `npm ci` fails with phantom "Missing: webpack/..." errors.
-      - run: npm install -g npm@11
       - run: npm ci
       - run: npm run test:ci
         env:
@@ -69,10 +60,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: web/package-lock.json
-      # Match the npm version we develop against locally — Node 22 LTS still
-      # ships npm 10, but our lockfiles are generated with npm 11. Without this
-      # step `npm ci` fails with phantom "Missing: webpack/..." errors.
-      - run: npm install -g npm@11
       - run: npm ci
       - run: npm run lint
 
@@ -89,10 +76,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: web/package-lock.json
-      # Match the npm version we develop against locally — Node 22 LTS still
-      # ships npm 10, but our lockfiles are generated with npm 11. Without this
-      # step `npm ci` fails with phantom "Missing: webpack/..." errors.
-      - run: npm install -g npm@11
       - run: npm ci
       - run: npm run typecheck
 
@@ -110,10 +93,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: stripe-connect-sample/package-lock.json
-      # Match the npm version we develop against locally — Node 22 LTS still
-      # ships npm 10, but our lockfiles are generated with npm 11. Without this
-      # step `npm ci` fails with phantom "Missing: webpack/..." errors.
-      - run: npm install -g npm@11
       - run: npm ci
       - run: npm run check
       - run: npm run test:ci
