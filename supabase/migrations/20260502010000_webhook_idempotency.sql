@@ -32,7 +32,4 @@ create index if not exists processed_stripe_events_received_at_idx
 alter table public.processed_stripe_events enable row level security;
 alter table public.processed_stripe_events force row level security;
 
-comment on table public.processed_stripe_events is
-  'Tracks Stripe webhook events the server has handled. A duplicate event_id ' ||
-  'is silently skipped to keep webhook handling idempotent. Status=failed rows ' ||
-  'indicate handler errors that may need manual replay.';
+comment on table public.processed_stripe_events is 'Tracks Stripe webhook events the server has handled. A duplicate event_id is silently skipped to keep webhook handling idempotent. Status=failed rows indicate handler errors that may need manual replay.';
