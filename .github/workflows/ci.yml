@@ -12,7 +12,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: '20'
+  # Match local dev (Node 22 / npm 11). Lockfiles generated with npm 11 use a
+  # format that older npm versions read as "missing transitive deps", causing
+  # `npm ci` to fail even though the lockfile is in sync.
+  NODE_VERSION: '22'
 
 jobs:
   # ── Mobile (Expo / React Native) ─────────────────────────────
