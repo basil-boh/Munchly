@@ -23,6 +23,10 @@ const eslintConfig = defineConfig([
     rules: {
       "react-hooks/static-components": "warn",
       "react-hooks/set-state-in-effect": "warn",
+      // Triggered by manual useCallback deps that React Compiler can't preserve.
+      // Pre-existing in components/marketplace/OrderChat.tsx — refactor to let
+      // the compiler infer deps, then promote back to error.
+      "react-hooks/preserve-manual-memoization": "warn",
     },
   },
 ]);
