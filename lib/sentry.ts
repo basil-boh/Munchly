@@ -9,9 +9,11 @@ export const isSentryConfigured = Boolean(dsn);
 // pair stack traces with the right source maps once those are uploaded.
 const releaseVersion =
   Constants.expoConfig?.version ?? Constants.manifest2?.runtimeVersion ?? '0.0.0';
+const manifestMetadata =
+  (Constants.manifest2?.metadata as Record<string, string> | undefined) ?? {};
 const releaseChannel =
   (Constants.expoConfig as { releaseChannel?: string } | null)?.releaseChannel ??
-  Constants.manifest2?.metadata?.['updates.channel'] ??
+  manifestMetadata['updates.channel'] ??
   (__DEV__ ? 'development' : 'production');
 
 export function initSentry() {
@@ -36,7 +38,7 @@ export function initSentry() {
       }),
     ],
     beforeSend(event) {
-      return scrubEvent(event);
+      return scrubEvent(event) as Sentry.ErrorEvent;
     },
     beforeBreadcrumb(breadcrumb) {
       // Drop console.log breadcrumbs in production to avoid leaking PII through
@@ -88,7 +90,13 @@ function scrubEvent(event: Sentry.Event): Sentry.Event {
     if (event.request.headers) {
       event.request.headers = redactObject(event.request.headers);
     }
-    if (event.request.cookies) event.request.cookies = '[redacted]';
+    // Cookies are typed as Record<string,string> in Sentry's schema. Redact
+    // each value rather than replacing the whole object with a string.
+    if (event.request.cookies) {
+      for (const k of Object.keys(event.request.cookies)) {
+        event.request.cookies[k] = '[redacted]';
+      }
+    }
     if (typeof event.request.url === 'string') {
       event.request.url = redactQueryString(event.request.url);
     }
@@ -101,7 +109,13 @@ function scrubEvent(event: Sentry.Event): Sentry.Event {
   if (event.extra) event.extra = redactObject(event.extra);
   if (event.contexts) {
     for (const k of Object.keys(event.contexts)) {
-      event.contexts[k] = redactObject(event.contexts[k] as Record<string, unknown>);
+      const ctx = event.contexts[k];
+      if (ctx && typeof ctx === 'object') {
+        // Sentry's Context union is wider than Record<string, unknown>; cast at
+        // the call boundary, redact, then cast back. The runtime shape is plain
+        // object-like in every concrete context type.
+        event.contexts[k] = redactObject(ctx as unknown as Record<string, unknown>) as never;
+      }
     }
   }
   return event;
