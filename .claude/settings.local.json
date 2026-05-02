@@ -15,7 +15,10 @@
       "Bash('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless=new --disable-gpu --no-pdf-header-footer --print-to-pdf=/Users/basil/Desktop/munchly/docs/recruit/buyer-flyer.pdf file:///Users/basil/Desktop/munchly/docs/recruit/buyer-flyer.html)",
       "Bash(mdls -name kMDItemNumberOfPages \"/Users/basil/Desktop/Munchly_BD_Deck.pdf\")",
       "Bash('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless=new --disable-gpu --no-pdf-header-footer --print-to-pdf=/Users/basil/Desktop/munchly/docs/recruit/buyer-onepager.pdf file:///Users/basil/Desktop/munchly/docs/recruit/buyer-onepager.html)",
-      "Bash('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless=new --disable-gpu --no-pdf-header-footer --print-to-pdf=/Users/basil/Desktop/munchly/docs/recruit/seller-onepager.pdf file:///Users/basil/Desktop/munchly/docs/recruit/seller-onepager.html)"
+      "Bash('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless=new --disable-gpu --no-pdf-header-footer --print-to-pdf=/Users/basil/Desktop/munchly/docs/recruit/seller-onepager.pdf file:///Users/basil/Desktop/munchly/docs/recruit/seller-onepager.html)",
+      "Bash(node -e \"const p=require\\('./package-lock.json'\\); console.log\\('keys with webpack:'\\); for \\(const k of Object.keys\\(p.packages||{}\\)\\) if \\(k.includes\\('webpack'\\)\\) console.log\\(' ',k\\);\")",
+      "Bash(node -e \"const p=require\\('./package-lock.json'\\); const sn=p.packages['node_modules/@sentry/nextjs']||{}; console.log\\(JSON.stringify\\(sn.dependencies||{}, null, 2\\)\\)\")",
+      "Bash(node *)"
     ]
   }
 }
