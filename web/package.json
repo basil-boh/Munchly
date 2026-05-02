@@ -48,5 +48,9 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "webpack": "^5.106.2"
+  },
+  "overrides": {
+    "uuid": "^14",
+    "postcss": "^8.5.0"
   }
 }
