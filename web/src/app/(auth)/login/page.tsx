@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
-import { Flame } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -76,10 +76,17 @@ export default function LoginPage() {
         <CardHeader className="text-center">
           <Link
             href="/"
-            className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary outline-none ring-offset-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
+            className="mx-auto mb-4 inline-flex outline-none ring-offset-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
             aria-label="Munchly — home"
           >
-            <Flame className="h-6 w-6 text-white" />
+            <Image
+              src="/munchly-mark.png"
+              alt="Munchly"
+              width={56}
+              height={56}
+              priority
+              className="h-14 w-14"
+            />
           </Link>
           <CardTitle className="text-2xl">Welcome back</CardTitle>
           <CardDescription>Sign in to your Munchly seller dashboard</CardDescription>

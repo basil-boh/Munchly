@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Flame } from "lucide-react";
+import Image from "next/image";
 import { legalPaths } from "@/lib/legal-paths";
 
 function InstagramIcon({ className }: { className?: string }) {
@@ -44,15 +44,16 @@ export function MarketingFooter() {
           <div className="md:col-span-2">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Munchly — home"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 via-orange-500 to-red-600">
-                <Flame className="h-4 w-4 text-white" strokeWidth={2.5} />
-              </div>
-              <span className="text-lg font-bold tracking-tight text-stone-800">
-                Munchly
-              </span>
+              <Image
+                src="/munchly-wordmark.png"
+                alt="Munchly"
+                width={132}
+                height={36}
+                className="h-9 w-auto"
+              />
             </Link>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-stone-600">
               Singapore&apos;s marketplace for home-cooked food. Taste your neighbourhood,

@@ -845,8 +845,15 @@ function FinalCta() {
         <div className="relative overflow-hidden rounded-[32px] bg-gradient-to-br from-orange-50/90 via-white to-amber-50/50 p-10 shadow-lg shadow-stone-200/50 md:p-16">
           <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-orange-100/40 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-12 -left-12 h-48 w-48 rounded-full bg-amber-100/50 blur-3xl" />
-          <div className="absolute top-6 right-6 text-primary/15">
-            <Flame className="h-20 w-20" strokeWidth={1.2} />
+          <div className="absolute top-6 right-6 opacity-15 mix-blend-multiply">
+            <Image
+              src="/munchly-mark.png"
+              alt=""
+              aria-hidden
+              width={96}
+              height={96}
+              className="h-24 w-24"
+            />
           </div>
 
           <div className="relative">
