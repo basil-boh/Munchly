@@ -46,7 +46,7 @@ import {
 import { createCheckoutSession, getCheckoutSession } from '@/lib/stripe';
 
 /** Card stroke — aligned with cart / saved listings */
-const CARD_BORDER = 'rgba(32, 26, 24, 0.08)';
+const CARD_BORDER = 'rgba(32, 26, 24, 0.14)';
 const THUMB_BG = '#F3F2F0';
 
 /** Full-bleed shell — same as cart (`marketHeroFrom` → white) */
@@ -559,27 +559,23 @@ export default function CheckoutScreen() {
                 { paddingBottom: Math.max(insets.bottom, 40) },
               ]}
               showsVerticalScrollIndicator={false}>
-              <View style={styles.introBlock}>
-                <Text style={styles.subtitle}>
-                  Review your order before payment — pickup from each seller&apos;s location.
-                </Text>
-              </View>
-
               <View style={styles.sectionGap}>
                 <View style={styles.stepRow}>
                   <View style={styles.stepBadge}>
                     <Text style={styles.stepBadgeText}>1</Text>
                   </View>
-                  <Text style={styles.stepTitle}>Delivery Option</Text>
+                  <Text style={styles.stepTitle}>Delivery</Text>
                 </View>
 
                 <View style={styles.deliveryCard}>
-                  <View style={styles.deliveryCardTop}>
-                    <Ionicons name="storefront-outline" size={20} color={ui.listingAccent} />
-                    <Ionicons name="checkmark-circle" size={22} color={ui.listingCta} />
+                  <View style={styles.deliveryCardIconWrap}>
+                    <Ionicons name="storefront-outline" size={22} color={ui.brandEmberRed} />
                   </View>
-                  <Text style={styles.deliveryCardTitle}>Self-pickup</Text>
-                  <Text style={styles.deliveryCardSub}>Collect from the seller when your order is ready.</Text>
+                  <View style={styles.deliveryCardBody}>
+                    <Text style={styles.deliveryCardTitle}>Self-pickup</Text>
+                    <Text style={styles.deliveryCardSub}>Collect from the seller when your order is ready.</Text>
+                  </View>
+                  <Ionicons name="checkmark-circle" size={24} color={ui.accent} />
                 </View>
               </View>
 
@@ -692,12 +688,12 @@ export default function CheckoutScreen() {
                 </View>
 
                 <View style={styles.totalBlock}>
-                  <Text style={styles.totalLabel}>Total due</Text>
+                  <Text style={styles.totalLabel}>Total</Text>
                   <Text style={styles.totalValue}>{formatSgd(grandTotalCents)}</Text>
                 </View>
 
                 <View style={styles.noteBox}>
-                  <Ionicons name="information-circle-outline" size={18} color={ui.listingAccent} />
+                  <Ionicons name="lock-closed-outline" size={16} color={ui.brandEmberRed} />
                   <Text style={styles.noteText}>
                     Secure payment. Sellers prepare your order after confirmation.
                   </Text>
@@ -824,74 +820,58 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     width: '100%',
   },
-  introBlock: { marginBottom: 2 },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontWeight: '400',
-    color: ui.listingBody,
-    maxWidth: 420,
-  },
-  sectionGap: { gap: 14 },
-  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sectionGap: { gap: 12 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   stepBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: ui.listingCta,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: ui.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepBadgeText: { fontSize: 14, fontWeight: '800', color: ui.accentText },
+  stepBadgeText: { fontSize: 13, fontWeight: '800', color: '#FFFFFF' },
   stepTitle: {
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 17,
+    lineHeight: 22,
     fontWeight: '800',
-    letterSpacing: -0.4,
-    color: ui.listingTitle,
+    letterSpacing: -0.3,
+    color: ui.brandInk,
   },
   deliveryCard: {
-    borderRadius: 16,
-    padding: 18,
-    backgroundColor: '#FFFFFF',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: ui.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#201A18',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: { elevation: 2 },
-      default: {},
-    }),
-  },
-  deliveryCardTop: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    gap: 14,
+    borderRadius: 16,
+    padding: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: CARD_BORDER,
   },
+  deliveryCardIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: ui.brandPeachMist,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deliveryCardBody: { flex: 1, minWidth: 0, gap: 2 },
   deliveryCardTitle: {
-    fontSize: 17,
-    lineHeight: 24,
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: '800',
-    color: ui.listingTitle,
+    color: ui.brandInk,
+    letterSpacing: -0.2,
   },
-  deliveryCardSub: { fontSize: 14, lineHeight: 20, color: ui.listingBody, marginTop: 4 },
+  deliveryCardSub: { fontSize: 13, lineHeight: 18, color: ui.brandBody },
   pickupDateCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 16,
     gap: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: ui.border,
-    ...Platform.select({
-      ios: { shadowColor: '#201A18', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 12 },
-      android: { elevation: 2 },
-      default: {},
-    }),
+    borderWidth: 1,
+    borderColor: CARD_BORDER,
   },
   pickupDateItemTitle: {
     fontSize: 16,
@@ -918,8 +898,8 @@ const styles = StyleSheet.create({
     borderColor: ui.border,
   },
   pickupSlotChipSelected: {
-    backgroundColor: ui.listingCta,
-    borderColor: ui.listingCta,
+    backgroundColor: ui.accent,
+    borderColor: ui.accent,
   },
   pickupSlotChipText: {
     flex: 1,
@@ -942,28 +922,18 @@ const styles = StyleSheet.create({
   },
   summaryCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 20,
-    gap: 18,
+    borderRadius: 16,
+    padding: 18,
+    gap: 16,
     borderWidth: 1,
     borderColor: CARD_BORDER,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#201A18',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: { elevation: 2 },
-      default: {},
-    }),
   },
   summaryH3: {
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 17,
+    lineHeight: 22,
     fontWeight: '800',
-    letterSpacing: -0.4,
-    color: ui.listingTitle,
+    letterSpacing: -0.3,
+    color: ui.brandInk,
   },
   sellerSummaryHeader: {
     flexDirection: 'row',
@@ -975,10 +945,12 @@ const styles = StyleSheet.create({
     borderBottomColor: ui.border,
   },
   sellerSummaryName: {
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '700',
-    color: ui.listingAccent,
+    color: ui.brandInk,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   sellerDivider: {
     height: StyleSheet.hairlineWidth,
@@ -1002,62 +974,63 @@ const styles = StyleSheet.create({
     borderColor: ui.border,
   },
   summaryItemText: { flex: 1, minWidth: 0, gap: 2 },
-  summaryItemTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: ui.listingTitle },
-  summaryItemSub: { fontSize: 13, lineHeight: 18, color: ui.textMuted },
+  summaryItemTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: ui.brandInk },
+  summaryItemSub: { fontSize: 13, lineHeight: 18, color: ui.brandBody },
   summaryItemPrice: {
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '800',
-    color: ui.listingPrice,
+    color: ui.brandInk,
     marginTop: 2,
     minWidth: 72,
     textAlign: 'right',
+    letterSpacing: -0.2,
   },
   priceBlock: {
-    paddingTop: 18,
+    paddingTop: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: ui.border,
-    gap: 10,
+    gap: 8,
   },
   priceRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'baseline',
   },
-  priceLabel: { fontSize: 15, lineHeight: 22, color: ui.listingBody },
-  priceValue: { fontSize: 15, lineHeight: 22, fontWeight: '600', color: ui.listingTitle },
+  priceLabel: { fontSize: 14, lineHeight: 20, fontWeight: '500', color: ui.brandBody },
+  priceValue: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: ui.brandInk },
   totalBlock: {
-    paddingTop: 18,
+    paddingTop: 14,
+    marginTop: 4,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: ui.borderStrong,
-    gap: 6,
+    borderTopColor: ui.border,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
   },
   totalLabel: {
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 17,
+    lineHeight: 24,
     fontWeight: '800',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: ui.textMuted,
+    color: ui.brandInk,
+    letterSpacing: -0.2,
   },
   totalValue: {
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 24,
+    lineHeight: 28,
     fontWeight: '800',
-    letterSpacing: -0.8,
-    color: ui.listingPrice,
+    letterSpacing: -0.5,
+    color: ui.brandInk,
   },
   noteBox: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 10,
-    padding: 14,
-    backgroundColor: ui.surface2,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: ui.border,
+    padding: 12,
+    backgroundColor: ui.brandPeachMist,
+    borderRadius: 10,
   },
-  noteText: { flex: 1, fontSize: 13, lineHeight: 20, color: ui.listingBody },
+  noteText: { flex: 1, fontSize: 12, lineHeight: 18, color: ui.brandEmberRed, fontWeight: '600' },
   stockErrorBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -1077,10 +1050,10 @@ const styles = StyleSheet.create({
     marginTop: 4,
     ...Platform.select({
       ios: {
-        shadowColor: ui.listingCta,
+        shadowColor: ui.accent,
         shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.28,
-        shadowRadius: 16,
+        shadowOpacity: 0.24,
+        shadowRadius: 14,
       },
       android: { elevation: 6 },
     }),
@@ -1088,7 +1061,7 @@ const styles = StyleSheet.create({
   ctaOuterPressed: { opacity: 0.94, transform: [{ scale: 0.985 }] },
   ctaDisabled: { opacity: 0.55 },
   ctaInner: {
-    backgroundColor: ui.listingCta,
+    backgroundColor: ui.accent,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1096,18 +1069,16 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     paddingHorizontal: 20,
     minHeight: 56,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
   },
-  ctaText: { fontSize: 17, lineHeight: 24, fontWeight: '800', color: '#FFFFFF' },
+  ctaText: { fontSize: 17, lineHeight: 22, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.2 },
   legalText: {
     fontSize: 11,
     lineHeight: 16,
-    color: ui.textMuted,
+    color: ui.brandBody,
     textAlign: 'center',
     marginTop: 4,
   },
-  link: { textDecorationLine: 'underline', color: ui.listingAccent, fontWeight: '600' },
+  link: { textDecorationLine: 'underline', color: ui.brandInk, fontWeight: '700' },
   emptyCenter: {
     flex: 1,
     justifyContent: 'center',

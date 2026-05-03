@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CartIconButton } from '@/components/CartIconButton';
 import { ConfigBanner } from '@/components/ConfigBanner';
 import { ListingCard } from '@/components/ListingCard';
-import { ErrorText, ListingFeedSkeleton, Screen, ScreenSubtitle, ScreenTitle } from '@/components/ui';
+import { ErrorText, ListingFeedSkeleton, Screen, ScreenSubtitle } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -530,14 +530,17 @@ export default function MarketplaceScreen() {
             borderBottomLeftRadius: 20,
             borderBottomRightRadius: 20,
           }}>
-          <HStack alignItems="flex-start" justifyContent="space-between" space="md" width="100%">
+          <HStack alignItems="center" justifyContent="space-between" space="md" width="100%">
             <Box flex={1} minWidth={0} pr="$1">
-              <ScreenTitle tone="onLight" color={ui.accent} mb="$0" numberOfLines={2}>
-                Munchly
-              </ScreenTitle>
+              <Image
+                source={require('@/assets/images/munchly-wordmark.png')}
+                style={{ width: 132, height: 40 }}
+                contentFit="contain"
+                accessibilityLabel="Munchly"
+              />
             </Box>
-            <HStack alignItems="center" space="md" flexShrink={0} pt="$0.5">
-              <CartIconButton onPress={onCartPress} color="#000000" />
+            <HStack alignItems="center" space="md" flexShrink={0}>
+              <CartIconButton onPress={onCartPress} color={ui.brandInk} size={22} />
 
               <Pressable
                 onPress={onOrderProgressPress}
@@ -545,7 +548,7 @@ export default function MarketplaceScreen() {
                 accessibilityLabel="Order progress"
                 p="$1"
                 hitSlop={8}>
-                <Ionicons name="receipt-outline" size={19} color="#000000" />
+                <Ionicons name="receipt-outline" size={22} color={ui.brandInk} />
               </Pressable>
               <Pressable
                 onPress={onHeaderProfilePress}
@@ -568,12 +571,10 @@ export default function MarketplaceScreen() {
                     width={HEADER_AVATAR_SIZE}
                     height={HEADER_AVATAR_SIZE}
                     borderRadius={HEADER_AVATAR_SIZE / 2}
-                    bg={ui.surface2}
-                    borderWidth={1}
-                    borderColor={ui.border}
+                    bg={ui.brandPeachMist}
                     alignItems="center"
                     justifyContent="center">
-                    <Text color={ui.marketCardMuted} fontWeight="$bold" fontSize="$sm">
+                    <Text color={ui.brandEmberRed} fontWeight="$bold" fontSize="$sm">
                       {headerProfileInitial(user?.email)}
                     </Text>
                   </Box>
@@ -601,7 +602,7 @@ export default function MarketplaceScreen() {
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search for hidden gems!"
+            placeholder="Find homemade meals nearby"
             placeholderTextColor={ui.marketSearchPlaceholder}
             accessibilityLabel="Search listings by title"
             style={[styles.searchInput, searchQuery.length > 0 ? styles.searchInputWithClear : null]}
@@ -854,7 +855,13 @@ function StoreCard({
             <View style={styles.storeCardAvatar}>
               <Image source={{ uri: store.image_url }} style={StyleSheet.absoluteFillObject} contentFit="cover" />
             </View>
-          ) : null}
+          ) : (
+            <View style={styles.storeCardAvatarFallback}>
+              <Text style={styles.storeCardAvatarFallbackText}>
+                {store.name?.trim().slice(0, 1).toUpperCase() || '?'}
+              </Text>
+            </View>
+          )}
         </View>
         {store.location ? (
           <View style={styles.storeCardLocationRow}>
@@ -1104,6 +1111,20 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: ui.surface2,
     flexShrink: 0,
+  },
+  storeCardAvatarFallback: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: ui.brandPeachMist,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  storeCardAvatarFallbackText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: ui.brandEmberRed,
   },
   storeCardLocationRow: {
     flexDirection: 'row',

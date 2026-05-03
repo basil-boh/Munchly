@@ -25,8 +25,8 @@ import {
 import { Calendar, type DateData } from 'react-native-calendars';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AuthForm } from '@/components/AuthForm';
 import { ConfigBanner } from '@/components/ConfigBanner';
-import { GoogleColorLogo } from '@/components/icons/GoogleColorLogo';
 import { StoreLocationField } from '@/components/StoreLocationField';
 import { toast } from '@/lib/toast';
 import {
@@ -90,8 +90,11 @@ const SELL_HERO_IMAGE = require('../../../assets/images/sell_hero.png');
 const SELL_HERO_OVERSCROLL_BG = '#000000';
 
 /** Guest auth — same shell / gradient as profile (`(profile)/index.tsx`). */
-const SELL_GUEST_PAGE_BG = ui.marketLightBg;
+const SELL_GUEST_PAGE_BG = ui.brandCream;
 const SELL_GUEST_SHELL_GRADIENT = [ui.marketHeroFrom, ui.marketLightBg, ui.marketLightBg] as const;
+/** Guest auth — peachy welcome gradient, mirrors `app/login.tsx`. */
+const GUEST_PAGE_TOP = '#FFE2D5';
+const GUEST_PAGE_BOT = ui.brandCream;
 
 function SellGuestShell({ children }: { children: React.ReactNode }) {
   return (
@@ -280,7 +283,7 @@ function OnbStepCard({
 }
 
 export default function SellScreen() {
-  const { user, configured, signIn, signUp, signInWithGoogle, signInWithApple } = useAuth();
+  const { user, configured } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
@@ -337,56 +340,6 @@ export default function SellScreen() {
   const [stripeLoading, setStripeLoading] = useState(false);
   const [stripeOnboarding, setStripeOnboarding] = useState(false);
   const [stripeAccountCreating, setStripeAccountCreating] = useState(false);
-  const [googleBusy, setGoogleBusy] = useState(false);
-  const [appleBusy, setAppleBusy] = useState(false);
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
-  const [authName, setAuthName] = useState('');
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
-  const [authFormBusy, setAuthFormBusy] = useState(false);
-
-  async function handleGoogle() {
-    setGoogleBusy(true);
-    try {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const { error } = await signInWithGoogle();
-      if (error) {
-        toast.error({ title: 'Google sign-in failed', message: error.message });
-      }
-    } finally {
-      setGoogleBusy(false);
-    }
-  }
-
-  async function handleApple() {
-    setAppleBusy(true);
-    try {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const { error } = await signInWithApple();
-      if (error) {
-        toast.error({ title: 'Apple sign-in failed', message: error.message });
-      }
-    } finally {
-      setAppleBusy(false);
-    }
-  }
-
-  async function onEmailAuthSubmit() {
-    setAuthFormBusy(true);
-    try {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const { error } =
-        authMode === 'signin'
-          ? await signIn(authEmail.trim(), authPassword)
-          : await signUp(authEmail.trim(), authPassword, authName.trim() || undefined);
-      if (error) {
-        toast.error({ title: 'Could not continue', message: error.message });
-      }
-    } finally {
-      setAuthFormBusy(false);
-    }
-  }
-
   useEffect(() => {
     if (!storeSaveSuccess) return;
     const t = setTimeout(() => setStoreSaveSuccess(false), 2500);
@@ -907,121 +860,35 @@ export default function SellScreen() {
   }
 
   if (!user) {
-    const socialDisabled = googleBusy || appleBusy || authFormBusy;
-    const formDisabled = authFormBusy || googleBusy || appleBusy;
     return (
-      <Screen variant="market" safeAreaEdges={[]} bg={SELL_GUEST_PAGE_BG}>
-        <SellGuestShell>
-          <KeyboardAvoidingView
-            style={styles.sellGuestKeyboardAvoid}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <RNScrollView
-              style={styles.sellGuestScroll}
-              contentContainerStyle={[
-                styles.sellGuestScrollContent,
-                {
-                  paddingTop: Math.max(insets.top, 16),
-                  paddingBottom: tabScrollContentPaddingBottom(insets),
-                },
-              ]}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}>
-              <RNText style={styles.sellGuestBrandMark}>Munchly</RNText>
-              <RNText style={styles.sellGuestTagline}>
-                Sign in to photograph your food and sell from home.
-              </RNText>
-
-              <View style={styles.sellAuthCard}>
-                <VStack space="md">
-                  <GSText fontSize="$2xl" fontWeight="$bold" color={ui.text}>
-                    {authMode === 'signin' ? 'Welcome back' : 'Create account'}
-                  </GSText>
-                  {authMode === 'signup' ? (
-                    <AppTextInput
-                      label="Display name"
-                      placeholder="Your name"
-                      autoCapitalize="words"
-                      value={authName}
-                      onChangeText={setAuthName}
-                      editable={!formDisabled}
-                    />
-                  ) : null}
-                  <AppTextInput
-                    label="Email"
-                    placeholder="you@example.com"
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    value={authEmail}
-                    onChangeText={setAuthEmail}
-                    editable={!formDisabled}
-                  />
-                  <AppTextInput
-                    label="Password"
-                    placeholder="••••••••"
-                    secureTextEntry
-                    value={authPassword}
-                    onChangeText={setAuthPassword}
-                    editable={!formDisabled}
-                  />
-                  <PrimaryButton
-                    onPress={() => void onEmailAuthSubmit()}
-                    loading={authFormBusy}
-                    isDisabled={formDisabled}
-                    borderRadius="$full"
-                    size="md"
-                    minHeight={52}
-                    py="$3.5"
-                    px="$6">
-                    {authMode === 'signin' ? 'Sign in' : 'Sign up'}
-                  </PrimaryButton>
-                  <Pressable
-                    onPress={() => setAuthMode((m) => (m === 'signin' ? 'signup' : 'signin'))}
-                    disabled={formDisabled}
-                    accessibilityRole="button"
-                    hitSlop={10}
-                    style={({ pressed }) => [
-                      styles.sellAuthModeLinkWrap,
-                      pressed && styles.sellAuthModeLinkPressed,
-                    ]}>
-                    <RNText style={styles.sellAuthModeLinkText}>
-                      {authMode === 'signin' ? 'Need an account? Sign up' : 'Have an account? Sign in'}
-                    </RNText>
-                  </Pressable>
-                </VStack>
-              </View>
-
-              <VStack space="md" marginTop="$4">
-                <Pressable
-                  style={({ pressed }) => [styles.sellGuestGoogleBtn, pressed && styles.sellGuestGoogleBtnPressed]}
-                  onPress={() => void handleGoogle()}
-                  disabled={socialDisabled}
-                  accessibilityRole="button"
-                  accessibilityLabel="Continue with Google">
-                  {googleBusy ? (
-                    <ActivityIndicator size="small" color={sell.headline} />
-                  ) : (
-                    <GoogleColorLogo size={22} />
-                  )}
-                  <RNText style={styles.sellGuestGoogleBtnText}>Continue with Google</RNText>
-                </Pressable>
-                <Pressable
-                  style={({ pressed }) => [styles.sellGuestAppleBtn, pressed && styles.sellGuestAppleBtnPressed]}
-                  onPress={() => void handleApple()}
-                  disabled={socialDisabled}
-                  accessibilityRole="button"
-                  accessibilityLabel="Continue with Apple">
-                  {appleBusy ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <Ionicons name="logo-apple" size={22} color="#FFFFFF" />
-                  )}
-                  <RNText style={styles.sellGuestAppleBtnText}>Continue with Apple</RNText>
-                </Pressable>
-              </VStack>
-            </RNScrollView>
-          </KeyboardAvoidingView>
-        </SellGuestShell>
-      </Screen>
+      <View style={styles.sellGuestRoot}>
+        <LinearGradient
+          colors={[GUEST_PAGE_TOP, GUEST_PAGE_BOT]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        <KeyboardAvoidingView
+          style={styles.sellGuestKeyboardAvoid}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <RNScrollView
+            style={styles.sellGuestScroll}
+            contentContainerStyle={[
+              styles.sellGuestScrollContent,
+              {
+                paddingTop: Math.max(insets.top, 16),
+                paddingBottom: tabScrollContentPaddingBottom(insets),
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            <AuthForm
+              tagline="Cook. Sell. Earn."
+              signinSubtitle="Sign in to manage your store and orders."
+              signupSubtitle="Create an account to photograph your food and sell from home."
+            />
+          </RNScrollView>
+        </KeyboardAvoidingView>
+      </View>
     );
   }
 
@@ -2194,6 +2061,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: ui.marketLightBg,
   },
+  sellGuestRoot: {
+    flex: 1,
+  },
   sellGuestKeyboardAvoid: {
     flex: 1,
   },
@@ -2203,44 +2073,57 @@ const styles = StyleSheet.create({
   },
   sellGuestScrollContent: {
     paddingHorizontal: 24,
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  sellGuestHero: {
+    alignItems: 'center',
+    marginBottom: 24,
   },
   sellGuestBrandMark: {
-    fontSize: 42,
-    lineHeight: 46,
+    width: 132,
+    height: 132,
+  },
+  sellGuestHeadline: {
+    fontSize: 24,
+    lineHeight: 28,
     fontWeight: '800',
-    letterSpacing: -1.2,
-    color: sell.primary,
+    color: sell.headline,
+    marginTop: 12,
+    textAlign: 'center',
+    letterSpacing: -0.4,
   },
   sellGuestTagline: {
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 15,
+    lineHeight: 22,
     fontWeight: '400',
     color: sell.muted,
-    marginTop: 12,
-    marginBottom: 8,
-    maxWidth: 360,
-  },
-  sellAuthCard: {
-    backgroundColor: ui.surface,
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: ui.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.06,
-        shadowRadius: 4,
-      },
-      android: { elevation: 2 },
-      default: {},
-    }),
+    marginTop: 6,
+    textAlign: 'center',
+    maxWidth: 320,
   },
   sellAuthModeLinkWrap: {
     alignSelf: 'center',
     paddingVertical: 6,
-    marginTop: 2,
+    marginTop: 4,
+  },
+  sellOrDivider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginVertical: 20,
+  },
+  sellOrDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: 'rgba(32, 26, 24, 0.08)',
+  },
+  sellOrDividerText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: sell.muted,
+    textTransform: 'uppercase',
+    letterSpacing: 1.5,
   },
   sellAuthModeLinkPressed: {
     opacity: 0.65,

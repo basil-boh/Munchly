@@ -31,7 +31,7 @@ function formatPrice(cents: number) {
   return new Intl.NumberFormat('en-SG', { style: 'currency', currency: 'SGD' }).format(cents / 100);
 }
 
-const HEART_RED = '#DC2626';
+const HEART_FILL = ui.accent;
 
 function ListingFavBadge({ saved, onPress }: { saved: boolean; onPress: () => void }) {
   const useGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable();
@@ -69,10 +69,10 @@ function ListingFavBadge({ saved, onPress }: { saved: boolean; onPress: () => vo
       style={({ pressed }) => [styles.favPress, { opacity: pressed ? 0.85 : 1 }]}>
       <Animated.View style={[styles.heartIconWrap, heartAnimStyle]}>
         <Animated.View style={[StyleSheet.absoluteFillObject, styles.heartIconCenter, outlineStyle]}>
-          <Ionicons name="heart-outline" size={20} color={ui.marketCardPrice} />
+          <Ionicons name="heart-outline" size={20} color={ui.brandInk} />
         </Animated.View>
         <Animated.View style={[StyleSheet.absoluteFillObject, styles.heartIconCenter, filledStyle]}>
-          <Ionicons name="heart" size={20} color={HEART_RED} />
+          <Ionicons name="heart" size={20} color={HEART_FILL} />
         </Animated.View>
       </Animated.View>
     </Pressable>
@@ -128,11 +128,11 @@ function SellerDisplayThumb({ listing }: { listing: Listing }) {
       height={SELLER_AVATAR_SIZE}
       borderRadius={r}
       borderWidth={AVATAR_RING}
-      borderColor={ui.border}
-      bg={ui.surface2}
+      borderColor={ui.screenBg}
+      bg={ui.brandPeachMist}
       alignItems="center"
       justifyContent="center">
-      <Text color={ui.marketCardMuted} fontWeight="$bold" fontSize="$sm">
+      <Text color={ui.brandEmberRed} fontWeight="$bold" fontSize="$sm">
         {marketplaceSellerInitial(listing)}
       </Text>
     </Box>
@@ -253,7 +253,7 @@ export function ListingCard({
               </VStack>
               <VStack alignItems="flex-end" justifyContent="space-between" flexShrink={0}>
                 <Text
-                  color={ui.sellerDashboardAccent}
+                  color={ui.brandInk}
                   fontSize={18}
                   lineHeight={28}
                   fontWeight="$bold">
@@ -271,14 +271,18 @@ export function ListingCard({
           </HStack>
 
           <HStack alignItems="center" space="md" alignSelf="stretch" flexWrap="wrap" ml="$1.5">
-            <HStack alignItems="center" space="xs">
-              <Ionicons name="star" size={14} color={ui.marketCardStar} />
-              <Text color={ui.marketCardTitle} fontSize={14} lineHeight={20} fontWeight="$bold">
-                {listing.avg_rating != null && listing.review_count != null && listing.review_count > 0
-                  ? `${listing.avg_rating.toFixed(1)} (${listing.review_count})`
-                  : 'New'}
-              </Text>
-            </HStack>
+            {listing.avg_rating != null && listing.review_count != null && listing.review_count > 0 ? (
+              <HStack alignItems="center" space="xs">
+                <Ionicons name="star" size={14} color={ui.marketCardStar} />
+                <Text color={ui.marketCardTitle} fontSize={14} lineHeight={20} fontWeight="$bold">
+                  {`${listing.avg_rating.toFixed(1)} (${listing.review_count})`}
+                </Text>
+              </HStack>
+            ) : (
+              <View style={styles.newPill}>
+                <RNText style={styles.newPillText}>NEW</RNText>
+              </View>
+            )}
             {!storeName ? (
               <>
                 <Box width={4} height={4} borderRadius={2} bg={ui.marketCardDot} />
@@ -297,7 +301,7 @@ export function ListingCard({
               <>
                 <Box width={4} height={4} borderRadius={2} bg={ui.marketCardDot} />
                 <Text
-                  color={ui.sellerDashboardAccent}
+                  color={listing.quantity === 0 ? ui.danger : ui.marketCardMuted}
                   fontSize={14}
                   lineHeight={20}
                   fontWeight="$semibold">
@@ -410,5 +414,17 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: 0.3,
+  },
+  newPill: {
+    backgroundColor: ui.brandPeachMist,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 9999,
+  },
+  newPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: ui.brandEmberRed,
+    letterSpacing: 0.6,
   },
 });

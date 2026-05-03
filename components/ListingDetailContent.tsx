@@ -481,8 +481,8 @@ export function ListingDetailContent({
 
       <View style={styles.panel}>
         <View style={styles.panelTopRow}>
-          <View style={styles.categoryPill}>
-            <Text style={styles.categoryPillText}>LOCAL PICKUP</Text>
+          <View style={styles.titleCol}>
+            <Text style={styles.bodyTitle}>{listing.title}</Text>
           </View>
           <View style={styles.actionCol}>
             <Pressable
@@ -491,7 +491,7 @@ export function ListingDetailContent({
               style={({ pressed }) => [styles.iconHit, pressed && styles.iconHitPressed]}
               hitSlop={8}
               onPress={() => void toggleSave()}>
-              <Ionicons name={saved ? 'heart' : 'heart-outline'} size={22} color={saved ? '#DC2626' : ui.listingAccent} />
+              <Ionicons name={saved ? 'heart' : 'heart-outline'} size={22} color={saved ? ui.accent : ui.brandInk} />
             </Pressable>
             {onGetDirections ? (
               <Pressable
@@ -500,33 +500,30 @@ export function ListingDetailContent({
                 style={({ pressed }) => [styles.iconHit, pressed && styles.iconHitPressed]}
                 hitSlop={8}
                 onPress={onGetDirections}>
-                <Ionicons name="navigate-outline" size={22} color={ui.listingAccent} />
+                <Ionicons name="navigate-outline" size={22} color={ui.brandInk} />
               </Pressable>
             ) : null}
           </View>
         </View>
 
-        <Text style={styles.bodyTitle}>{listing.title}</Text>
-
         <View style={styles.ratingRow}>
           {ratingStats?.avg_rating != null && ratingStats.review_count > 0 ? (
             <>
-              <View style={styles.ratingBadge}>
-                <Text style={styles.ratingBadgeText}>{ratingStats.avg_rating.toFixed(1)}</Text>
-              </View>
               <RatingStarsDisplay
                 rating={ratingStats.avg_rating!}
                 size={17}
                 color={ui.marketCardStar}
-                gap={4}
+                gap={3}
               />
+              <Text style={styles.ratingValue}>{ratingStats.avg_rating.toFixed(1)}</Text>
+              <Text style={styles.ratingDot}>·</Text>
               <Text style={styles.reviewHint}>
                 {ratingStats.review_count} {ratingStats.review_count === 1 ? 'review' : 'reviews'}
               </Text>
             </>
           ) : (
             <>
-              <RatingStarsDisplay rating={0} size={17} color={ui.marketCardStar} gap={4} />
+              <RatingStarsDisplay rating={0} size={17} color={ui.marketCardStar} gap={3} />
               <Text style={styles.reviewHint}>No reviews yet</Text>
             </>
           )}
@@ -552,7 +549,7 @@ export function ListingDetailContent({
         {listing.listing_type === 'preorder' && (
           <View style={styles.preorderSection}>
             <View style={styles.preorderBadgeRow}>
-              <Ionicons name="time-outline" size={16} color={ui.listingAccent} />
+              <Ionicons name="time-outline" size={13} color={ui.brandEmberRed} />
               <Text style={styles.preorderBadgeLabel}>Pre-order</Text>
             </View>
             {listing.pickup_slots && listing.pickup_slots.length > 0 && (
@@ -638,17 +635,6 @@ export function ListingDetailContent({
         ) : (
           <Text style={styles.descriptionMuted}>No description provided.</Text>
         )}
-
-        <View style={styles.metaBlock}>
-          <View style={styles.metaLine}>
-            <Ionicons name="location-outline" size={17} color={ui.listingAccent} style={styles.metaIcon} />
-            <Text style={styles.metaText}>Pickup in your area</Text>
-          </View>
-          <View style={styles.metaLine}>
-            <Ionicons name="time-outline" size={17} color={ui.listingAccent} style={styles.metaIcon} />
-            <Text style={styles.metaText}>Made fresh to order</Text>
-          </View>
-        </View>
 
         {/* ── Reviews Section ── */}
         <View style={reviewStyles.section}>
@@ -862,35 +848,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: 12,
     marginBottom: 12,
   },
-  categoryPill: {
-    backgroundColor: ui.listingCategoryPillBg,
-    paddingVertical: 4,
-    paddingHorizontal: 12,
-    borderRadius: 9999,
-    alignSelf: 'flex-start',
-  },
-  categoryPillText: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '700',
-    letterSpacing: 0.55,
-    textTransform: 'uppercase',
-    color: ui.listingCategoryPillText,
+  titleCol: {
+    flex: 1,
+    minWidth: 0,
   },
   bodyTitle: {
     fontSize: 26,
     lineHeight: 32,
     fontWeight: '800',
     color: ui.listingTitle,
-    marginBottom: 14,
     letterSpacing: -0.4,
   },
   actionCol: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    paddingTop: 2,
   },
   iconHit: {
     padding: 8,
@@ -904,26 +880,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 0,
     marginBottom: 18,
   },
-  ratingBadge: {
-    backgroundColor: ui.sellerDashboardAccent,
-    paddingVertical: 6,
-    paddingHorizontal: 11,
-    borderRadius: 10,
-  },
-  ratingBadgeText: {
+  ratingValue: {
     fontSize: 15,
-    lineHeight: 18,
+    lineHeight: 20,
     fontWeight: '800',
-    color: ui.accentText,
+    color: ui.brandInk,
+    marginLeft: 6,
+    letterSpacing: -0.2,
+  },
+  ratingDot: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: ui.textMuted,
+    marginHorizontal: 2,
   },
   reviewHint: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '500',
-    color: ui.textMuted,
+    color: ui.brandBody,
     flexShrink: 1,
   },
   price: {
@@ -931,7 +910,7 @@ const styles = StyleSheet.create({
     lineHeight: 40,
     fontWeight: '800',
     letterSpacing: -1.2,
-    color: ui.sellerDashboardAccent,
+    color: ui.brandInk,
   },
   priceMbAfter: {
     marginBottom: 18,
@@ -940,13 +919,13 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   quantityAvailable: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '600',
-    color: ui.sellerDashboardAccent,
+    color: ui.brandBody,
     marginBottom: 18,
   },
   quantitySoldOut: {
-    color: ui.sellerDashboardAccent,
+    color: ui.danger,
   },
   preorderSection: {
     marginBottom: 18,
@@ -955,18 +934,19 @@ const styles = StyleSheet.create({
   preorderBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(198, 40, 40, 0.08)',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    backgroundColor: ui.brandPeachMist,
+    paddingVertical: 5,
+    paddingHorizontal: 11,
+    borderRadius: 9999,
   },
   preorderBadgeLabel: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '800',
-    color: ui.listingAccent,
-    letterSpacing: 0.3,
+    color: ui.brandEmberRed,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
   },
   preorderSlotsList: {
     gap: 6,
@@ -1047,13 +1027,12 @@ const styles = StyleSheet.create({
   sellerAvatarPlaceholder: {
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: ui.border,
+    backgroundColor: ui.brandPeachMist,
   },
   sellerAvatarInitial: {
     fontSize: 18,
-    fontWeight: '700',
-    color: ui.listingBody,
+    fontWeight: '800',
+    color: ui.brandEmberRed,
   },
   sellerTextCol: {
     flex: 1,
@@ -1104,25 +1083,6 @@ const styles = StyleSheet.create({
     color: ui.textMuted,
     fontStyle: 'italic',
     marginBottom: 20,
-  },
-  metaBlock: {
-    gap: 12,
-    paddingTop: 4,
-  },
-  metaLine: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  metaIcon: {
-    marginTop: 2,
-  },
-  metaText: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '500',
-    color: ui.listingBody,
-    flex: 1,
   },
 });
 
