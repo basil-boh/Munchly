@@ -5,7 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
-import { Flame, Mail } from "lucide-react";
+import { Mail } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { SocialAuthSection } from "../social-auth-section";
@@ -49,10 +50,17 @@ export default function SignupPage() {
           <CardContent className="p-8 text-center">
             <Link
               href="/"
-              className="mx-auto mb-6 flex h-12 w-12 items-center justify-center rounded-xl bg-primary outline-none ring-offset-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
+              className="mx-auto mb-6 inline-flex outline-none ring-offset-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
               aria-label="Munchly — home"
             >
-              <Flame className="h-6 w-6 text-white" />
+              <Image
+                src="/munchly-mark.png"
+                alt="Munchly"
+                width={56}
+                height={56}
+                priority
+                className="h-14 w-14"
+              />
             </Link>
 
             <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
@@ -93,10 +101,17 @@ export default function SignupPage() {
         <CardHeader className="text-center">
           <Link
             href="/"
-            className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary outline-none ring-offset-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
+            className="mx-auto mb-4 inline-flex outline-none ring-offset-background transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
             aria-label="Munchly — home"
           >
-            <Flame className="h-6 w-6 text-white" />
+            <Image
+              src="/munchly-mark.png"
+              alt="Munchly"
+              width={56}
+              height={56}
+              priority
+              className="h-14 w-14"
+            />
           </Link>
           <CardTitle className="text-2xl">Create your account</CardTitle>
           <CardDescription>

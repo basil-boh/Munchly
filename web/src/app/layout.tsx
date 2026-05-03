@@ -20,8 +20,8 @@ export const metadata: Metadata = {
   description:
     "Munchly is Singapore's marketplace for home-based food businesses. Discover homemade meals nearby, or turn your kitchen into a thriving business.",
   icons: {
-    icon: "/munchly-icon.png",
-    apple: "/munchly-icon.png",
+    icon: "/munchly-mark.png",
+    apple: "/munchly-mark.png",
   },
 };
 

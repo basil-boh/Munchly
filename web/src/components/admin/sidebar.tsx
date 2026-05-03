@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
@@ -12,7 +13,6 @@ import {
   Store,
   AlertCircle,
   ScrollText,
-  Shield,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -45,9 +45,13 @@ export function AdminSidebar() {
         className="flex h-16 items-center gap-2 border-b border-border px-4 outline-none ring-offset-background transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
         aria-label="Munchly Admin"
       >
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-foreground">
-          <Shield className="h-4 w-4 text-card" />
-        </div>
+        <Image
+          src="/munchly-mark.png"
+          alt="Munchly"
+          width={32}
+          height={32}
+          className="h-8 w-8 shrink-0"
+        />
         {!collapsed && (
           <div className="flex flex-col leading-tight">
             <span className="text-sm font-bold text-foreground">Munchly</span>

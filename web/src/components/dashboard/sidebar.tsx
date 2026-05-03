@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
@@ -10,7 +11,6 @@ import {
   BarChart3,
   Store,
   Settings,
-  Flame,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -38,14 +38,26 @@ export function Sidebar() {
     >
       <Link
         href="/"
-        className="flex h-16 items-center gap-2 border-b border-border px-4 outline-none ring-offset-background transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-16 items-center border-b border-border px-4 outline-none ring-offset-background transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
         aria-label="Munchly — home"
       >
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary">
-          <Flame className="h-4 w-4 text-white" />
-        </div>
-        {!collapsed && (
-          <span className="text-lg font-bold text-foreground">Munchly</span>
+        {collapsed ? (
+          <Image
+            src="/munchly-mark.png"
+            alt="Munchly"
+            width={32}
+            height={32}
+            className="h-8 w-8 shrink-0"
+          />
+        ) : (
+          <Image
+            src="/munchly-wordmark.png"
+            alt="Munchly"
+            width={132}
+            height={36}
+            priority
+            className="h-9 w-auto"
+          />
         )}
       </Link>
 

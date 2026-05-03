@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useState } from "react";
-import { Flame, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function MarketingNav({ isAuthed }: { isAuthed: boolean }) {
@@ -35,15 +36,17 @@ export function MarketingNav({ isAuthed }: { isAuthed: boolean }) {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
         <Link
           href="/"
-          className="flex items-center gap-2 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex items-center rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
           aria-label="Munchly — home"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 via-orange-500 to-red-600 shadow-[0_4px_12px_-2px_rgba(234,88,12,0.4)]">
-            <Flame className="h-4 w-4 text-white" strokeWidth={2.5} />
-          </div>
-          <span className="text-lg font-bold tracking-tight text-stone-800">
-            Munchly
-          </span>
+          <Image
+            src="/munchly-wordmark.png"
+            alt="Munchly"
+            width={132}
+            height={36}
+            priority
+            className="h-9 w-auto"
+          />
         </Link>
 
         <nav className="hidden md:flex items-center gap-1">

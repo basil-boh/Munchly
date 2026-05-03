@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Flame, MapPin } from "lucide-react";
+import Image from "next/image";
+import { MapPin } from "lucide-react";
 import { CartNavIcon } from "@/components/marketplace/cart-nav-icon";
 import { CartProvider } from "@/contexts/cart-context";
 import { legalPaths } from "@/lib/legal-paths";
@@ -17,15 +18,17 @@ export default function PublicLayout({
           <div className="max-w-6xl mx-auto flex h-16 items-center justify-between px-6">
             <Link
               href="/"
-              className="flex items-center gap-2 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex items-center rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Munchly — home"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
-                <Flame className="h-4 w-4 text-white" />
-              </div>
-              <span className="text-lg font-bold text-foreground">
-                Munchly
-              </span>
+              <Image
+                src="/munchly-wordmark.png"
+                alt="Munchly"
+                width={132}
+                height={36}
+                priority
+                className="h-9 w-auto"
+              />
             </Link>
             <nav className="flex items-center gap-4">
               <Link
@@ -65,13 +68,16 @@ export default function PublicLayout({
           <div className="max-w-6xl mx-auto px-6 text-center">
             <Link
               href="/"
-              className="inline-flex items-center justify-center gap-2 mb-3 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center justify-center mb-3 rounded-lg outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Munchly — home"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary">
-                <Flame className="h-3.5 w-3.5 text-white" />
-              </div>
-              <span className="font-bold text-foreground">Munchly</span>
+              <Image
+                src="/munchly-wordmark.png"
+                alt="Munchly"
+                width={120}
+                height={32}
+                className="h-8 w-auto"
+              />
             </Link>
             <p className="text-sm text-muted">
               Discover home-cooked food from your neighbours
