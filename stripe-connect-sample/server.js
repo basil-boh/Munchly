@@ -30,6 +30,7 @@
 const Sentry = require('./instrument');
 const crypto = require('node:crypto');
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const Stripe = require('stripe');
 const { createClient } = require('@supabase/supabase-js');
 const { logger } = require('./lib/logger');
@@ -63,23 +64,36 @@ if (!STRIPE_SECRET_KEY) {
 // Set it in your .env file as STRIPE_WEBHOOK_SECRET.
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET;
 if (!STRIPE_WEBHOOK_SECRET) {
-  console.warn(
+  // In production, missing the webhook secret silently means every webhook
+  // signature check fails and the app drifts out of sync with Stripe (paid
+  // orders never finalize, capability changes never propagate). Refuse to
+  // boot rather than serve traffic in that broken state. In dev, keep the
+  // warning so local iteration without a Stripe CLI still works.
+  const productionFatal = process.env.NODE_ENV === 'production';
+  const message =
     '\n' +
-      '┌──────────────────────────────────────────────────────────────┐\n' +
-      '│  STRIPE_WEBHOOK_SECRET is not set — webhooks will fail.     │\n' +
-      '│                                                              │\n' +
-      '│  Start the Stripe CLI to get a signing secret:              │\n' +
-      '│                                                              │\n' +
-      '│  stripe listen \\                                            │\n' +
-      '│    --thin-events \'v2.core.account[requirements].updated,      │\n' +
-      '│      v2.core.account[.recipient].capability_status_updated,  │\n' +
-      '│      v2.core.account[.merchant].                             │\n' +
-      '│      capability_status_updated\' \\                           │\n' +
-      '│    --forward-thin-to http://localhost:4242/api/webhooks     │\n' +
-      '│                                                              │\n' +
-      '│  Then copy the whsec_… value into your .env file.           │\n' +
-      '└──────────────────────────────────────────────────────────────┘\n'
-  );
+    '┌──────────────────────────────────────────────────────────────┐\n' +
+    '│  STRIPE_WEBHOOK_SECRET is not set — webhooks will fail.     │\n' +
+    '│                                                              │\n' +
+    '│  Start the Stripe CLI to get a signing secret:              │\n' +
+    '│                                                              │\n' +
+    '│  stripe listen \\                                            │\n' +
+    '│    --events charge.refunded,charge.dispute.created,         │\n' +
+    '│      charge.dispute.updated,transfer.failed \\               │\n' +
+    '│    --thin-events \'v2.core.account[requirements].updated,    │\n' +
+    '│      v2.core.account[.recipient].capability_status_updated, │\n' +
+    '│      v2.core.account[.merchant].capability_status_updated\' \\\n' +
+    '│    --forward-to http://localhost:4242/api/webhooks \\        │\n' +
+    '│    --forward-thin-to http://localhost:4242/api/webhooks     │\n' +
+    '│                                                              │\n' +
+    '│  Then copy the whsec_… value into your .env file.           │\n' +
+    '└──────────────────────────────────────────────────────────────┘\n';
+  if (productionFatal) {
+    console.error(message);
+    console.error('Refusing to boot without STRIPE_WEBHOOK_SECRET in production.');
+    process.exit(1);
+  }
+  console.warn(message);
 }
 
 const PORT = process.env.PORT || 4242;
@@ -222,19 +236,34 @@ app.post(
   async (req, res) => {
     const sig = req.headers['stripe-signature'];
 
-    // ── 5a. Verify signature & parse the thin event ──
-    // Thin events contain only metadata (id, type, related_object)
-    // — not the full resource. We must fetch the full event
-    // separately in step 5b.
-    let thinEvent;
+    // ── 5a. Detect event format (v2 thin vs v1 standard) and verify ──
+    // Munchly subscribes to BOTH families on the same endpoint:
+    //   • v2 thin events  (e.g. account requirements / capability changes)
+    //   • v1 events       (e.g. charge.refunded, charge.dispute.*, transfer.failed)
+    // Each has its own verification helper in the Stripe SDK. Peek at the
+    // payload shape — v2 thin payloads have `related_object`, v1 payloads
+    // have `data.object` — and route to the correct verifier. Both verify
+    // against the same STRIPE_WEBHOOK_SECRET so the signature check is
+    // equally strict in either path.
+    let thinEvent = null;
+    let v1Event = null;
     try {
-      thinEvent = stripeClient.parseThinEvent(req.body, sig, STRIPE_WEBHOOK_SECRET);
+      // Cheap pre-parse to detect format. Done after-the-fact verification
+      // is what actually proves authenticity — this just routes us.
+      const peek = JSON.parse(req.body.toString('utf8'));
+      if (peek && peek.related_object && !peek.data) {
+        thinEvent = stripeClient.parseThinEvent(req.body, sig, STRIPE_WEBHOOK_SECRET);
+      } else {
+        v1Event = stripeClient.webhooks.constructEvent(req.body, sig, STRIPE_WEBHOOK_SECRET);
+      }
     } catch (err) {
       req.log.warn('webhook_signature_invalid', { err: err.message });
       return res.status(400).json({ error: 'Signature verification failed' });
     }
 
-    req.log.info('webhook_received', { eventType: thinEvent.type, eventId: thinEvent.id });
+    const eventType = thinEvent?.type || v1Event?.type;
+    const eventId = thinEvent?.id || v1Event?.id;
+    req.log.info('webhook_received', { eventType, eventId, family: thinEvent ? 'v2' : 'v1' });
 
     // ── 5a.5 Idempotency check ──
     // Stripe redelivers the same event id on retry. Insert into a dedup table
@@ -243,13 +272,13 @@ app.post(
     if (supabaseAdmin) {
       const { error: dedupError } = await supabaseAdmin
         .from('processed_stripe_events')
-        .insert({ event_id: thinEvent.id, type: thinEvent.type, status: 'processing' });
+        .insert({ event_id: eventId, type: eventType, status: 'processing' });
       if (dedupError) {
         // 23505 = unique_violation in Postgres. Anything else is a real failure
         // we want to know about (e.g. table missing) — log + Sentry, but still
         // 200 so Stripe doesn't retry against an unhealthy DB.
         if (dedupError.code === '23505') {
-          req.log.info('webhook_duplicate_skipped', { eventId: thinEvent.id });
+          req.log.info('webhook_duplicate_skipped', { eventId });
           return res.status(200).json({ received: true, deduplicated: true });
         }
         req.log.error('webhook_dedup_table_failed', { err: dedupError.message, code: dedupError.code });
@@ -259,69 +288,168 @@ app.post(
       }
     }
 
-    // ── 5b. Retrieve the full event to inspect the data ──
+    // ── 5b. Inspect & dispatch ──
     try {
-      const event = await stripeClient.v2.core.events.retrieve(thinEvent.id);
+      if (thinEvent) {
+        // V2 thin events: fetch the full event for connected-account state.
+        const event = await stripeClient.v2.core.events.retrieve(thinEvent.id);
 
-      switch (event.type) {
-        // ── Account requirements changed ──
-        // This fires when a connected account's requirements
-        // are added, removed, or change deadline. You should
-        // prompt the account holder to supply any newly
-        // required information.
-        case 'v2.core.account[requirements].updated': {
-          const accountId = thinEvent.related_object?.id;
-          console.log(`[webhook] Requirements updated for account ${accountId}`);
+        switch (event.type) {
+          // ── Account requirements changed ──
+          case 'v2.core.account[requirements].updated': {
+            const accountId = thinEvent.related_object?.id;
+            req.log.info('webhook_account_requirements_updated', { accountId });
 
-          const account = await stripeClient.v2.core.accounts.retrieve(accountId, {
-            include: ['requirements'],
-          });
+            const account = await stripeClient.v2.core.accounts.retrieve(accountId, {
+              include: ['requirements'],
+            });
 
-          const status = account.requirements?.summary?.minimum_deadline?.status;
-          console.log(`[webhook]   requirements status → ${status}`);
+            const status = account.requirements?.summary?.minimum_deadline?.status;
+            req.log.info('webhook_account_requirements_status', { accountId, status });
 
-          if (status === 'currently_due' || status === 'past_due') {
-            console.log(
-              '[webhook]   Action needed: direct the user to complete onboarding.'
-            );
+            if (status === 'currently_due' || status === 'past_due') {
+              req.log.warn('webhook_account_action_needed', { accountId, status });
+            }
+            break;
           }
-          break;
+
+          // ── Capability status changed ──
+          case 'v2.core.account[.recipient].capability_status_updated': {
+            const accountId = thinEvent.related_object?.id;
+            const account = await stripeClient.v2.core.accounts.retrieve(accountId, {
+              include: ['configuration.recipient'],
+            });
+            const transferStatus =
+              account.configuration?.recipient?.capabilities?.stripe_balance
+                ?.stripe_transfers?.status;
+            req.log.info('webhook_recipient_capability_updated', { accountId, transferStatus });
+            // If a seller's transfer capability flips away from active, that's
+            // an operational signal — they may have items in active carts that
+            // will fail post-payment until they fix things.
+            if (transferStatus && transferStatus !== 'active') {
+              Sentry.captureMessage('seller_transfers_capability_lost', {
+                level: 'warning',
+                tags: { stripe_account_id: accountId, status: transferStatus },
+              });
+            }
+            break;
+          }
+
+          case 'v2.core.account[.merchant].capability_status_updated': {
+            const accountId = thinEvent.related_object?.id;
+            const account = await stripeClient.v2.core.accounts.retrieve(accountId, {
+              include: ['configuration.merchant'],
+            });
+            const cardPaymentsStatus =
+              account.configuration?.merchant?.capabilities?.card_payments?.status;
+            req.log.info('webhook_merchant_capability_updated', { accountId, cardPaymentsStatus });
+            break;
+          }
+
+          default:
+            req.log.info('webhook_unhandled_type', { eventType: event.type });
         }
+      } else if (v1Event) {
+        // V1 events: refunds, disputes, transfer failures. The full payload is
+        // already on `v1Event.data.object` — no extra fetch needed.
+        switch (v1Event.type) {
+          // ── Buyer refund ──
+          // Either issued by us via /api/admin or initiated by the buyer's
+          // bank. We log + alert so ops can reconcile order rows. We don't
+          // mutate the order here yet (no refund_status column) — that's a
+          // follow-up migration. Surfacing it via Sentry ensures it's seen.
+          case 'charge.refunded': {
+            const charge = v1Event.data?.object || {};
+            req.log.warn('webhook_charge_refunded', {
+              chargeId: charge.id,
+              paymentIntent: charge.payment_intent,
+              amountRefunded: charge.amount_refunded,
+              currency: charge.currency,
+            });
+            Sentry.captureMessage('charge_refunded', {
+              level: 'info',
+              tags: {
+                charge_id: charge.id,
+                payment_intent: charge.payment_intent,
+              },
+              extra: {
+                amount_refunded: charge.amount_refunded,
+                currency: charge.currency,
+              },
+            });
+            break;
+          }
 
-        // ── Capability status changed ──
-        // This fires when a capability (e.g. stripe_transfers)
-        // transitions between active / inactive / pending.
-        case 'v2.core.account[.recipient].capability_status_updated': {
-          const accountId = thinEvent.related_object?.id;
-          console.log(`[webhook] Recipient capability updated for account ${accountId}`);
+          // ── Dispute / chargeback ──
+          // These are urgent — failing to respond by the deadline auto-loses
+          // the dispute. Send a high-severity Sentry alert so ops gets paged.
+          case 'charge.dispute.created':
+          case 'charge.dispute.updated': {
+            const dispute = v1Event.data?.object || {};
+            req.log.error('webhook_dispute', {
+              type: v1Event.type,
+              disputeId: dispute.id,
+              chargeId: dispute.charge,
+              reason: dispute.reason,
+              status: dispute.status,
+              amount: dispute.amount,
+              evidenceDueBy: dispute.evidence_details?.due_by,
+            });
+            Sentry.captureMessage(
+              v1Event.type === 'charge.dispute.created'
+                ? 'stripe_dispute_opened'
+                : 'stripe_dispute_updated',
+              {
+                level: 'error',
+                tags: {
+                  dispute_id: dispute.id,
+                  charge_id: dispute.charge,
+                  reason: dispute.reason,
+                  status: dispute.status,
+                },
+                extra: {
+                  amount: dispute.amount,
+                  currency: dispute.currency,
+                  evidence_due_by: dispute.evidence_details?.due_by,
+                },
+              },
+            );
+            break;
+          }
 
-          const account = await stripeClient.v2.core.accounts.retrieve(accountId, {
-            include: ['configuration.recipient'],
-          });
+          // ── Transfer to a connected account failed ──
+          // Most commonly because the seller's stripe_transfers capability
+          // is no longer active. The buyer has already paid; money is sitting
+          // on the platform balance until ops intervenes. Loud alert.
+          case 'transfer.failed': {
+            const transfer = v1Event.data?.object || {};
+            req.log.error('webhook_transfer_failed', {
+              transferId: transfer.id,
+              destination: transfer.destination,
+              amount: transfer.amount,
+              currency: transfer.currency,
+              failureCode: transfer.failure_code,
+              failureMessage: transfer.failure_message,
+            });
+            Sentry.captureMessage('stripe_transfer_failed', {
+              level: 'error',
+              tags: {
+                transfer_id: transfer.id,
+                destination: transfer.destination,
+                failure_code: transfer.failure_code,
+              },
+              extra: {
+                amount: transfer.amount,
+                currency: transfer.currency,
+                failure_message: transfer.failure_message,
+              },
+            });
+            break;
+          }
 
-          const transferStatus =
-            account.configuration?.recipient?.capabilities?.stripe_balance
-              ?.stripe_transfers?.status;
-          console.log(`[webhook]   stripe_transfers status → ${transferStatus}`);
-          break;
+          default:
+            req.log.info('webhook_unhandled_type', { eventType: v1Event.type });
         }
-
-        case 'v2.core.account[.merchant].capability_status_updated': {
-          const accountId = thinEvent.related_object?.id;
-          console.log(`[webhook] Merchant capability updated for account ${accountId}`);
-
-          const account = await stripeClient.v2.core.accounts.retrieve(accountId, {
-            include: ['configuration.merchant'],
-          });
-
-          const cardPaymentsStatus =
-            account.configuration?.merchant?.capabilities?.card_payments?.status;
-          console.log(`[webhook]   card_payments status → ${cardPaymentsStatus}`);
-          break;
-        }
-
-        default:
-          req.log.info('webhook_unhandled_type', { eventType: event.type });
       }
 
       // Mark completed so this event_id is durably skipped on any retry.
@@ -329,16 +457,16 @@ app.post(
         await supabaseAdmin
           .from('processed_stripe_events')
           .update({ status: 'completed', completed_at: new Date().toISOString() })
-          .eq('event_id', thinEvent.id);
+          .eq('event_id', eventId);
       }
     } catch (err) {
-      req.log.error('webhook_processing_failed', { err: err.message, eventId: thinEvent.id });
-      Sentry.captureException(err, { tags: { stage: 'webhook_process', event_type: thinEvent.type } });
+      req.log.error('webhook_processing_failed', { err: err.message, eventId });
+      Sentry.captureException(err, { tags: { stage: 'webhook_process', event_type: eventType } });
       if (supabaseAdmin) {
         await supabaseAdmin
           .from('processed_stripe_events')
           .update({ status: 'failed', error_message: err.message })
-          .eq('event_id', thinEvent.id);
+          .eq('event_id', eventId);
       }
     }
 
@@ -436,6 +564,56 @@ async function writeAuditLog(actorId, action, targetType, targetId, details) {
 
 const apiRouter = express.Router();
 apiRouter.use(requireAuth);
+
+// ────────────────────────────────────────────────────────────
+// 5b. RATE LIMITERS  (per-authenticated-user, not per-IP)
+// ────────────────────────────────────────────────────────────
+// A leaked or stolen Supabase JWT shouldn't let an attacker spam Stripe
+// session creation or transfer requests. Keying off req.authUser.id (set
+// by requireAuth) gives the right blast radius — IP-based limits would
+// punish whole carriers/offices that share egress IPs.
+//
+// Skipped entirely when ALLOW_UNAUTHENTICATED_API=true (dev-only), so
+// local testing isn't blocked by your own retries.
+function userKey(req) {
+  return req.authUser?.id || req.ip;
+}
+function rateLimitHandler(label) {
+  return (req, res) => {
+    req.log?.warn('rate_limit_hit', { endpoint: label, userId: req.authUser?.id });
+    res.status(429).json({
+      error:
+        'You\'re moving a little too fast. Please wait a moment and try again.',
+    });
+  };
+}
+const checkoutCreateLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userKey,
+  skip: () => allowUnauthenticatedApi,
+  handler: rateLimitHandler('checkout_create'),
+});
+const checkoutTransfersLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userKey,
+  skip: () => allowUnauthenticatedApi,
+  handler: rateLimitHandler('checkout_transfers'),
+});
+const checkoutFinalizeLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userKey,
+  skip: () => allowUnauthenticatedApi,
+  handler: rateLimitHandler('checkout_finalize'),
+});
 
 // ────────────────────────────────────────────────────────────
 // 6. CONNECTED ACCOUNTS API
@@ -746,7 +924,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // Body: { items: [{listing_id, quantity}], currency, mobile?, returnUrl? }
 // The mobile app passes `mobile: true` so the success URL deep-links
 // back into the app via the `munchly://` scheme.
-apiRouter.post('/checkout', async (req, res) => {
+apiRouter.post('/checkout', checkoutCreateLimiter, async (req, res) => {
   try {
     if (!supabaseAdmin) {
       return res.status(500).json({ error: 'Server is not connected to Supabase.' });
@@ -836,6 +1014,54 @@ apiRouter.post('/checkout', async (req, res) => {
       return res.status(422).json({
         error: 'One or more sellers in your cart cannot accept payments yet. Remove their items and try again.',
         sellersWithoutStripe: missingStripe,
+      });
+    }
+
+    // Verify each seller's `stripe_transfers` capability is `active` BEFORE we
+    // create a Checkout Session. Without this, a seller whose KYC is still
+    // pending — or whose capability was revoked after a dispute spike — would
+    // let the buyer pay successfully, but the post-payment transfer would fail
+    // and the money would sit on the platform balance with no path to the
+    // seller. Catching it here means the buyer is told upfront, the seller
+    // gets time to fix their account, and ops never has to reconcile stuck
+    // balances. Parallelised so a multi-seller cart doesn't pay N round-trip
+    // latency in series.
+    const capabilityChecks = await Promise.all(
+      sellerIds.map(async (sid) => {
+        const stripeAccountId = stripeBySellerId.get(sid);
+        try {
+          const account = await stripeClient.v2.core.accounts.retrieve(stripeAccountId, {
+            include: ['configuration.recipient'],
+          });
+          const status =
+            account.configuration?.recipient?.capabilities?.stripe_balance
+              ?.stripe_transfers?.status;
+          return { sellerId: sid, stripeAccountId, status, ok: status === 'active' };
+        } catch (err) {
+          req.log.error('checkout_capability_check_failed', {
+            sellerId: sid,
+            stripeAccountId,
+            err: err.message,
+          });
+          return { sellerId: sid, stripeAccountId, status: 'unknown', ok: false };
+        }
+      }),
+    );
+    const sellersNotReady = capabilityChecks.filter((c) => !c.ok);
+    if (sellersNotReady.length > 0) {
+      req.log.warn('checkout_blocked_seller_not_ready', {
+        buyerId,
+        sellers: sellersNotReady.map((c) => ({
+          sellerId: c.sellerId,
+          status: c.status,
+        })),
+      });
+      return res.status(422).json({
+        error:
+          'One or more sellers in your cart aren’t ready to accept payments yet. ' +
+          'They may still be finishing their account setup. Please remove their items and ' +
+          'try again, or contact support@munchly.sg if this keeps happening.',
+        sellersNotReady: sellersNotReady.map((c) => c.sellerId),
       });
     }
 
@@ -953,7 +1179,7 @@ apiRouter.post('/checkout', async (req, res) => {
 // Body: { sessionId }.  All allocation data comes from session.metadata
 // (written server-side at session creation), so a client cannot redirect
 // funds or alter amounts. Idempotency keys make retries safe.
-apiRouter.post('/checkout/transfers', async (req, res) => {
+apiRouter.post('/checkout/transfers', checkoutTransfersLimiter, async (req, res) => {
   try {
     const { sessionId } = req.body;
 
@@ -1061,7 +1287,7 @@ apiRouter.post('/checkout/transfers', async (req, res) => {
 // The buyer is verified against session.metadata.buyer_id, and order
 // creation is idempotent on (stripe_session_id, seller_id) — so a retry
 // returns the same orders rather than duplicating them.
-apiRouter.post('/checkout/finalize', async (req, res) => {
+apiRouter.post('/checkout/finalize', checkoutFinalizeLimiter, async (req, res) => {
   try {
     if (!supabaseAdmin) {
       return res.status(500).json({ error: 'Server is not connected to Supabase.' });
