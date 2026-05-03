@@ -1,6 +1,7 @@
 'use client';
 
 import * as Sentry from '@sentry/nextjs';
+import Link from 'next/link';
 import { useEffect } from 'react';
 
 // global-error.tsx replaces the entire root layout when a render fails inside
@@ -108,7 +109,7 @@ export default function GlobalError({
             >
               Try again
             </button>
-            <a
+            <Link
               href="/"
               style={{
                 height: 44,
@@ -126,7 +127,7 @@ export default function GlobalError({
               }}
             >
               Back home
-            </a>
+            </Link>
           </div>
         </div>
       </body>
