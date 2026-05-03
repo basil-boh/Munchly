@@ -231,9 +231,14 @@ export default function ListingDetailScreen() {
                   </Pressable>
                 </BackButtonChrome>
               </View>
-              <Text style={[styles.topNavTitle, { zIndex: 1, fontSize: 20, letterSpacing: 0.5, fontWeight: '800' }]}>
-                Munchly
-              </Text>
+              <View style={[styles.topNavBrandWrap, { zIndex: 1 }]}>
+                <Image
+                  source={require('@/assets/images/munchly-mark.png')}
+                  style={styles.topNavBrandMark}
+                  contentFit="contain"
+                  accessibilityLabel="Munchly"
+                />
+              </View>
               <View style={[styles.topNavActions, { zIndex: 1 }]}>
               <BackButtonChrome style={styles.glassActionButton}>
                 <CartIconButton
@@ -291,9 +296,14 @@ export default function ListingDetailScreen() {
                   </Pressable>
                 </BackButtonChrome>
               </View>
-              <Text style={[styles.topNavTitle, { zIndex: 1, fontSize: 20, letterSpacing: 0.5, fontWeight: '800' }]}>
-                Munchly
-              </Text>
+              <View style={[styles.topNavBrandWrap, { zIndex: 1 }]}>
+                <Image
+                  source={require('@/assets/images/munchly-mark.png')}
+                  style={styles.topNavBrandMark}
+                  contentFit="contain"
+                  accessibilityLabel="Munchly"
+                />
+              </View>
               <View style={[styles.topNavActions, { zIndex: 1 }]}>
               <BackButtonChrome style={styles.glassActionButton}>
                 <CartIconButton
@@ -358,11 +368,16 @@ export default function ListingDetailScreen() {
               </BackButtonChrome>
             </View>
             <View style={[styles.topNavTitleWrap, { zIndex: 1 }]}>
-              <Animated.Text
-                style={[styles.topNavTitleStacked, styles.topNavMunchlyTitle, munchlyTitleStyle]}
-                numberOfLines={1}>
-                Munchly
-              </Animated.Text>
+              <Animated.View
+                style={[styles.topNavTitleStacked, styles.topNavMunchlyMarkWrap, munchlyTitleStyle]}
+                pointerEvents="none">
+                <Image
+                  source={require('@/assets/images/munchly-mark.png')}
+                  style={styles.topNavBrandMark}
+                  contentFit="contain"
+                  accessibilityLabel="Munchly"
+                />
+              </Animated.View>
               <Animated.Text
                 style={[styles.topNavTitleStacked, styles.topNavListingTitle, listingTitleStyle]}
                 numberOfLines={1}>
@@ -521,7 +536,7 @@ const styles = StyleSheet.create({
   topNavTitleWrap: {
     flex: 1,
     minWidth: 0,
-    height: 28,
+    height: 48,
     justifyContent: 'center',
   },
   topNavTitleStacked: {
@@ -535,6 +550,24 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.5,
     color: ui.listingTitle,
+  },
+  topNavBrandWrap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingLeft: 24,
+  },
+  topNavBrandMark: {
+    width: 44,
+    height: 44,
+  },
+  topNavMunchlyMarkWrap: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingLeft: 24,
   },
   topNavListingTitle: {
     fontSize: 16,

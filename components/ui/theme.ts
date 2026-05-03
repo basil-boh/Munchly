@@ -16,10 +16,18 @@ export const ui = {
   /** Matches seller dashboard `ACCENT` — primary deep red for seller-facing metrics */
   sellerDashboardAccent: '#C62828',
   warning: '#d97706',
+  /** Brand cream system — backgrounds for chips, soft surfaces, initial avatars. */
+  brandCream: '#FFF7F5',
+  brandPeachMist: '#F8EBE7',
+  brandSand: '#FEF1ED',
+  /** Brand ink system — warm near-black for text, deep red for branded accents. */
+  brandInk: '#201A18',
+  brandBody: '#58423A',
+  brandEmberRed: '#A93702',
   marketLightBg: '#ffffff',
-  marketHeroFrom: '#fff7ed',
+  marketHeroFrom: '#FFF7F5',
   marketHeroTo: '#ffffff',
-  marketHeroFromDark: '#fff7ed',
+  marketHeroFromDark: '#FFF7F5',
   /** Marketplace listing card (Figma) */
   marketCardTitle: '#303333',
   marketCardMuted: '#5D605F',

@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Munchly — Business card</title>
+<style>
+  /* Standard SG / EU business-card size */
+  @page { size: 85mm 55mm; margin: 0; }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #201A18;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .card {
+    width: 85mm;
+    height: 55mm;
+    page-break-after: always;
+    position: relative;
+    padding: 5mm 5.5mm;
+    overflow: hidden;
+    background:
+      radial-gradient(120% 80% at 90% 0%, #FEF1ED 0%, transparent 60%),
+      radial-gradient(120% 80% at 10% 100%, #FEF1ED 0%, transparent 60%),
+      #FFF7F5;
+  }
+  .card:last-child { page-break-after: auto; }
+
+  /* Logo chip (matches the one-pagers) */
+  .logo {
+    width: 8mm;
+    height: 8mm;
+    border-radius: 1.7mm;
+    overflow: hidden;
+    box-shadow: 0 0.3mm 0 rgba(32,26,24,0.04);
+    display: inline-block;
+  }
+  .logo img { width: 100%; height: 100%; display: block; }
+
+  /* Top rail */
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2.5mm;
+  }
+  .role-tag {
+    font-size: 6pt;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: #58423A;
+  }
+  .role-tag .dot { color: #F26B38; }
+
+  /* ─── FRONT ─── */
+  .front .center {
+    margin-top: 2mm;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5mm;
+  }
+  .wordmark {
+    font-size: 22pt;
+    font-weight: 800;
+    letter-spacing: -0.4px;
+    line-height: 1;
+    color: #201A18;
+    text-transform: uppercase;
+  }
+  .tagline {
+    font-size: 9pt;
+    font-weight: 500;
+    line-height: 1.3;
+    color: #58423A;
+    letter-spacing: -0.1px;
+    max-width: 60mm;
+  }
+  .tagline .o { color: #A93702; font-weight: 700; }
+
+  .front .footer-rail {
+    position: absolute;
+    bottom: 4mm;
+    left: 5.5mm;
+    right: 5.5mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4mm;
+    font-size: 5.5pt;
+    font-weight: 700;
+    color: #58423A;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .front .footer-rail .left { white-space: nowrap; }
+  .front .footer-rail .right { white-space: nowrap; }
+  .front .footer-rail .left::before {
+    content: "";
+    display: inline-block;
+    width: 1.2mm; height: 1.2mm;
+    border-radius: 999px;
+    background: #F26B38;
+    margin-right: 1.5mm;
+    vertical-align: middle;
+  }
+
+  /* ─── BACK ─── */
+  .back .who {
+    margin-top: 2.5mm;
+  }
+  .name {
+    font-size: 16pt;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    line-height: 1.05;
+    color: #201A18;
+    margin: 0 0 0.5mm;
+  }
+  .title {
+    font-size: 9pt;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    color: #F26B38;
+    margin: 0;
+  }
+
+  .contact-block {
+    position: absolute;
+    left: 5.5mm;
+    right: 5.5mm;
+    bottom: 5mm;
+    border-top: 0.3mm solid rgba(32,26,24,0.12);
+    padding-top: 2.2mm;
+  }
+  .contact-list {
+    font-size: 7pt;
+    line-height: 1.5;
+    color: #201A18;
+    font-weight: 500;
+  }
+  .contact-list .row {
+    display: flex;
+    align-items: baseline;
+    gap: 1.5mm;
+    white-space: nowrap;
+  }
+  .contact-list .label {
+    font-size: 5.5pt;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: #A93702;
+    width: 9.5mm;
+    flex-shrink: 0;
+  }
+  .contact-list .value { color: #201A18; }
+  .contact-list .value.mail { color: #A93702; font-weight: 700; }
+
+  .back-mark {
+    position: absolute;
+    bottom: 4mm;
+    right: 5.5mm;
+    font-size: 5.5pt;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: #F26B38;
+  }
+  .back-mark::before {
+    content: "";
+    display: inline-block;
+    width: 1.2mm; height: 1.2mm;
+    border-radius: 999px;
+    background: #F26B38;
+    margin-right: 1.5mm;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+
+<!-- ─────────────────── FRONT ─────────────────── -->
+<section class="card front">
+  <div class="top">
+    <span class="logo" aria-hidden="true">
+      <img src="data:image/png;base64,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" alt="" />
+    </span>
+    <span class="role-tag">
+      <span>Singapore</span>
+      <span class="dot"> · </span>
+      <span>2026</span>
+    </span>
+  </div>
+
+  <div class="center">
+    <div class="wordmark">Munchly.</div>
+    <p class="tagline">
+      Your kitchen. <span class="o">Your business.</span>
+    </p>
+  </div>
+
+  <div class="footer-rail">
+    <span class="left">A marketplace for home kitchens</span>
+    <span class="right">munchly.sg</span>
+  </div>
+</section>
+
+<!-- ─────────────────── BACK ─────────────────── -->
+<section class="card back">
+  <div class="top">
+    <span class="logo" aria-hidden="true">
+      <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAtKADAAQAAAABAAAAtAAAAABW1ZZ5AAANNElEQVR4Ae2dW2ycRxXHz268zt2Xpqg0St4a1CRSH1DTCspFakvUByIQFVK4lEspQgLaJhEXAVIwkQBxUZoWikAq4dJykRCoKH1oS1MJSEFtKh4qlVSkb4kCLXVtb25O7Owy/3HWuGuvfWZ3dma/mf95sb0735xzfufv2fm+/Wa+0qs719SFRgKJECgnkgfTIAFLgIKmEJIiQEEnVU4mQ0FTA0kRoKCTKieToaCpgaQIUNBJlZPJUNDUQFIEKOikyslkKGhqICkCFHRS5WQyFDQ1kBQBCjqpcjIZCpoaSIoABZ1UOZkMBU0NJEWAgk6qnEyGgqYGkiJAQSdVTiZDQVMDSRGgoJMqJ5OhoKmBpAhQ0EmVk8lQ0NRAUgQo6KTKyWQoaGogKQIUdFLlZDIUNDWQFAEKOqlyMhkKmhpIigAFnVQ5mUwfEfglUB6+Wob3HVZ1Orb3FqmN/VvVlo10BChoHSd9q2V9Ur5yo669aUvzS4BTDr882VtkAhR05ALQvV8CFLRfnuwtMgEKOnIB6N4vAQraL0/2FpkABR25AHTvlwAF7Zcne4tMgIKOXAC690uAgvbLk71FJkBBRy4A3fslQEH75cneIhOgoCMXgO79EqCg/fJkb5EJUNCRC0D3fglQ0H55srfIBCjoyAWge78EKGi/PNlbZAIUdOQC0L1fAhS0X57sLTIBCjpyAejeLwEK2i9P9haZAAUduQB075dA1oIurRqQ8tBVfolG7A25IKecLVtBl1aslqGRJ2Vgz29EUtgfw+SAXJATcsvVshR0afWQDOx+RPo2bpXKpm0y9LXHpLxuQ2E1gNiRA3JBTsgNOeZo2Qm6tHKtDI/8Sfqvu3W23pXNN8ngroelVFk++1pRfkHMiB05NAy5IUfkmptlJWgUeGDXL2XZhmvn1bnvmutl8CuPSvmK9fPe69UXECtiRuzNhhyRa26izkbQ+Age3vf0G0bmZhFUNr/DiMB8XBdgDooYEStibmV2pDY55zT9yELQtvj3/GzBkblZDJiHDn7xd+bqx5ub3+qZvxEbYkSsS5kdqU3uRfgnXSoXzfvJb3+Jy1g488fJktYqW95prhj8Sia+c7vUz45rD5tpd2laaq+d0B1j2rqaPaE1sVU23aA+FCP1kNnid3xku9TPVdXHFbFh+oLuXyn1yXPOtYFgBvf8Wqr3f1xq1f+qj8d+z6N3b1G3d2lYHniTDNz7CycxN/oHgxJYJC7o5KcctfFXZPwb22Xq2DON2qp/2pH6C78VCCm2WTGbWBCTqyF3MACL1C15QdsCmo/26oN3yfTLzzvXEyM1RsWYJ1Z2mtHmyIyckbu0Mb1xhtUDB+QhaAO6NnpSxvfdZkbqI87Y7Uh990GR8jLnYzs+wPgcML7bG5mP2JyRey6WjaBR0PrUBan+8FMydfyoU30xhz536H7TQc3pOC+NjU/4dpnHwy9yRK7IOSfLStAobO31UzLxrR0y9c+/qupcPzMmZw7ukakX/2wEXVcd47WR8QnfiAGxaAy5IUfkmptlJ2gUuD55Vqo/uNOMYs8tWu/a6VGZOHCHXHjuj4u2C/EmYkAsiGkxQ07IDTnmaFkKGoWujf/HXmduNVJDOGcO7jYj+V/ijMzNasRIbWJBTK1EbUdmc+0cueVq2QoaBceXJrjO3DxS46Mdr1949tHeEHNDnUbUiAmxNU8/7MiM112/CGr0ncjPrAWNGuJkq/r9nbNzavx9+qF7emdkbhba5ZEaMTZOFDEyI4fG382H5PR36dWdayKc6fQeYnut11wewxUFewLYQYi416L/rbdJ5dq3S9/6TVJas872Vj8zKtOnjsvUS3+Ti/94vOOpQWXru2XVjntn5syZj8yNclHQDRL4ievMuDRnRkFXwzd5/dt2yIq33S59b7lxyXurcTlt+l/PyuTffy8Xjx5qb3QtlURK5kO2dsk13GTbU9AeSrvcCHntZ340s54PAnMx8w+E+ytO/+SzcsEIm9YZAQq6A34YlVd94Euy4uZPmBF5RQc9mQ+FqUmZfPrncu4P321vtO7IezoHU9Ad1BKrRfqvu6WDHuYfevGFwzLx7ffPf4OvqAg4fj6q+ky+EUbmbogZ4PAPYpeC9cAdfkUsJAXdRtUwzfA9Ms8NA33DB82dAAXtyAwngJgzd9vgA75obgQoaAdemGrYqxkdngBqXOIkE77gk6YnQEHrWdnrzCG32oIvXNum6QlEX1NYHr463lZcWNBq1gBqDV+a2C8ytAd02s5c04bPycNmcYHSisRTmZJTs+iCHjarkctXbnQK2ldjrM7WLmjF19n4BjC0wSd8a++gKwrPbnHklENJFvdmxNgqDD7hm6YjQEHrONkbjZRNvTfDTU40HQEKWsfJ3jWnbOq9Ge7Yo+kIUNA6TrO3gCqbe23WuP3Ua6eJdkZBJ1rYXNOioJWVx835sSym71g5t+uXglaSw0qTWBbTd6yc2/VLQSvJYdlULIvpO1bO7fqloJXksAYwxi5E8AnfNB2B6N8Uju01N8jHegqVwwaG+KYOawArW9+lI+upFXxqvyWEy6Lw9IRnXjfRBe1yL8W86AO/gAWtlS3mERCu6wbbjdOsN4RPFysST5e8tG055dCSMu2wOjvkhuHwBZ80PQEKWs/KLl7F6mwsaO22wQd8cfMYN9IUtBsvu9UAVmd32+CD2xq4U6ag3ZnZrQawOrtbhr6xnQHNnQAF7c7MTgOw1UA3RN3YxoBTjTYKYw6hoNvjZo86/eCn5fwTP/Yyp8acGX2hT1r7BLjRTPvsZo/kVmCzKKL/QkHPLQE3a5xLo5C/U9CXy8btdAup33lBU9AGCfa+sE9oNQ+1xMkYHtBjn6vSxra68wh34wWzje7yG94na+7cb2O3G56b3ft5IsmTwhkxz3lCq91M5q4HzFfc5p4N7L/ca2ZiQmxrTYyNTWh66Ym3sXFlfZWj1RNaS2uG7Yi9/EazC2gviRojs4nJPtnWxDjXeuGJt3PjifV7toLGXheDX8bNRgs/O7u8dp35SL+vd0bqyyMzYkJsCxlyQU7ILVfLUtClFatnHjdsnuO9mEE4g7setvPVxdqFeA9zZsTSSsyNGOxIbZ4VgxxztOwEXb5ivQx+9VDLkblZBJh+4OQLD+iJMv3AyGx8IwbEojE7UpsckWtulpWgsQvRwOd/KpVN25zqjJMvPG0q2H3Qc6Mz917Dd+MEcO5bi/2OHJFrjN2eFour2+9lI+jyug0ytPdxqWw2N+g7mr0sZh43HOVpU+YJV/Yxzspnk89NDbkiZ+Sei+UhaLPEa+BzD0nfNdc717UXntDa6om3mmSQM3KPtsxNE6THNskLujx0lQx9/UkzMt/kjK2XntCKL03mPvHWJRnkDgZgkbpFX1PYbcD1i+fNGf8qZzcYmSf2f9j52dnYnxlb2moMC1pd1gBC1IjJXm5c4gpNs38wAIvULX1Bm3V540Y4A7sfMQ/6uVVVz8acua0HwZvpjXq/6zZWu9vpx/6PzFx2bHENvTnJiy88JdX7Pir1ybPNbyX3d/JTDlQMhaw+8Em5dPKlJQs4dfyoTHzvg05bByzZqecG2NYAMSLWpQw5I/ccxAwWWQgaiWJkG9t7s1ll8hT+XNCmjh2R6oFijGT2n9TEiphbGXJFzm190rTqtMdfz0bQqEP9/Gkj2I8tOFJPv/y8fYJr7fVTPV6y/4eHWLEUDLE3mx2ZTa7IOSfLStAoLAo8NvKeN4zUU8eekYkDd0TZ6qtTsWGrMMSOHBpmR2aTY25iRv7ZCRpJ2xMrc5I0feJFOw8d/+Z7pTZ6Em8V0hA7csCcGjnZE0AzxcrRkr/K0aqomIOOj2yXUv9KEYc97lr1F/11k0N1/4fspblcTgAXYp6toAEDW22F3NproQL4fK02/orP7grZV5ZTjkJWikGrCFDQKkxsVBQCFHRRKsU4VQQoaBUmNioKAQq6KJVinCoCFLQKExsVhQAFXZRKMU4VAQpahYmNikKAgi5KpRinigAFrcLERkUhQEEXpVKMU0WAglZhYqOiEKCgi1IpxqkiQEGrMLFRUQhQ0EWpFONUEaCgVZjYqCgEKOiiVIpxqghQ0CpMbFQUAhR0USrFOFUEKGgVJjYqCgEKuiiVYpwqAhS0ChMbFYVA1tsYdKVIZn+M2msndF2nsB+ILtNgrfgk2WCo6SgEAU45QlCmj2AEKOhgqOkoBAEKOgRl+ghGgIIOhpqOQhCgoENQpo9gBCjoYKjpKAQBCjoEZfoIRoCCDoaajkIQoKBDUKaPYAQo6GCo6SgEAQo6BGX6CEaAgg6Gmo5CEKCgQ1Cmj2AEKOhgqOkoBAEKOgRl+ghGgIIOhpqOQhCgoENQpo9gBCjoYKjpKAQBCjoEZfoIRoCCDoaajkIQoKBDUKaPYAQo6GCo6SgEAQo6BGX6CEaAgg6Gmo5CEKCgQ1Cmj2AEKOhgqOkoBAEKOgRl+ghGgIIOhpqOQhCgoENQpo9gBCjoYKjpKAQBCjoEZfoIRuB/h0D2e2U4tMIAAAAASUVORK5CYII=" alt="" />
+    </span>
+    <span class="role-tag">
+      <span>Founder</span>
+      <span class="dot"> · </span>
+      <span>Munchly</span>
+    </span>
+  </div>
+
+  <div class="who">
+    <h1 class="name">Basil Boh</h1>
+    <p class="title">Founder</p>
+  </div>
+
+  <div class="contact-block">
+    <div class="contact-list">
+      <div class="row">
+        <span class="label">Email</span>
+        <span class="value mail">basil.boh001@gmail.com</span>
+      </div>
+      <div class="row">
+        <span class="label">Mobile</span>
+        <span class="value">+65 9224 0889 &nbsp;·&nbsp; WhatsApp / Telegram</span>
+      </div>
+      <div class="row">
+        <span class="label">Web</span>
+        <span class="value">munchly.sg</span>
+      </div>
+    </div>
+  </div>
+  <div class="back-mark">MUNCHLY</div>
+</section>
+
+</body>
+</html>

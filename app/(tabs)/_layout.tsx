@@ -10,22 +10,22 @@ export default function TabLayout() {
     <NativeTabs iconColor={{ default: ui.textMuted, selected: ui.accent }}>
       <NativeTabs.Trigger name="(marketplace)">
         <Label>Marketplace</Label>
-        <Icon sf="house.fill" />
+        <Icon sf={{ default: 'house', selected: 'house.fill' }} />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="sell">
         <Label>Sell</Label>
-        <Icon sf="camera.fill" />
+        <Icon sf={{ default: 'camera', selected: 'camera.fill' }} />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="location">
         <Label>Location</Label>
-        <Icon sf="location.fill" />
+        <Icon sf={{ default: 'location', selected: 'location.fill' }} />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="(profile)">
         <Label>Profile</Label>
-        <Icon sf="person.crop.circle.fill" />
+        <Icon sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }} />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

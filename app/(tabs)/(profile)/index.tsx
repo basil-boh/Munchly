@@ -23,8 +23,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AuthForm } from '@/components/AuthForm';
 import { ConfigBanner } from '@/components/ConfigBanner';
-import { GoogleColorLogo } from '@/components/icons/GoogleColorLogo';
 import { AppTextInput, PrimaryButton, Screen } from '@/components/ui';
 import { ui } from '@/components/ui/theme';
 import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
@@ -74,9 +74,12 @@ const p = {
 /** Same hero band as marketplace header (`marketplace/index.tsx`). */
 const PROFILE_HERO_GRADIENT = [ui.marketHeroFrom, ui.marketHeroTo] as const;
 /** Screen + scroll — same surface as shortcuts / activity card (`marketLightBg`). */
-const PROFILE_PAGE_BG = ui.marketLightBg;
+const PROFILE_PAGE_BG = ui.brandCream;
 /** Full-bleed behind scroll: cream at top → solid white for lower half (tab bar / home indicator strip). */
 const PROFILE_SHELL_GRADIENT = [ui.marketHeroFrom, ui.marketLightBg, ui.marketLightBg] as const;
+/** Guest auth — peachy welcome gradient, mirrors `app/login.tsx`. */
+const GUEST_PAGE_TOP = '#FFE2D5';
+const GUEST_PAGE_BOT = ui.brandCream;
 
 function ProfileShell({ children }: { children: React.ReactNode }) {
   return (
@@ -109,7 +112,7 @@ function avatarInitials(email: string | undefined, displayName: string | null): 
 export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, configured, signOut, signIn, signUp, signInWithGoogle, signInWithApple, deleteAccount } = useAuth();
+  const { user, configured, signOut, deleteAccount } = useAuth();
   const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null);
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -120,13 +123,6 @@ export default function ProfileScreen() {
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [pastOrderCount, setPastOrderCount] = useState<number | null>(null);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
-  const [googleBusy, setGoogleBusy] = useState(false);
-  const [appleBusy, setAppleBusy] = useState(false);
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
-  const [authName, setAuthName] = useState('');
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
-  const [authFormBusy, setAuthFormBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
   const refreshProfile = useCallback(async () => {
@@ -256,48 +252,6 @@ export default function ProfileScreen() {
     router.push('/family');
   }
 
-  async function handleGoogle() {
-    setGoogleBusy(true);
-    try {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const { error } = await signInWithGoogle();
-      if (error) {
-        toast.error({ title: 'Google sign-in failed', message: error.message });
-      }
-    } finally {
-      setGoogleBusy(false);
-    }
-  }
-
-  async function handleApple() {
-    setAppleBusy(true);
-    try {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const { error } = await signInWithApple();
-      if (error) {
-        toast.error({ title: 'Apple sign-in failed', message: error.message });
-      }
-    } finally {
-      setAppleBusy(false);
-    }
-  }
-
-  async function onEmailAuthSubmit() {
-    setAuthFormBusy(true);
-    try {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const { error } =
-        authMode === 'signin'
-          ? await signIn(authEmail.trim(), authPassword)
-          : await signUp(authEmail.trim(), authPassword, authName.trim() || undefined);
-      if (error) {
-        toast.error({ title: 'Could not continue', message: error.message });
-      }
-    } finally {
-      setAuthFormBusy(false);
-    }
-  }
-
   async function performAccountDeletion() {
     if (deleteBusy) return;
     setDeleteBusy(true);
@@ -343,8 +297,6 @@ export default function ProfileScreen() {
   }
 
   const scrollBottomPad = tabScrollContentPaddingBottom(insets);
-  const socialDisabled = googleBusy || appleBusy || authFormBusy;
-  const formDisabled = authFormBusy || googleBusy || appleBusy;
 
   if (!configured) {
     return (
@@ -360,115 +312,30 @@ export default function ProfileScreen() {
 
   if (!user) {
     return (
-      <Screen variant="market" safeAreaEdges={[]} bg={PROFILE_PAGE_BG}>
-        <ProfileShell>
-          <KeyboardAvoidingView
-            style={styles.guestKeyboardAvoid}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView
-              style={styles.guestScroll}
-              contentContainerStyle={[
-                styles.guestScrollContent,
-                {
-                  paddingTop: Math.max(insets.top, 16),
-                  paddingBottom: tabScrollContentPaddingBottom(insets),
-                },
-              ]}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}>
-            <Text style={styles.guestBrandMark}>Munchly</Text>
-            <Text style={styles.guestTagline}>
-              Turn your passion into a curated business
-            </Text>
-
-            <View style={styles.authCard}>
-              <VStack space="md">
-                <GSText fontSize="$2xl" fontWeight="$bold" color={ui.text}>
-                  {authMode === 'signin' ? 'Welcome back' : 'Create account'}
-                </GSText>
-                {authMode === 'signup' ? (
-                  <AppTextInput
-                    label="Display name"
-                    placeholder="Your name"
-                    autoCapitalize="words"
-                    value={authName}
-                    onChangeText={setAuthName}
-                    editable={!formDisabled}
-                  />
-                ) : null}
-                <AppTextInput
-                  label="Email"
-                  placeholder="you@example.com"
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  value={authEmail}
-                  onChangeText={setAuthEmail}
-                  editable={!formDisabled}
-                />
-                <AppTextInput
-                  label="Password"
-                  placeholder="••••••••"
-                  secureTextEntry
-                  value={authPassword}
-                  onChangeText={setAuthPassword}
-                  editable={!formDisabled}
-                />
-                <PrimaryButton
-                  onPress={() => void onEmailAuthSubmit()}
-                  loading={authFormBusy}
-                  isDisabled={formDisabled}
-                  borderRadius="$full"
-                  size="md"
-                  minHeight={52}
-                  py="$3.5"
-                  px="$6">
-                  {authMode === 'signin' ? 'Sign in' : 'Sign up'}
-                </PrimaryButton>
-                <Pressable
-                  onPress={() => setAuthMode((m) => (m === 'signin' ? 'signup' : 'signin'))}
-                  disabled={formDisabled}
-                  accessibilityRole="button"
-                  hitSlop={10}
-                  style={({ pressed }) => [styles.authModeLinkWrap, pressed && styles.authModeLinkPressed]}>
-                  <Text style={styles.authModeLinkText}>
-                    {authMode === 'signin' ? 'Need an account? Sign up' : 'Have an account? Sign in'}
-                  </Text>
-                </Pressable>
-              </VStack>
-            </View>
-
-            <VStack space="md" marginTop="$4">
-              <Pressable
-                style={({ pressed }) => [styles.googleBtn, pressed && styles.googleBtnPressed]}
-                onPress={() => void handleGoogle()}
-                disabled={socialDisabled}
-                accessibilityRole="button"
-                accessibilityLabel="Continue with Google">
-                {googleBusy ? (
-                  <ActivityIndicator size="small" color={p.ink} />
-                ) : (
-                  <GoogleColorLogo size={22} />
-                )}
-                <Text style={styles.googleBtnText}>Continue with Google</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [styles.appleBtn, pressed && styles.appleBtnPressed]}
-                onPress={() => void handleApple()}
-                disabled={socialDisabled}
-                accessibilityRole="button"
-                accessibilityLabel="Continue with Apple">
-                {appleBusy ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Ionicons name="logo-apple" size={22} color="#FFFFFF" />
-                )}
-                <Text style={styles.appleBtnText}>Continue with Apple</Text>
-              </Pressable>
-            </VStack>
-            </ScrollView>
-          </KeyboardAvoidingView>
-        </ProfileShell>
-      </Screen>
+      <View style={styles.guestRoot}>
+        <LinearGradient
+          colors={[GUEST_PAGE_TOP, GUEST_PAGE_BOT]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        <KeyboardAvoidingView
+          style={styles.guestKeyboardAvoid}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            style={styles.guestScroll}
+            contentContainerStyle={[
+              styles.guestScrollContent,
+              {
+                paddingTop: Math.max(insets.top, 16),
+                paddingBottom: tabScrollContentPaddingBottom(insets),
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            <AuthForm />
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
     );
   }
 
@@ -1125,26 +992,26 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   guestBrandMark: {
-    fontSize: 42,
-    lineHeight: 46,
-    fontWeight: '800',
-    letterSpacing: -1.2,
-    color: p.orange,
+    width: 132,
+    height: 132,
   },
   guestTagline: {
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 15,
+    lineHeight: 22,
     fontWeight: '400',
     color: p.body,
-    marginTop: 12,
-    marginBottom: 8,
-    maxWidth: 360,
+    marginTop: 6,
+    textAlign: 'center',
+    maxWidth: 320,
   },
   avatarLoading: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  guestRoot: {
+    flex: 1,
   },
   guestKeyboardAvoid: {
     flex: 1,
@@ -1156,28 +1023,44 @@ const styles = StyleSheet.create({
   },
   guestScrollContent: {
     paddingHorizontal: 24,
+    flexGrow: 1,
+    justifyContent: 'center',
   },
-  authCard: {
-    backgroundColor: ui.surface,
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: ui.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.06,
-        shadowRadius: 4,
-      },
-      android: { elevation: 2 },
-      default: {},
-    }),
+  guestHero: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  guestHeadline: {
+    fontSize: 24,
+    lineHeight: 28,
+    fontWeight: '800',
+    color: p.ink,
+    marginTop: 12,
+    textAlign: 'center',
+    letterSpacing: -0.4,
   },
   authModeLinkWrap: {
     alignSelf: 'center',
     paddingVertical: 6,
-    marginTop: 2,
+    marginTop: 4,
+  },
+  orDivider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginVertical: 20,
+  },
+  orDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: 'rgba(32, 26, 24, 0.08)',
+  },
+  orDividerText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: p.body,
+    textTransform: 'uppercase',
+    letterSpacing: 1.5,
   },
   authModeLinkPressed: {
     opacity: 0.65,

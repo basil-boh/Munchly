@@ -22,7 +22,7 @@ import { useCart, type CartItem } from '@/contexts/CartContext';
 const INK = '#201A18';
 const BODY = '#58423A';
 const ACCENT = '#A93702';
-const CARD_BORDER = 'rgba(32, 26, 24, 0.08)';
+const CARD_BORDER = 'rgba(32, 26, 24, 0.14)';
 const THUMB_BG = '#F3F2F0';
 
 /** Full-bleed behind scroll — same shell as profile (`profile/index.tsx`): cream → white. */
@@ -133,49 +133,60 @@ function CartItemRow({
         <View style={[styles.itemThumb, styles.itemThumbPlaceholder]} />
       )}
       <View style={styles.itemBody}>
-        <Text style={styles.itemTitle} numberOfLines={2}>
-          {item.title}
-        </Text>
+        <View style={styles.itemTopLine}>
+          <Text style={styles.itemTitle} numberOfLines={2}>
+            {item.title}
+          </Text>
+          <Pressable
+            onPress={onRemove}
+            accessibilityRole="button"
+            accessibilityLabel="Remove item"
+            hitSlop={10}
+            style={({ pressed }) => [styles.removeBtn, pressed && { opacity: 0.55 }]}>
+            <Ionicons name="close" size={18} color={ui.textMuted} />
+          </Pressable>
+        </View>
         <Text style={styles.itemUnitPrice}>
           {formatSgd(item.priceCents)} each
         </Text>
-        <View style={styles.itemActions}>
+        <View style={styles.itemFooter}>
           <QuantityControl
             quantity={item.quantity}
             onIncrease={onIncrease}
             onDecrease={onDecrease}
           />
-          <Pressable
-            onPress={onRemove}
-            accessibilityRole="button"
-            accessibilityLabel="Remove item"
-            hitSlop={8}
-            style={styles.removeBtn}>
-            <Ionicons name="trash-outline" size={17} color={ui.danger} />
-          </Pressable>
+          <Text style={styles.lineTotal}>{formatSgd(lineTotal)}</Text>
         </View>
       </View>
-      <Text style={styles.lineTotal}>{formatSgd(lineTotal)}</Text>
     </View>
   );
 }
 
-function CheckoutCta({ onPress, itemCount }: { onPress: () => void; itemCount: number }) {
+function CheckoutCta({
+  onPress,
+  itemCount,
+  totalCents,
+}: {
+  onPress: () => void;
+  itemCount: number;
+  totalCents: number;
+}) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Checkout"
+      accessibilityLabel={`Checkout — ${formatSgd(totalCents)}`}
       style={({ pressed }) => [styles.ctaOuter, pressed && styles.ctaOuterPressed]}>
       <View style={styles.ctaInner}>
         <View style={styles.ctaTextBlock}>
           <Text style={styles.ctaTitle}>Checkout</Text>
           <Text style={styles.ctaCaption}>
-            {itemCount} {itemCount === 1 ? 'item' : 'items'} — delivery & payment next
+            {itemCount} {itemCount === 1 ? 'item' : 'items'}
           </Text>
         </View>
-        <View style={styles.ctaIconBadge}>
-          <Ionicons name="bag-check-outline" size={22} color="#FFFFFF" />
+        <View style={styles.ctaTotalBlock}>
+          <Text style={styles.ctaTotal}>{formatSgd(totalCents)}</Text>
+          <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
         </View>
       </View>
     </Pressable>
@@ -272,37 +283,24 @@ export default function CartScreen() {
             ]}
             showsVerticalScrollIndicator={false}>
             {items.length === 0 ? (
-              <>
-                <View style={styles.introBlock}>
-                  <Text style={styles.subtitle}>
-                    Add something from the marketplace to get started.
+              <View style={styles.emptyCard}>
+                <View style={styles.emptyHero}>
+                  <Ionicons name="cart-outline" size={40} color={ui.brandEmberRed} />
+                  <Text style={styles.emptyTitle}>Your cart is empty</Text>
+                  <Text style={styles.emptySub}>
+                    Browse local makers and tap Add to cart on a listing you love.
                   </Text>
                 </View>
-                <View style={styles.emptyCard}>
-                  <View style={styles.emptyHero}>
-                    <Ionicons name="cart-outline" size={40} color={ui.listingAccent} />
-                    <Text style={styles.emptyTitle}>Your cart is empty</Text>
-                    <Text style={styles.emptySub}>
-                      Browse local makers and tap Add to cart on a listing you love.
-                    </Text>
-                  </View>
-                  <Pressable
-                    style={styles.secondaryBtn}
-                    onPress={() => router.replace('/(tabs)/(marketplace)' as const)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Browse marketplace">
-                    <Text style={styles.secondaryBtnText}>Browse marketplace</Text>
-                  </Pressable>
-                </View>
-              </>
+                <Pressable
+                  style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.85 }]}
+                  onPress={() => router.replace('/(tabs)/(marketplace)' as const)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Browse marketplace">
+                  <Text style={styles.secondaryBtnText}>Browse marketplace</Text>
+                </Pressable>
+              </View>
             ) : (
               <>
-                <View style={styles.introBlock}>
-                  <Text style={styles.subtitle}>
-                    Review your items, then continue to delivery and payment.
-                  </Text>
-                </View>
-
                 {sellerGroups.map((group) => (
                   <View key={group.sellerId} style={styles.summaryCard}>
                     {hasMultipleSellers && (
@@ -336,25 +334,35 @@ export default function CartScreen() {
                   </View>
                 ))}
 
-                <View style={styles.totalCard}>
-                  <View style={styles.subtotalRow}>
-                    <Text style={styles.subtotalLabel}>Cart total</Text>
-                    <Text style={styles.subtotalValue}>{formatSgd(totalCents)}</Text>
+                <View style={styles.summaryBlock}>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Subtotal</Text>
+                    <Text style={styles.summaryValue}>{formatSgd(totalCents)}</Text>
                   </View>
-                  <Text style={styles.hint}>
-                    Shipping, taxes, and payment are on the next step.
-                  </Text>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Shipping &amp; fees</Text>
+                    <Text style={styles.summaryValueMuted}>Calculated at checkout</Text>
+                  </View>
+                  <View style={styles.summaryDivider} />
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.totalLabel}>Total</Text>
+                    <Text style={styles.totalValue}>{formatSgd(totalCents)}</Text>
+                  </View>
                   {hasMultipleSellers && (
                     <View style={styles.noteBox}>
-                      <Ionicons name="information-circle-outline" size={18} color={ui.listingAccent} />
+                      <Ionicons name="information-circle-outline" size={16} color={ui.brandEmberRed} />
                       <Text style={styles.noteText}>
-                        Items from different sellers will be processed as separate orders.
+                        Items from different sellers are processed as separate orders.
                       </Text>
                     </View>
                   )}
                 </View>
 
-                <CheckoutCta onPress={goToCheckout} itemCount={itemCount} />
+                <CheckoutCta
+                  onPress={goToCheckout}
+                  itemCount={itemCount}
+                  totalCents={totalCents}
+                />
               </>
             )}
           </ScrollView>
@@ -428,27 +436,14 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     width: '100%',
   },
-  introBlock: { marginBottom: 2 },
-  subtitle: { fontSize: 15, lineHeight: 22, fontWeight: '400', color: BODY, maxWidth: 420 },
-
   // ── Seller group card ──
   summaryCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 18,
-    gap: 18,
+    borderRadius: 16,
+    padding: 16,
+    gap: 16,
     borderWidth: 1,
     borderColor: CARD_BORDER,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#201A18',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: { elevation: 2 },
-      default: {},
-    }),
   },
   sellerHeader: {
     flexDirection: 'row',
@@ -460,16 +455,18 @@ const styles = StyleSheet.create({
     borderBottomColor: ui.border,
   },
   sellerHeaderText: {
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: '700',
     color: INK,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
 
   // ── Cart item row ──
   itemRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 14,
     alignItems: 'flex-start',
   },
   itemRowDivider: {
@@ -479,8 +476,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   itemThumb: {
-    width: 72,
-    height: 72,
+    width: 80,
+    height: 80,
     borderRadius: 12,
     backgroundColor: THUMB_BG,
   },
@@ -489,32 +486,42 @@ const styles = StyleSheet.create({
     borderColor: ui.border,
   },
   itemBody: { flex: 1, minWidth: 0, gap: 4 },
-  itemTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: INK },
+  itemTopLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  itemTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: INK,
+  },
   itemUnitPrice: { fontSize: 13, lineHeight: 18, color: BODY },
-  itemActions: {
+  itemFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 4,
+    marginTop: 8,
   },
   lineTotal: {
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 20,
     fontWeight: '800',
-    color: ui.listingPrice,
-    marginTop: 2,
-    minWidth: 72,
+    color: INK,
+    minWidth: 64,
     textAlign: 'right',
+    letterSpacing: -0.2,
   },
   removeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: ui.surface2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: ui.border,
+    width: 28,
+    height: 28,
     justifyContent: 'center',
     alignItems: 'center',
+    marginTop: -4,
+    marginRight: -4,
   },
 
   // ── Quantity control ──
@@ -524,25 +531,24 @@ const styles = StyleSheet.create({
     gap: 0,
     borderRadius: 10,
     overflow: 'hidden',
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: ui.border,
+    backgroundColor: '#FFFFFF',
   },
   qtyBtn: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
   },
   qtyBtnPressed: { backgroundColor: ui.surface2 },
   qtyValue: {
-    minWidth: 32,
+    minWidth: 28,
     textAlign: 'center',
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '700',
     color: INK,
-    backgroundColor: ui.surface,
-    paddingVertical: 7,
+    paddingVertical: 6,
   },
 
   // ── Group subtotal ──
@@ -555,56 +561,54 @@ const styles = StyleSheet.create({
     borderTopColor: ui.border,
   },
   groupSubtotalLabel: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '600',
     color: BODY,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   groupSubtotalValue: {
-    fontSize: 14,
+    fontSize: 15,
     lineHeight: 20,
     fontWeight: '800',
-    color: ui.listingPrice,
+    color: INK,
   },
 
-  // ── Cart total ──
-  totalCard: {
+  // ── Order summary breakdown ──
+  summaryBlock: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: 16,
     padding: 18,
     gap: 12,
     borderWidth: 1,
     borderColor: CARD_BORDER,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#201A18',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 12,
-      },
-      android: { elevation: 2 },
-      default: {},
-    }),
   },
-  subtotalRow: {
+  summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'baseline',
   },
-  subtotalLabel: { fontSize: 17, lineHeight: 24, fontWeight: '700', color: INK },
-  subtotalValue: { fontSize: 20, lineHeight: 26, fontWeight: '800', color: ui.listingPrice },
-  hint: { fontSize: 13, lineHeight: 19, color: BODY, opacity: 0.95 },
+  summaryLabel: { fontSize: 14, lineHeight: 20, fontWeight: '500', color: BODY },
+  summaryValue: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: INK },
+  summaryValueMuted: { fontSize: 13, lineHeight: 20, fontWeight: '500', color: BODY },
+  summaryDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: ui.border,
+    marginVertical: 2,
+  },
+  totalLabel: { fontSize: 17, lineHeight: 24, fontWeight: '800', color: INK, letterSpacing: -0.2 },
+  totalValue: { fontSize: 22, lineHeight: 26, fontWeight: '800', color: INK, letterSpacing: -0.4 },
   noteBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    padding: 14,
-    backgroundColor: ui.surface2,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: ui.border,
+    padding: 12,
+    backgroundColor: ui.brandPeachMist,
+    borderRadius: 10,
+    marginTop: 4,
   },
-  noteText: { flex: 1, fontSize: 12, lineHeight: 20, color: BODY },
+  noteText: { flex: 1, fontSize: 12, lineHeight: 18, color: ui.brandEmberRed, fontWeight: '600' },
 
   // ── Checkout CTA ──
   ctaOuter: {
@@ -613,48 +617,49 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...Platform.select({
       ios: {
-        shadowColor: ui.listingCta,
+        shadowColor: ui.accent,
         shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.28,
-        shadowRadius: 16,
+        shadowOpacity: 0.24,
+        shadowRadius: 14,
       },
       android: { elevation: 6 },
     }),
   },
   ctaOuterPressed: { opacity: 0.94, transform: [{ scale: 0.985 }] },
   ctaInner: {
-    backgroundColor: ui.listingCta,
+    backgroundColor: ui.accent,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 16,
-    paddingLeft: 20,
-    paddingRight: 14,
-    minHeight: 72,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    paddingHorizontal: 20,
+    minHeight: 60,
   },
   ctaTextBlock: { flex: 1, minWidth: 0, paddingRight: 12, gap: 2 },
   ctaTitle: {
-    fontSize: 19,
-    lineHeight: 26,
+    fontSize: 17,
+    lineHeight: 22,
     fontWeight: '800',
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
     color: '#FFFFFF',
   },
   ctaCaption: {
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.88)',
+    color: 'rgba(255, 255, 255, 0.82)',
   },
-  ctaIconBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  ctaTotalBlock: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 10,
+  },
+  ctaTotal: {
+    fontSize: 18,
+    lineHeight: 22,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
   },
 
   // ── Empty state ──
