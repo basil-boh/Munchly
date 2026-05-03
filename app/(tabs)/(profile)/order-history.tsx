@@ -198,22 +198,16 @@ export default function OrderHistoryScreen() {
           style={styles.scroll}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 40) }]}
           showsVerticalScrollIndicator={false}>
-        <View style={styles.topSection}>
-          <Text style={styles.pageIntro}>
-            Completed, picked up, and cancelled orders from your account.
-          </Text>
-        </View>
-
         {loading ? (
           <View style={styles.loadingWrap} accessibilityLabel="Loading orders">
             <ActivityIndicator size="large" color={ORANGE} />
           </View>
         ) : orders.length === 0 ? (
-          <View style={styles.emptyWrap}>
-            <View style={styles.emptyIconCircle}>
-              <Ionicons name="receipt-outline" size={36} color={RUST} />
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIconTile}>
+              <Ionicons name="receipt-outline" size={44} color={ORANGE} />
             </View>
-            <Text style={styles.emptyTitle}>
+            <Text style={styles.emptyHeading}>
               {!user?.id ? 'No orders to show' : 'No past orders yet'}
             </Text>
             <Text style={styles.emptyBody}>
@@ -222,12 +216,16 @@ export default function OrderHistoryScreen() {
                 : 'When an order is completed, picked up, or cancelled, it will show here.'}
             </Text>
             <Pressable
-              style={({ pressed }) => [styles.btnPrimary, pressed && { opacity: 0.92 }]}
+              style={({ pressed }) => [
+                styles.emptyCta,
+                pressed && { opacity: 0.92, transform: [{ scale: 0.985 }] },
+              ]}
               onPress={goMarketplace}
               accessibilityRole="button"
               accessibilityLabel="Browse marketplace">
-              <Ionicons name="storefront-outline" size={16} color="#FFFFFF" />
-              <Text style={styles.btnPrimaryText}>Browse marketplace</Text>
+              <Ionicons name="storefront-outline" size={18} color="#FFFFFF" />
+              <Text style={styles.emptyCtaText}>Browse marketplace</Text>
+              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" style={{ marginLeft: 4 }} />
             </Pressable>
           </View>
         ) : (
@@ -249,62 +247,68 @@ export default function OrderHistoryScreen() {
 
               return (
                 <View key={o.id} style={styles.orderCard}>
-                  <View style={styles.sellerStrip}>
+                  {/* Header: seller + status pill */}
+                  <View style={styles.orderHeader}>
                     <SellerAvatar uri={o.seller?.avatar_url} />
-                    <View style={styles.sellerTextCol}>
-                      <Text style={styles.sellerHeadline} numberOfLines={2}>
+                    <View style={styles.orderHeaderText}>
+                      <Text style={styles.orderStoreName} numberOfLines={1}>
                         {storeNameOnly(o)}
+                      </Text>
+                      <Text style={styles.orderHeaderMeta} numberOfLines={1}>
+                        {dateStr}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.statusPill,
+                        isCancelled && styles.statusPillCancelled,
+                        !isCancelled && isSuccess && styles.statusPillSuccess,
+                        !isCancelled && !isSuccess && styles.statusPillMuted,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.statusPillText,
+                          isCancelled && styles.statusPillTextCancelled,
+                          !isCancelled && isSuccess && styles.statusPillTextSuccess,
+                          !isCancelled && !isSuccess && styles.statusPillTextMuted,
+                        ]}>
+                        {statusLabelText(o.status)}
                       </Text>
                     </View>
                   </View>
-                  <View style={styles.orderCardMain}>
+
+                  {/* Body: thumbnail + product info */}
+                  <View style={styles.orderBody}>
                     <View style={styles.orderThumbWrap}>
                       <OrderThumb order={o} />
                     </View>
-                    <View style={styles.orderCardBody}>
-                      <View style={styles.orderCardTopRow}>
-                        <View
-                          style={[
-                            styles.statusPill,
-                            isCancelled && styles.statusPillCancelled,
-                            !isCancelled && isSuccess && styles.statusPillSuccess,
-                            !isCancelled && !isSuccess && styles.statusPillMuted,
-                          ]}>
-                          <Text
-                            style={[
-                              styles.statusPillText,
-                              isCancelled && styles.statusPillTextCancelled,
-                              !isCancelled && isSuccess && styles.statusPillTextSuccess,
-                              !isCancelled && !isSuccess && styles.statusPillTextMuted,
-                            ]}>
-                            {statusLabelText(o.status)}
-                          </Text>
-                        </View>
-                        <View style={styles.priceColumn}>
-                          <Text style={styles.priceHint}>Total</Text>
-                          <Text style={styles.priceMain}>{formatSgd(o.total_cents)}</Text>
-                        </View>
-                      </View>
+                    <View style={styles.orderContent}>
                       <Text style={styles.productTitle} numberOfLines={2}>
                         {orderCardTitle(o)}
                       </Text>
                       <Text style={styles.productSummary} numberOfLines={2}>
                         {summary}
                       </Text>
-                      <Text style={styles.metaLine} numberOfLines={2}>
-                        {metaParts.join(' · ')}
+                      <Text style={styles.metaLine} numberOfLines={1}>
+                        {[formatTransactionId(o.order_number), deliveryLabel(o.delivery_method)].join(' · ')}
                       </Text>
                     </View>
                   </View>
-                  <View style={styles.orderCardFooter}>
+
+                  {/* Footer: total + reorder link */}
+                  <View style={styles.orderFooter}>
+                    <View style={styles.totalCol}>
+                      <Text style={styles.totalLabel}>Total</Text>
+                      <Text style={styles.totalValue}>{formatSgd(o.total_cents)}</Text>
+                    </View>
                     <Pressable
-                      style={({ pressed }) => [styles.orderCardCta, pressed && { opacity: 0.88 }]}
+                      style={({ pressed }) => [styles.reorderLink, pressed && { opacity: 0.55 }]}
                       onPress={() => (firstListingId ? goListing(firstListingId) : goMarketplace())}
                       accessibilityRole="button"
-                      accessibilityLabel="Reorder">
-                      <Ionicons name="bag-handle-outline" size={16} color={ORANGE} />
-                      <Text style={styles.orderCardCtaText}>Reorder</Text>
-                      <Ionicons name="chevron-forward" size={16} color={ORANGE} />
+                      accessibilityLabel="Reorder"
+                      hitSlop={8}>
+                      <Text style={styles.reorderLinkText}>Reorder</Text>
+                      <Ionicons name="arrow-forward" size={16} color={ui.accent} />
                     </Pressable>
                   </View>
                 </View>
@@ -380,24 +384,13 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 24,
   },
-  topSection: {
-    marginBottom: 4,
-  },
-  pageIntro: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontWeight: '400',
-    color: BODY,
-    maxWidth: 420,
-  },
   sectionLabel: {
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: '700',
+    fontWeight: '800',
     letterSpacing: 0.6,
     textTransform: 'uppercase',
-    color: BODY,
-    opacity: 0.85,
+    color: ui.brandBody,
   },
   loadingWrap: {
     width: '100%',
@@ -405,263 +398,223 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyWrap: {
+  emptyState: {
     width: '100%',
-    gap: 14,
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingHorizontal: 24,
+    paddingVertical: 32,
+    gap: 12,
   },
-  emptyIconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 28,
-    backgroundColor: 'rgba(169, 55, 2, 0.1)',
+  emptyIconTile: {
+    width: 96,
+    height: 96,
+    borderRadius: 24,
+    backgroundColor: ui.brandPeachMist,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+    marginBottom: 12,
   },
-  emptyTitle: {
-    fontSize: 20,
+  emptyHeading: {
+    fontSize: 22,
     lineHeight: 28,
-    fontWeight: '700',
-    color: INK,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    color: ui.brandInk,
     textAlign: 'center',
   },
   emptyBody: {
-    fontSize: 14,
+    fontSize: 15,
     lineHeight: 22,
     fontWeight: '400',
-    color: BODY,
-    maxWidth: 340,
+    color: ui.brandBody,
     textAlign: 'center',
+    maxWidth: 300,
+    marginBottom: 16,
+  },
+  emptyCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    minHeight: 52,
+    paddingHorizontal: 24,
+    borderRadius: 14,
+    backgroundColor: ui.accent,
+    shadowColor: ui.accent,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  emptyCtaText: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
   orderStack: {
     gap: 12,
     width: '100%',
   },
   orderCard: {
-    flexDirection: 'column',
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(32, 26, 24, 0.08)',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#201A18',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.055,
-        shadowRadius: 12,
-      },
-      android: { elevation: 2 },
-      default: {},
-    }),
+    borderColor: 'rgba(32, 26, 24, 0.14)',
   },
-  sellerStrip: {
+
+  // ── Header strip (avatar + store + status) ──
+  orderHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingBottom: 12,
-    marginBottom: 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(32, 26, 24, 0.08)',
+    gap: 10,
+  },
+  orderHeaderText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  orderStoreName: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '800',
+    color: ui.brandInk,
+    letterSpacing: -0.2,
+  },
+  orderHeaderMeta: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500',
+    color: ui.brandBody,
+    marginTop: 1,
   },
   sellerAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: BENTO_BG,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: ui.brandPeachMist,
     overflow: 'hidden',
   },
   sellerAvatarPlaceholder: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(224, 192, 181, 0.5)',
   },
-  sellerTextCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  sellerHeadline: {
-    fontSize: 16,
-    lineHeight: 21,
-    fontWeight: '700',
-    color: INK,
-    letterSpacing: -0.2,
-  },
-  orderCardMain: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 14,
-    marginTop: 12,
-  },
-  orderThumbWrap: {
-    width: 114,
-    height: 114,
-    borderRadius: 24,
-    padding: 3,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#F7F4F2',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(32, 26, 24, 0.08)',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#201A18',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.04,
-        shadowRadius: 3,
-      },
-      default: {},
-    }),
-  },
-  orderThumb: {
-    width: 108,
-    height: 108,
-    borderRadius: 20,
-    backgroundColor: BENTO_BG,
-    overflow: 'hidden',
-  },
-  orderThumbPlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  orderCardBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 5,
-  },
-  orderCardTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  priceColumn: {
-    alignItems: 'flex-end',
-    flexShrink: 0,
-  },
-  priceHint: {
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: '600',
-    letterSpacing: 0.45,
-    textTransform: 'uppercase',
-    color: BODY,
-    opacity: 0.62,
-    marginBottom: 1,
-  },
+
+  // ── Status pill ──
   statusPill: {
-    paddingVertical: 5,
+    paddingVertical: 4,
     paddingHorizontal: 10,
-    borderRadius: 8,
+    borderRadius: 9999,
     alignSelf: 'flex-start',
   },
-  statusPillSuccess: {
-    backgroundColor: SUCCESS_BG,
-  },
-  statusPillCancelled: {
-    backgroundColor: 'rgba(120, 113, 108, 0.12)',
-  },
-  statusPillMuted: {
-    backgroundColor: CARD_SOFT,
-  },
+  statusPillSuccess: { backgroundColor: SUCCESS_BG },
+  statusPillCancelled: { backgroundColor: 'rgba(120, 113, 108, 0.14)' },
+  statusPillMuted: { backgroundColor: ui.brandPeachMist },
   statusPillText: {
     fontSize: 11,
     lineHeight: 14,
     fontWeight: '800',
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
     textTransform: 'uppercase',
   },
-  statusPillTextSuccess: {
-    color: SUCCESS,
+  statusPillTextSuccess: { color: SUCCESS },
+  statusPillTextCancelled: { color: CANCELLED_BADGE },
+  statusPillTextMuted: { color: ui.brandEmberRed },
+
+  // ── Body (thumb + content) ──
+  orderBody: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginTop: 12,
   },
-  statusPillTextCancelled: {
-    color: CANCELLED_BADGE,
+  orderThumbWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    backgroundColor: BENTO_BG,
+    overflow: 'hidden',
   },
-  statusPillTextMuted: {
-    color: RUST,
+  orderThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  orderThumbPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: '100%',
+  },
+  orderContent: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   productTitle: {
-    fontSize: 17,
-    lineHeight: 22,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '700',
-    color: INK,
-    letterSpacing: -0.25,
+    color: ui.brandInk,
+    letterSpacing: -0.2,
   },
   productSummary: {
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '400',
-    color: BODY,
-    opacity: 0.95,
+    color: ui.brandBody,
   },
   metaLine: {
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '500',
-    color: BODY,
-    opacity: 0.88,
-    marginTop: 3,
+    color: ui.brandBody,
+    opacity: 0.85,
+    marginTop: 4,
   },
-  priceMain: {
+
+  // ── Footer (total + reorder) ──
+  orderFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(32, 26, 24, 0.10)',
+  },
+  totalCol: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  totalLabel: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: ui.brandBody,
+  },
+  totalValue: {
     fontSize: 17,
     lineHeight: 22,
     fontWeight: '800',
-    color: INK,
-    letterSpacing: -0.35,
+    color: ui.brandInk,
+    letterSpacing: -0.3,
   },
-  orderCardFooter: {
-    marginTop: 12,
-    paddingTop: 12,
-    alignItems: 'center',
-    alignSelf: 'stretch',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(32, 26, 24, 0.08)',
-  },
-  orderCardCta: {
+  reorderLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 28,
-    minWidth: 200,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: 'rgba(242, 107, 56, 0.38)',
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    gap: 6,
+    paddingVertical: 4,
+    paddingLeft: 10,
   },
-  orderCardCtaText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '700',
-    color: ORANGE,
-  },
-  btnPrimary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: ORANGE,
-    paddingVertical: 12,
-    paddingHorizontal: 32,
-    borderRadius: 8,
-    ...Platform.select({
-      ios: {
-        shadowColor: RUST,
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.1,
-        shadowRadius: 15,
-      },
-      android: { elevation: 3 },
-    }),
-  },
-  btnPrimaryText: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    color: '#FFFFFF',
+  reorderLinkText: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '800',
+    color: ui.accent,
+    letterSpacing: -0.1,
   },
 });

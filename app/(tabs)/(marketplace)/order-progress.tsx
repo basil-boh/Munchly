@@ -17,7 +17,6 @@ import {
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OrderProgressEmptyIllustration } from '@/components/icons/OrderProgressEmptyIllustration';
 import { Screen } from '@/components/ui/Screen';
 import { ui } from '@/components/ui/theme';
 import { UnreadBadge } from '@/components/ui/UnreadBadge';
@@ -52,7 +51,6 @@ const MUTED = '#78716C';
 const GLASS_BACK_SIZE = 44;
 const GLASS_BACK_RADIUS = GLASS_BACK_SIZE / 2;
 
-const ILLUSTRATION_SIZE = 326;
 
 const RECENT_FETCH_LIMIT = 20;
 
@@ -610,41 +608,24 @@ export default function OrderProgressScreen() {
             <Text style={styles.loadingText}>Loading your orders…</Text>
           </View>
         ) : showEmpty ? (
-          <>
-            <View style={styles.illustrationSection}>
-              <OrderProgressEmptyIllustration size={ILLUSTRATION_SIZE} />
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIconTile}>
+              <Ionicons name="basket-outline" size={44} color={PRIMARY_CTA} />
             </View>
-
-            <View style={styles.emptyPanel}>
-              <View style={styles.typographyBlock}>
-                <Text style={styles.heading}>No orders yet</Text>
-                <Text style={styles.subtitle}>
-                  When you order from a home cook, preparation and pickup updates show up here.
-                </Text>
-              </View>
-
-              <View style={styles.ctaBlock}>
-                <Pressable
-                  onPress={() => router.replace('/(tabs)/(marketplace)' as const)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Browse marketplace"
-                  style={({ pressed }) => [styles.primaryBtnWrap, pressed && { opacity: 0.92 }]}>
-                  <View style={styles.primaryBtn}>
-                    <Ionicons name="storefront-outline" size={20} color="#FFFFFF" style={styles.primaryBtnIcon} />
-                    <Text style={styles.primaryBtnText}>Browse marketplace</Text>
-                  </View>
-                </Pressable>
-                <Pressable
-                  onPress={() => router.push('/(tabs)/(profile)/order-history' as const)}
-                  accessibilityRole="button"
-                  accessibilityLabel="View past orders"
-                  style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.88 }]}>
-                  <Ionicons name="time-outline" size={18} color={ACCENT} />
-                  <Text style={styles.secondaryBtnText}>Order history</Text>
-                </Pressable>
-              </View>
-            </View>
-          </>
+            <Text style={styles.emptyHeading}>No orders yet</Text>
+            <Text style={styles.emptyBody}>
+              When you order from a home cook, preparation and pickup updates show up here.
+            </Text>
+            <Pressable
+              onPress={() => router.replace('/(tabs)/(marketplace)' as const)}
+              accessibilityRole="button"
+              accessibilityLabel="Browse marketplace"
+              style={({ pressed }) => [styles.emptyCta, pressed && { opacity: 0.92, transform: [{ scale: 0.985 }] }]}>
+              <Ionicons name="storefront-outline" size={18} color="#FFFFFF" />
+              <Text style={styles.emptyCtaText}>Browse marketplace</Text>
+              <Ionicons name="arrow-forward" size={18} color="#FFFFFF" style={{ marginLeft: 4 }} />
+            </Pressable>
+          </View>
         ) : (
           <>
             <Text style={styles.recentHeading}>
@@ -758,7 +739,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   scrollContentEmpty: {
-    justifyContent: 'flex-start',
+    justifyContent: 'center',
   },
   loadingBlock: {
     paddingVertical: 48,
@@ -1244,103 +1225,58 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
   },
-  illustrationSection: {
-    width: '100%',
-    maxWidth: 384,
-    alignSelf: 'center',
+  emptyState: {
     alignItems: 'center',
-    paddingVertical: 16,
-    paddingBottom: 24,
-  },
-  emptyPanel: {
-    width: '100%',
-    maxWidth: 360,
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.78)',
-    borderRadius: 20,
-    paddingHorizontal: 22,
-    paddingTop: 28,
-    paddingBottom: 28,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(169, 55, 2, 0.1)',
-    shadowColor: '#201A18',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 16,
-    elevation: 2,
-  },
-  typographyBlock: {
-    alignItems: 'center',
-    gap: 14,
-    paddingHorizontal: 4,
-    marginBottom: 4,
-  },
-  heading: {
-    fontSize: 30,
-    lineHeight: 38,
-    fontWeight: '700',
-    letterSpacing: -0.75,
-    color: TITLE,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: 16,
-    lineHeight: 26,
-    fontWeight: '500',
-    color: BODY,
-    textAlign: 'center',
-    opacity: 0.8,
-    maxWidth: 320,
-  },
-  ctaBlock: {
-    paddingTop: 24,
-    width: '100%',
+    paddingHorizontal: 24,
+    paddingVertical: 48,
     gap: 12,
   },
-  primaryBtnWrap: {
-    borderRadius: 14,
-    overflow: 'hidden',
-    shadowColor: ACCENT,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    elevation: 4,
+  emptyIconTile: {
+    width: 96,
+    height: 96,
+    borderRadius: 24,
+    backgroundColor: ui.brandPeachMist,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
   },
-  primaryBtn: {
+  emptyHeading: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    color: ui.brandInk,
+    textAlign: 'center',
+  },
+  emptyBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '400',
+    color: ui.brandBody,
+    textAlign: 'center',
+    maxWidth: 300,
+    marginBottom: 16,
+  },
+  emptyCta: {
     flexDirection: 'row',
-    backgroundColor: PRIMARY_CTA,
-    paddingVertical: 16,
-    paddingHorizontal: 28,
-    minHeight: 56,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-  },
-  primaryBtnIcon: {
-    marginTop: 1,
-  },
-  primaryBtnText: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  secondaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
     minHeight: 52,
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
     borderRadius: 14,
-    borderWidth: 2,
-    borderColor: 'rgba(169, 55, 2, 0.35)',
-    backgroundColor: 'rgba(255, 255, 255, 0.65)',
+    backgroundColor: ui.accent,
+    shadowColor: ui.accent,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 4,
   },
-  secondaryBtnText: {
+  emptyCtaText: {
     fontSize: 15,
-    lineHeight: 22,
-    fontWeight: '700',
-    color: ACCENT,
+    lineHeight: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
 });
