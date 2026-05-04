@@ -473,47 +473,31 @@ export default function StoreScreen() {
           </View>
         ) : null}
 
-        {/* Private dining */}
+        {/* Reserve CTA — minimal entry to the dedicated reservation flow */}
         {store.private_dining_enabled && !isOwnStore ? (
           <View style={s.privateDiningSection}>
-            <View style={s.privateDiningCard}>
-              <View style={s.privateDiningHeader}>
-                <View style={s.privateDiningIcon}>
-                  <Ionicons name="wine-outline" size={22} color={ui.accent} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.privateDiningTitle}>Private dining</Text>
-                  <Text style={s.privateDiningSub}>
-                    {store.private_dining_min_party_size != null && store.private_dining_max_party_size != null
-                      ? `Parties of ${store.private_dining_min_party_size}–${store.private_dining_max_party_size}`
-                      : store.private_dining_min_party_size != null
-                        ? `Min party of ${store.private_dining_min_party_size}`
-                        : store.private_dining_max_party_size != null
-                          ? `Up to ${store.private_dining_max_party_size} guests`
-                          : 'Bookable for special occasions'}
-                  </Text>
-                </View>
-              </View>
-              {store.private_dining_description ? (
-                <Text style={s.privateDiningBody}>{store.private_dining_description}</Text>
-              ) : null}
-              <Pressable
-                onPress={() => {
-                  if (!user) {
-                    Alert.alert('Sign in required', 'Sign in to make a reservation.', [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Sign in', onPress: () => router.push('/login') },
-                    ]);
-                    return;
-                  }
-                  router.push(`/reserve/${store.id}` as never);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Reserve private dining"
-                style={({ pressed }) => [s.privateDiningCta, pressed && { opacity: 0.9 }]}>
-                <Text style={s.privateDiningCtaText}>Reserve a date</Text>
-                <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
-              </Pressable>
+            <Pressable
+              onPress={() => {
+                if (!user) {
+                  Alert.alert('Sign in required', 'Sign in to make a reservation.', [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Sign in', onPress: () => router.push('/login') },
+                  ]);
+                  return;
+                }
+                router.push(`/reserve/${store.id}` as never);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Make a reservation"
+              style={({ pressed }) => [s.privateDiningCta, pressed && s.privateDiningCtaPressed]}>
+              <Ionicons name="calendar-outline" size={16} color="#FFFFFF" />
+              <Text style={s.privateDiningCtaText}>Make a reservation</Text>
+            </Pressable>
+            <View style={s.privateDiningTrustRow}>
+              <Ionicons name="shield-checkmark-outline" size={12} color={ui.textMuted} />
+              <Text style={s.privateDiningTrust}>
+                Free to book · host confirms within 24 hours
+              </Text>
             </View>
           </View>
         ) : null}
@@ -787,59 +771,44 @@ const s = StyleSheet.create({
   },
   privateDiningSection: {
     paddingHorizontal: 20,
-    paddingTop: 20,
-  },
-  privateDiningCard: {
-    borderRadius: 18,
-    backgroundColor: ui.brandSand,
-    borderWidth: 1,
-    borderColor: 'rgba(234, 88, 12, 0.18)',
-    padding: 16,
-    gap: 10,
-  },
-  privateDiningHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  privateDiningIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  privateDiningTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: ui.text,
-    letterSpacing: -0.2,
-  },
-  privateDiningSub: {
-    marginTop: 2,
-    fontSize: 13,
-    color: ui.textMuted,
-  },
-  privateDiningBody: {
-    fontSize: 14,
-    color: ui.listingBody,
-    lineHeight: 20,
+    paddingTop: 24,
   },
   privateDiningCta: {
-    marginTop: 4,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    height: 44,
+    gap: 8,
+    height: 52,
     borderRadius: 12,
-    backgroundColor: ui.accent,
+    backgroundColor: '#1C1917',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  privateDiningCtaPressed: {
+    backgroundColor: '#000000',
+    transform: [{ scale: 0.99 }],
   },
   privateDiningCtaText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  privateDiningTrustRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    marginTop: 10,
+  },
+  privateDiningTrust: {
+    fontSize: 11,
+    color: ui.textMuted,
+    fontWeight: '500',
+    letterSpacing: 0.1,
   },
   productsSection: {
     paddingHorizontal: 16,
