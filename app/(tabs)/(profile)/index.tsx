@@ -443,6 +443,17 @@ export default function ProfileScreen() {
               />
               <View style={styles.groupRowDivider} />
               <NavRow
+                icon="wine-outline"
+                iconColor={p.orange}
+                title="My reservations"
+                subtitle="Private dining bookings"
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  router.push('/reservations' as never);
+                }}
+              />
+              <View style={styles.groupRowDivider} />
+              <NavRow
                 icon="calendar-outline"
                 iconColor={p.orange}
                 title="Meal planner"

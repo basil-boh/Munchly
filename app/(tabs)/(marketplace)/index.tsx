@@ -847,6 +847,12 @@ function StoreCard({
         ) : (
           <LinearGradient colors={[ui.marketHeroFrom, ui.surface2]} style={StyleSheet.absoluteFillObject} />
         )}
+        {store.private_dining_enabled ? (
+          <View style={styles.storeCardBadge}>
+            <Ionicons name="wine-outline" size={11} color="#FFFFFF" />
+            <Text style={styles.storeCardBadgeText}>Private dining</Text>
+          </View>
+        ) : null}
       </View>
       <View style={styles.storeCardBody}>
         <View style={styles.storeCardNameRow}>
@@ -1087,6 +1093,24 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 16 / 6,
     backgroundColor: ui.surface2,
+  },
+  storeCardBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(20, 12, 8, 0.78)',
+  },
+  storeCardBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
   },
   storeCardBody: {
     padding: 12,

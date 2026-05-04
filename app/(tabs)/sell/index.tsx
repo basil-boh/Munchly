@@ -1456,6 +1456,33 @@ export default function SellScreen() {
                 <Ionicons name="create-outline" size={15} color={sell.primary} />
               </Pressable>
             </View>
+
+            <Pressable
+              onPress={() => router.push('/sell/private-dining' as never)}
+              accessibilityRole="button"
+              accessibilityLabel="Manage private dining"
+              style={({ pressed }) => [styles.privateDiningRow, pressed && { opacity: 0.92 }]}>
+              <View style={styles.privateDiningIconWrap}>
+                <Ionicons name="wine-outline" size={20} color={sell.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <View style={styles.privateDiningTitleRow}>
+                  <GSText style={styles.privateDiningTitle}>Private dining</GSText>
+                  {myStore.private_dining_enabled ? (
+                    <View style={styles.privateDiningLivePill}>
+                      <View style={styles.privateDiningLiveDot} />
+                      <GSText style={styles.privateDiningLiveText}>LIVE</GSText>
+                    </View>
+                  ) : null}
+                </View>
+                <GSText style={styles.privateDiningSub}>
+                  {myStore.private_dining_enabled
+                    ? 'Reservations enabled — manage availability and bookings.'
+                    : 'Offer your space for special occasions. Tap to set up.'}
+                </GSText>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={sell.muted} />
+            </Pressable>
           </>
         ) : null}
 
@@ -3286,6 +3313,64 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: sell.primary,
+  },
+  privateDiningRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    marginTop: -16,
+    marginBottom: 24,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: sell.border,
+    borderRadius: 16,
+    alignSelf: 'stretch',
+  },
+  privateDiningIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: 'rgba(242, 107, 56, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  privateDiningTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  privateDiningTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: sell.headline,
+  },
+  privateDiningSub: {
+    marginTop: 2,
+    fontSize: 12,
+    color: sell.muted,
+    lineHeight: 16,
+  },
+  privateDiningLivePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(21, 128, 61, 0.12)',
+  },
+  privateDiningLiveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#15803D',
+  },
+  privateDiningLiveText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    color: '#15803D',
   },
   stripeCard: {
     padding: 18,

@@ -18,6 +18,9 @@ import type {
   OrderItem,
   OrderStatus,
   PickupSlot,
+  PrivateDiningReservation,
+  PrivateDiningReservationStatus,
+  PrivateDiningSlot,
   Review,
   SavedListing,
   Store,
@@ -2305,4 +2308,245 @@ export async function submitReport(input: {
     reason: reason.slice(0, 2000),
   });
   if (error) throw error;
+}
+
+// ─── Private dining ──────────────────────────────────
+
+export type PrivateDiningSettingsInput = {
+  enabled: boolean;
+  description: string | null;
+  min_party_size: number | null;
+  max_party_size: number | null;
+  min_lead_hours: number;
+  max_advance_days: number;
+};
+
+/** Update the store-level private dining configuration. */
+export async function updateStorePrivateDiningSettings(
+  storeId: string,
+  input: PrivateDiningSettingsInput,
+): Promise<Store> {
+  const { data, error } = await supabase
+    .from('stores')
+    .update({
+      private_dining_enabled: input.enabled,
+      private_dining_description: input.description,
+      private_dining_min_party_size: input.min_party_size,
+      private_dining_max_party_size: input.max_party_size,
+      private_dining_min_lead_hours: input.min_lead_hours,
+      private_dining_max_advance_days: input.max_advance_days,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', storeId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Store;
+}
+
+/** All weekly windows the store offers, ordered by day then start time. */
+export async function fetchPrivateDiningSlots(storeId: string): Promise<PrivateDiningSlot[]> {
+  const { data, error } = await supabase
+    .from('store_private_dining_slots')
+    .select('*')
+    .eq('store_id', storeId)
+    .order('day_of_week', { ascending: true })
+    .order('start_time', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as PrivateDiningSlot[];
+}
+
+/**
+ * Batch-create one or more availability windows. Each input row must be
+ * either recurring (`day_of_week`) or one-off (`specific_date`) — never both.
+ * Returns the inserted rows in the order Postgres returns them.
+ */
+export async function createPrivateDiningSlots(
+  store_id: string,
+  rows: Array<{
+    day_of_week?: number | null;
+    specific_date?: string | null;
+    start_time: string;
+    end_time: string;
+    capacity: number;
+  }>,
+): Promise<PrivateDiningSlot[]> {
+  if (rows.length === 0) return [];
+  const payload = rows.map((r) => ({
+    store_id,
+    day_of_week: r.day_of_week ?? null,
+    specific_date: r.specific_date ?? null,
+    start_time: r.start_time,
+    end_time: r.end_time,
+    capacity: r.capacity,
+  }));
+  const { data, error } = await supabase
+    .from('store_private_dining_slots')
+    .insert(payload)
+    .select('*');
+  if (error) throw error;
+  return (data ?? []) as PrivateDiningSlot[];
+}
+
+export async function deletePrivateDiningSlot(slotId: string): Promise<void> {
+  const { error } = await supabase
+    .from('store_private_dining_slots')
+    .delete()
+    .eq('id', slotId);
+  if (error) throw error;
+}
+
+/**
+ * Reservations within a date range that count against capacity (pending /
+ * confirmed). Used by the booking screen to compute remaining slots.
+ */
+export async function fetchPrivateDiningCapacityUsage(input: {
+  store_id: string;
+  from_date: string;
+  to_date: string;
+}): Promise<Array<{ reservation_date: string; start_time: string; end_time: string }>> {
+  const { data, error } = await supabase
+    .from('private_dining_reservations')
+    .select('reservation_date, start_time, end_time')
+    .eq('store_id', input.store_id)
+    .gte('reservation_date', input.from_date)
+    .lte('reservation_date', input.to_date)
+    .in('status', ['pending', 'confirmed']);
+  if (error) throw error;
+  return (data ?? []) as Array<{ reservation_date: string; start_time: string; end_time: string }>;
+}
+
+export async function createPrivateDiningReservation(input: {
+  store_id: string;
+  customer_id: string;
+  reservation_date: string;
+  start_time: string;
+  end_time: string;
+  party_size: number;
+  occasion: string | null;
+  special_requests: string | null;
+  contact_name: string;
+  contact_phone: string;
+}): Promise<PrivateDiningReservation> {
+  const { data, error } = await supabase
+    .from('private_dining_reservations')
+    .insert({
+      store_id: input.store_id,
+      customer_id: input.customer_id,
+      reservation_date: input.reservation_date,
+      start_time: input.start_time,
+      end_time: input.end_time,
+      party_size: input.party_size,
+      occasion: input.occasion,
+      special_requests: input.special_requests,
+      contact_name: input.contact_name,
+      contact_phone: input.contact_phone,
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as PrivateDiningReservation;
+}
+
+export async function fetchMyPrivateDiningReservations(
+  customerId: string,
+): Promise<PrivateDiningReservation[]> {
+  const { data, error } = await supabase
+    .from('private_dining_reservations')
+    .select(`
+      *,
+      store:stores!private_dining_reservations_store_id_fkey (
+        id,
+        name,
+        image_url,
+        location,
+        phone
+      )
+    `)
+    .eq('customer_id', customerId)
+    .order('reservation_date', { ascending: false })
+    .order('start_time', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => {
+    const r = row as Record<string, unknown>;
+    const storeRaw = r.store;
+    let store: PrivateDiningReservation['store'] = null;
+    if (storeRaw && typeof storeRaw === 'object') {
+      const s = Array.isArray(storeRaw) ? storeRaw[0] : storeRaw;
+      if (s && typeof s === 'object') {
+        const so = s as Record<string, unknown>;
+        store = {
+          id: String(so.id ?? ''),
+          name: typeof so.name === 'string' ? so.name : '',
+          image_url: typeof so.image_url === 'string' ? so.image_url : null,
+          location: typeof so.location === 'string' ? so.location : null,
+          phone: typeof so.phone === 'string' ? so.phone : null,
+        };
+      }
+    }
+    return { ...(row as PrivateDiningReservation), store };
+  });
+}
+
+export async function fetchStorePrivateDiningReservations(
+  storeId: string,
+): Promise<PrivateDiningReservation[]> {
+  const { data, error } = await supabase
+    .from('private_dining_reservations')
+    .select(`
+      *,
+      customer:profiles!private_dining_reservations_customer_id_fkey (
+        display_name,
+        avatar_url,
+        username
+      )
+    `)
+    .eq('store_id', storeId)
+    .order('reservation_date', { ascending: false })
+    .order('start_time', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => {
+    const r = row as Record<string, unknown>;
+    const cRaw = r.customer;
+    let customer: PrivateDiningReservation['customer'] = null;
+    if (cRaw && typeof cRaw === 'object') {
+      const c = Array.isArray(cRaw) ? cRaw[0] : cRaw;
+      if (c && typeof c === 'object') {
+        const co = c as Record<string, unknown>;
+        customer = {
+          display_name: typeof co.display_name === 'string' ? co.display_name : null,
+          avatar_url: typeof co.avatar_url === 'string' ? co.avatar_url : null,
+          username: typeof co.username === 'string' ? co.username : null,
+        };
+      }
+    }
+    return { ...(row as PrivateDiningReservation), customer };
+  });
+}
+
+/**
+ * Update the status of a reservation. RLS already gates this — owner can
+ * confirm/decline/cancel/complete; customer can only cancel their own.
+ *
+ * The `decline_reason` column doubles as the host's note for a 'cancelled'
+ * outcome (e.g. owner cancelling a confirmed booking) so the buyer can see
+ * why their booking was called off.
+ */
+export async function updatePrivateDiningReservationStatus(input: {
+  reservation_id: string;
+  status: PrivateDiningReservationStatus;
+  decline_reason?: string | null;
+}): Promise<PrivateDiningReservation> {
+  const patch: Record<string, unknown> = { status: input.status };
+  if (input.status === 'declined' || input.status === 'cancelled') {
+    patch.decline_reason = input.decline_reason?.trim() || null;
+  }
+  const { data, error } = await supabase
+    .from('private_dining_reservations')
+    .update(patch)
+    .eq('id', input.reservation_id)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as PrivateDiningReservation;
 }

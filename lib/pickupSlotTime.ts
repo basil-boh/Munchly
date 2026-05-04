@@ -99,3 +99,26 @@ export function formatPickupTimeRange(start?: string | null, end?: string | null
   if (s && e) return `${s} – ${e}`;
   return s || e || '';
 }
+
+/**
+ * Combine a YYYY-MM-DD calendar date with an HH:MM[:SS] time-of-day into the
+ * SG-time epoch (ms). Used for booking guards (lead time, "has end passed?").
+ *
+ * Postgres `time` columns serialize as "HH:MM:SS" while UI inputs use "HH:MM";
+ * we normalize so callers don't need to care.
+ */
+export function combineSgInstant(date: string, hhmm: string): number {
+  const trimmed = hhmm.trim();
+  const time = /^\d{2}:\d{2}$/.test(trimmed) ? `${trimmed}:00` : trimmed;
+  return new Date(`${date}T${time}+08:00`).getTime();
+}
+
+/**
+ * Day-of-week (0 = Sun … 6 = Sat) for a YYYY-MM-DD calendar date. Treats the
+ * input as a pure calendar date (UTC anchor) so DST / timezone offsets cannot
+ * shift the answer by a day.
+ */
+export function dayOfWeekSg(yyyymmdd: string): number {
+  const [y, m, d] = yyyymmdd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
