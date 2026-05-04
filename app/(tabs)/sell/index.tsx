@@ -1,3 +1,5 @@
+import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
+
 import { TimeModalPicker } from '@/components/TimeModalPicker';
 import { Ionicons } from '@expo/vector-icons';
 import { Box, Text as GSText, ScrollView, VStack } from '@gluestack-ui/themed';
@@ -305,6 +307,21 @@ export default function SellScreen() {
   const [storePhone, setStorePhone] = useState('');
 
   const [editStoreModal, setEditStoreModal] = useState(false);
+  /**
+   * Two-phase close so the slide-down exit animation has time to play before
+   * the underlying RN Modal unmounts. Setting `editSheetClosing` removes the
+   * Animated.View(s) from the tree, which fires reanimated's `exiting` anim;
+   * the timeout below then unmounts the Modal once the animation completes.
+   */
+  const [editSheetClosing, setEditSheetClosing] = useState(false);
+  const closeEditStoreSheet = useCallback(() => {
+    if (editSheetClosing) return; // ignore double-tap during animation
+    setEditSheetClosing(true);
+    setTimeout(() => {
+      setEditStoreModal(false);
+      setEditSheetClosing(false);
+    }, 220); // matches the 200ms slide-out plus a small buffer
+  }, [editSheetClosing]);
   const [editStoreName, setEditStoreName] = useState('');
   const [editStoreDescription, setEditStoreDescription] = useState('');
   const [editLocationText, setEditLocationText] = useState('');
@@ -668,7 +685,7 @@ export default function SellScreen() {
         phone: editStorePhone.trim(),
       });
       setMyStore(updated);
-      setEditStoreModal(false);
+      closeEditStoreSheet();
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
       toast.error({ title: 'Could not update store', message: e instanceof Error ? e.message : 'Try again.' });
@@ -924,54 +941,116 @@ export default function SellScreen() {
         </View>
       </Modal>
 
-      <Modal visible={editStoreModal} transparent animationType="fade" onRequestClose={() => setEditStoreModal(false)}>
-        <View style={styles.modalRoot}>
-          <Pressable style={styles.modalBackdrop} onPress={() => setEditStoreModal(false)} accessibilityLabel="Close" />
-          <KeyboardAvoidingView
-            style={styles.editStoreModalKeyboardAvoid}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
-            <View
-              style={[
-                styles.editStoreModalLayer,
-                { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 8) },
-              ]}
-              pointerEvents="box-none">
-            <RNScrollView
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-              style={styles.editStoreModalScrollView}
-              showsVerticalScrollIndicator={false}
-              nestedScrollEnabled
-              contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
-              contentContainerStyle={styles.editStoreModalScroll}>
-              <View style={styles.modalCard}>
-                <GSText style={styles.modalTitle}>Edit store</GSText>
-                <View style={styles.fieldBlock}>
-                  <FieldLabel>Store Name</FieldLabel>
-                  <TextInput
-                    value={editStoreName}
-                    onChangeText={setEditStoreName}
-                    placeholder="e.g. The Flourish Studio"
-                    placeholderTextColor={sell.placeholder}
-                    style={styles.textInput}
-                  />
+      <Modal
+        visible={editStoreModal}
+        transparent
+        animationType="none"
+        onRequestClose={closeEditStoreSheet}
+        statusBarTranslucent>
+        <View style={styles.editSheetRoot}>
+          {!editSheetClosing ? (
+            <>
+              <Animated.View
+                entering={FadeIn.duration(200)}
+                exiting={FadeOut.duration(220)}
+                style={styles.editSheetBackdrop}>
+                <Pressable
+                  style={StyleSheet.absoluteFill}
+                  onPress={closeEditStoreSheet}
+                  accessibilityLabel="Close"
+                />
+              </Animated.View>
+              <KeyboardAvoidingView
+                pointerEvents="box-none"
+                style={styles.editSheetKAV}
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}>
+                <Animated.View
+                  // Snappy but slightly overdamped: damping ratio ≈ 1.1, so it
+                  // arrives quickly without overshooting the bottom edge.
+                  entering={SlideInDown.springify().damping(22).stiffness(220).mass(0.5)}
+                  exiting={SlideOutDown.duration(200)}
+                  style={[
+                    styles.editSheetCard,
+                    // Push the Save button right against the screen edge.
+                    // Most of the safe-area inset is eaten so the CTA sits
+                    // next to the home indicator, leaving a tiny breathing
+                    // gap so the indicator stays visually separate.
+                    { paddingBottom: Math.max(insets.bottom - 22, 6) },
+                  ]}>
+                  <View style={styles.editSheetHandle} />
+                  <View style={styles.editSheetHeaderRow}>
+                    <View style={{ flex: 1 }}>
+                      <GSText style={styles.editSheetTitle}>Edit store</GSText>
+                      <GSText style={styles.editSheetSub}>
+                        Update what guests see in the marketplace.
+                      </GSText>
+                    </View>
+                    <Pressable
+                      onPress={closeEditStoreSheet}
+                      hitSlop={12}
+                      accessibilityRole="button"
+                      accessibilityLabel="Close"
+                      style={styles.editSheetCloseBtn}>
+                      <Ionicons name="close" size={22} color={sell.muted} />
+                    </Pressable>
+                  </View>
+
+              <RNScrollView
+                style={styles.editSheetScrollView}
+                contentContainerStyle={styles.editSheetScrollContent}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+                showsVerticalScrollIndicator={false}
+                nestedScrollEnabled>
+
+                {/* ── Basics ───────────────────────────── */}
+                <GSText style={styles.editSectionLabel}>Basics</GSText>
+                <View style={styles.editCardBlock}>
+                  <View style={styles.editFieldBlock}>
+                    <FieldLabel>Store name</FieldLabel>
+                    <TextInput
+                      value={editStoreName}
+                      onChangeText={setEditStoreName}
+                      placeholder="e.g. The Flourish Studio"
+                      placeholderTextColor={sell.placeholder}
+                      style={styles.textInput}
+                    />
+                  </View>
+                  <View style={styles.editDivider} />
+                  <View style={styles.editFieldBlock}>
+                    <FieldLabel>Description</FieldLabel>
+                    <TextInput
+                      value={editStoreDescription}
+                      onChangeText={setEditStoreDescription}
+                      placeholder="Tell your community what makes your craft unique..."
+                      placeholderTextColor={sell.placeholder}
+                      style={[styles.textInput, styles.textArea]}
+                      multiline
+                      textAlignVertical="top"
+                    />
+                  </View>
+                  <View style={styles.editDivider} />
+                  <View style={styles.editFieldBlock}>
+                    <FieldLabel>Phone</FieldLabel>
+                    <TextInput
+                      value={editStorePhone}
+                      onChangeText={setEditStorePhone}
+                      placeholder="+65 9123 4567"
+                      placeholderTextColor={sell.placeholder}
+                      style={styles.textInput}
+                      keyboardType="phone-pad"
+                      autoComplete="tel"
+                      textContentType="telephoneNumber"
+                    />
+                  </View>
                 </View>
-                <View style={styles.fieldBlock}>
-                  <FieldLabel>Description</FieldLabel>
-                  <TextInput
-                    value={editStoreDescription}
-                    onChangeText={setEditStoreDescription}
-                    placeholder="Tell your community what makes your craft unique..."
-                    placeholderTextColor={sell.placeholder}
-                    style={[styles.textInput, styles.textArea]}
-                    multiline
-                    textAlignVertical="top"
-                  />
-                </View>
-                <View style={styles.fieldBlock}>
+
+                {/* ── Location ────────────────────────── */}
+                <GSText style={styles.editSectionLabel}>Location</GSText>
+                <View style={styles.editCardBlock}>
                   <StoreLocationField
-                    label="Location"
+                    label="Address or area"
                     value={editLocationText}
                     onChangeText={setEditLocationText}
                     onPlaceResolved={(p) =>
@@ -982,144 +1061,129 @@ export default function SellScreen() {
                     colors={LOCATION_FIELD_COLORS}
                   />
                 </View>
-                <View style={styles.fieldBlock}>
-                  <FieldLabel>Phone</FieldLabel>
-                  <TextInput
-                    value={editStorePhone}
-                    onChangeText={setEditStorePhone}
-                    placeholder="+65 9123 4567"
-                    placeholderTextColor={sell.placeholder}
-                    style={styles.textInput}
-                    keyboardType="phone-pad"
-                    autoComplete="tel"
-                    textContentType="telephoneNumber"
-                  />
-                </View>
 
-                {/* Store Image */}
-                <View style={styles.fieldBlock}>
-                  <FieldLabel>Store Image</FieldLabel>
+                {/* ── Imagery ─────────────────────────── */}
+                <GSText style={styles.editSectionLabel}>Imagery</GSText>
+                <View style={styles.editImageryRow}>
                   <Pressable
                     onPress={() => void pickSingleImage(setEditStoreImagePick, { aspect: [1, 1] })}
-                    style={({ pressed }) => [styles.storeImagePicker, pressed && { opacity: 0.8 }]}>
+                    style={({ pressed }) => [styles.editAvatarTile, pressed && { opacity: 0.85 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Change store profile image">
                     {editStoreImagePick ? (
-                      <Image source={{ uri: editStoreImagePick.uri }} style={styles.storeImagePreview} contentFit="cover" />
+                      <Image source={{ uri: editStoreImagePick.uri }} style={styles.editAvatarImg} contentFit="cover" />
                     ) : editStoreImageUrl ? (
-                      <Image source={{ uri: editStoreImageUrl }} style={styles.storeImagePreview} contentFit="cover" />
+                      <Image source={{ uri: editStoreImageUrl }} style={styles.editAvatarImg} contentFit="cover" />
                     ) : (
-                      <View style={styles.storeImagePlaceholder}>
-                        <Ionicons name="camera-outline" size={28} color={sell.muted} />
-                        <GSText style={styles.storeImagePlaceholderText}>Tap to add</GSText>
+                      <View style={styles.editAvatarPlaceholder}>
+                        <Ionicons name="person-circle-outline" size={28} color={sell.muted} />
                       </View>
                     )}
+                    <View style={styles.editAvatarEditChip}>
+                      <Ionicons name="camera-outline" size={12} color="#FFFFFF" />
+                    </View>
+                    <GSText style={styles.editTileLabel}>Profile</GSText>
                   </Pressable>
-                </View>
 
-                {/* Store Banner */}
-                <View style={styles.fieldBlock}>
-                  <FieldLabel>Store Banner</FieldLabel>
-                  <GSText style={styles.bannerDimsHint}>
-                    Recommended 1600 × 600 px · 8:3 aspect ratio
-                  </GSText>
                   <Pressable
                     onPress={() => void pickSingleImage(setEditStoreBannerPick, { aspect: [8, 3] })}
-                    style={({ pressed }) => [styles.storeBannerPicker, pressed && { opacity: 0.8 }]}>
+                    style={({ pressed }) => [styles.editBannerTile, pressed && { opacity: 0.9 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Change store banner image">
                     {editStoreBannerPick ? (
-                      <>
-                        <Image source={{ uri: editStoreBannerPick.uri }} style={styles.storeBannerPreview} contentFit="cover" />
-                        <View style={styles.storeBannerChangeBadge}>
-                          <Ionicons name="camera-outline" size={14} color="#FFFFFF" />
-                          <GSText style={styles.storeBannerChangeBadgeText}>Change</GSText>
-                        </View>
-                      </>
+                      <Image source={{ uri: editStoreBannerPick.uri }} style={styles.editBannerImg} contentFit="cover" />
                     ) : editStoreBannerUrl ? (
-                      <>
-                        <Image source={{ uri: editStoreBannerUrl }} style={styles.storeBannerPreview} contentFit="cover" />
-                        <View style={styles.storeBannerChangeBadge}>
-                          <Ionicons name="camera-outline" size={14} color="#FFFFFF" />
-                          <GSText style={styles.storeBannerChangeBadgeText}>Change</GSText>
-                        </View>
-                      </>
+                      <Image source={{ uri: editStoreBannerUrl }} style={styles.editBannerImg} contentFit="cover" />
                     ) : (
-                      <View style={styles.storeBannerPlaceholder}>
-                        <Ionicons name="image-outline" size={32} color={sell.muted} />
-                        <GSText style={styles.storeBannerPlaceholderTitle}>Tap to add a banner</GSText>
-                        <GSText style={styles.storeBannerPlaceholderHint}>Recommended: 1600 x 600px</GSText>
+                      <View style={styles.editBannerPlaceholder}>
+                        <Ionicons name="image-outline" size={26} color={sell.muted} />
+                        <GSText style={styles.editBannerPlaceholderText}>Tap to add a banner</GSText>
+                        <GSText style={styles.editBannerPlaceholderHint}>1600 × 600 px · 8:3</GSText>
                       </View>
                     )}
+                    {(editStoreBannerPick || editStoreBannerUrl) ? (
+                      <View style={styles.editBannerEditChip}>
+                        <Ionicons name="camera-outline" size={12} color="#FFFFFF" />
+                        <GSText style={styles.editBannerEditChipText}>Change</GSText>
+                      </View>
+                    ) : null}
                   </Pressable>
                 </View>
 
-                {/* Social Links */}
-                <View style={styles.fieldBlock}>
-                  <FieldLabel>Social Links (optional)</FieldLabel>
-                  <View style={styles.socialRow}>
-                    <View style={styles.socialIconCol}>
-                      <Ionicons name="logo-tiktok" size={20} color={sell.muted} />
+                {/* ── Socials ─────────────────────────── */}
+                <View style={styles.editSectionRowHeader}>
+                  <GSText style={styles.editSectionLabel}>Social links</GSText>
+                  <GSText style={styles.editSectionLabelOptional}>optional</GSText>
+                </View>
+                <View style={styles.editCardBlock}>
+                  <View style={styles.editSocialRow}>
+                    <View style={[styles.editSocialIconWrap, { backgroundColor: '#000000' }]}>
+                      <Ionicons name="logo-tiktok" size={16} color="#FFFFFF" />
                     </View>
                     <TextInput
                       value={editStoreTiktok}
                       onChangeText={setEditStoreTiktok}
-                      placeholder="https://www.tiktok.com/@yourname"
+                      placeholder="tiktok.com/@yourname"
                       placeholderTextColor={sell.placeholder}
-                      style={[styles.textInput, styles.socialInput]}
+                      style={styles.editSocialInput}
                       autoCapitalize="none"
                       keyboardType="url"
-                      scrollEnabled
                     />
                   </View>
-                  <View style={styles.socialRow}>
-                    <View style={styles.socialIconCol}>
-                      <Ionicons name="logo-instagram" size={20} color={sell.muted} />
+                  <View style={styles.editDivider} />
+                  <View style={styles.editSocialRow}>
+                    <View style={[styles.editSocialIconWrap, { backgroundColor: '#E4405F' }]}>
+                      <Ionicons name="logo-instagram" size={16} color="#FFFFFF" />
                     </View>
                     <TextInput
                       value={editStoreInstagram}
                       onChangeText={setEditStoreInstagram}
-                      placeholder="https://www.instagram.com/yourname"
+                      placeholder="instagram.com/yourname"
                       placeholderTextColor={sell.placeholder}
-                      style={[styles.textInput, styles.socialInput]}
+                      style={styles.editSocialInput}
                       autoCapitalize="none"
                       keyboardType="url"
-                      scrollEnabled
                     />
                   </View>
-                  <View style={styles.socialRow}>
-                    <View style={styles.socialIconCol}>
-                      <Ionicons name="logo-facebook" size={20} color={sell.muted} />
+                  <View style={styles.editDivider} />
+                  <View style={styles.editSocialRow}>
+                    <View style={[styles.editSocialIconWrap, { backgroundColor: '#1877F2' }]}>
+                      <Ionicons name="logo-facebook" size={16} color="#FFFFFF" />
                     </View>
                     <TextInput
                       value={editStoreMeta}
                       onChangeText={setEditStoreMeta}
-                      placeholder="https://www.facebook.com/yourpage"
+                      placeholder="facebook.com/yourpage"
                       placeholderTextColor={sell.placeholder}
-                      style={[styles.textInput, styles.socialInput]}
+                      style={styles.editSocialInput}
                       autoCapitalize="none"
                       keyboardType="url"
-                      scrollEnabled
                     />
                   </View>
                 </View>
+              </RNScrollView>
 
-                <Pressable
-                  onPress={() => void saveEditedStore()}
-                  disabled={savingEditStore}
-                  style={({ pressed }) => [
-                    styles.editStoreSaveBtn,
-                    pressed && !savingEditStore && { opacity: 0.9 },
-                  ]}>
-                  {savingEditStore ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <GSText style={styles.editStoreSaveBtnText}>Save changes</GSText>
-                  )}
-                </Pressable>
-                <Pressable style={styles.modalCancel} onPress={() => setEditStoreModal(false)}>
-                  <GSText style={styles.modalCancelText}>Cancel</GSText>
-                </Pressable>
-              </View>
-            </RNScrollView>
-            </View>
-          </KeyboardAvoidingView>
+                  <View style={styles.editSheetFooter}>
+                    <Pressable
+                      onPress={() => void saveEditedStore()}
+                      disabled={savingEditStore}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.editSheetSaveBtn,
+                        pressed && !savingEditStore && { opacity: 0.9 },
+                        savingEditStore && { opacity: 0.7 },
+                      ]}>
+                      {savingEditStore ? (
+                        <ActivityIndicator color="#FFFFFF" />
+                      ) : (
+                        <GSText style={styles.editSheetSaveBtnText}>Save changes</GSText>
+                      )}
+                    </Pressable>
+                  </View>
+                </Animated.View>
+              </KeyboardAvoidingView>
+            </>
+          ) : null}
         </View>
       </Modal>
 
@@ -3461,35 +3525,244 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  editStoreModalKeyboardAvoid: {
+  /* ── Edit-store bottom sheet ─────────────────────────────────────── */
+  editSheetRoot: {
     flex: 1,
+    justifyContent: 'flex-end',
   },
-  editStoreModalLayer: {
-    flex: 1,
-    paddingHorizontal: 24,
-    justifyContent: 'flex-start',
+  editSheetBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15, 10, 8, 0.55)',
   },
-  editStoreModalScrollView: {
-    flex: 1,
+  editSheetKAV: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'flex-end',
   },
-  editStoreModalScroll: {
-    paddingVertical: 20,
-    paddingBottom: 28,
+  editSheetCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: 8,
+    paddingHorizontal: 20,
+    // Anchored at roughly 3/4 of the screen height — leaves the top quarter
+    // of the underlying view visible while giving the sheet generous room
+    // for content. Internal ScrollView still handles overflow.
+    height: '75%',
+    shadowColor: '#000',
+    shadowOpacity: 0.22,
+    shadowOffset: { width: 0, height: -10 },
+    shadowRadius: 28,
+    elevation: 24,
   },
-  editStoreSaveBtn: {
-    backgroundColor: sell.primary,
-    borderRadius: 12,
-    paddingVertical: 14,
+  editSheetHandle: {
+    alignSelf: 'center',
+    width: 44,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#D1D5DB',
+    marginTop: 6,
+    marginBottom: 10,
+  },
+  editSheetHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingBottom: 4,
+  },
+  editSheetTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: sell.headline,
+    letterSpacing: -0.4,
+  },
+  editSheetSub: {
+    marginTop: 2,
+    fontSize: 13,
+    color: sell.muted,
+    lineHeight: 18,
+  },
+  editSheetCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(0,0,0,0.04)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
-    minHeight: 48,
   },
-  editStoreSaveBtnText: {
-    fontSize: 16,
-    lineHeight: 22,
+  editSheetScrollView: {
+    marginTop: 6,
+  },
+  editSheetScrollContent: {
+    paddingTop: 4,
+    paddingBottom: 24,
+  },
+  editSectionLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: sell.muted,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    marginTop: 18,
+    marginBottom: 8,
+  },
+  editSectionRowHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+    marginTop: 18,
+    marginBottom: 8,
+  },
+  editSectionLabelOptional: {
+    fontSize: 11,
+    color: sell.muted,
+    fontStyle: 'italic',
+    letterSpacing: 0.2,
+  },
+  editCardBlock: {
+    backgroundColor: '#FAFAF8',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: sell.border,
+    padding: 14,
+  },
+  editFieldBlock: {
+    gap: 6,
+  },
+  editDivider: {
+    height: 1,
+    backgroundColor: sell.border,
+    marginVertical: 12,
+  },
+  editImageryRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  editAvatarTile: {
+    width: 110,
+    aspectRatio: 1,
+    borderRadius: 16,
+    backgroundColor: '#FAFAF8',
+    borderWidth: 1,
+    borderColor: sell.border,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 18,
+  },
+  editAvatarImg: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  editAvatarPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editAvatarEditChip: {
+    position: 'absolute',
+    bottom: 22,
+    right: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editTileLabel: {
+    position: 'absolute',
+    bottom: 4,
+    left: 0,
+    right: 0,
+    textAlign: 'center',
+    fontSize: 11,
+    fontWeight: '700',
+    color: sell.muted,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  editBannerTile: {
+    flex: 1,
+    aspectRatio: 8 / 3,
+    borderRadius: 16,
+    backgroundColor: '#FAFAF8',
+    borderWidth: 1,
+    borderColor: sell.border,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editBannerImg: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  editBannerPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: 12,
+  },
+  editBannerPlaceholderText: {
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: '700',
+    color: sell.headline,
+  },
+  editBannerPlaceholderHint: {
+    fontSize: 11,
+    color: sell.muted,
+  },
+  editBannerEditChip: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  editBannerEditChipText: {
+    fontSize: 11,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  editSocialRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  editSocialIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editSocialInput: {
+    flex: 1,
+    fontSize: 14,
+    color: sell.value,
+    paddingVertical: 6,
+    paddingHorizontal: 0,
+    minWidth: 0,
+  },
+  editSheetFooter: {
+    paddingTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: sell.border,
+  },
+  editSheetSaveBtn: {
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: sell.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editSheetSaveBtnText: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
   },
   /** Guest sell tab — match profile OAuth buttons */
   sellGuestGoogleBtn: {

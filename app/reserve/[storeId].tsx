@@ -444,9 +444,24 @@ export default function ReserveScreen() {
             </View>
           </View>
 
-          {store.private_dining_description ? (
-            <Text style={styles.aboutText}>{store.private_dining_description}</Text>
-          ) : null}
+          {/* Private dining intro — moved here from the store page so the
+              storefront stays clean and this screen carries the full pitch. */}
+          <View style={styles.pdHeaderRow}>
+            <Text style={styles.pdTitle}>Private dining</Text>
+            {store.private_dining_min_party_size != null || store.private_dining_max_party_size != null ? (
+              <Text style={styles.pdPartyHint}>
+                {store.private_dining_min_party_size != null && store.private_dining_max_party_size != null
+                  ? `Parties of ${store.private_dining_min_party_size}–${store.private_dining_max_party_size}`
+                  : store.private_dining_min_party_size != null
+                    ? `Min party ${store.private_dining_min_party_size}`
+                    : `Up to ${store.private_dining_max_party_size}`}
+              </Text>
+            ) : null}
+          </View>
+          <Text style={styles.aboutText}>
+            {store.private_dining_description?.trim() ||
+              `Reserve ${store.name} for a private dining experience.`}
+          </Text>
 
           {noSlotsAtAll ? (
             <View style={styles.noticeBox}>
@@ -797,8 +812,32 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: ui.textMuted,
   },
+  pdHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 18,
+  },
+  pdTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: ui.text,
+    letterSpacing: -0.3,
+  },
+  pdPartyHint: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: ui.textMuted,
+    letterSpacing: 0.2,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: ui.surface2,
+    overflow: 'hidden',
+  },
   aboutText: {
-    marginTop: 12,
+    marginTop: 8,
     fontSize: 14,
     color: ui.listingBody,
     lineHeight: 20,
