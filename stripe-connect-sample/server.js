@@ -157,13 +157,53 @@ const connectedAccounts = new Map();
 // ────────────────────────────────────────────────────────────
 const app = express();
 
-// Allow cross-origin requests from the React Native app
-// (Expo dev server, iOS simulator, Android emulator).
+// CORS allowlist.
+//
+// The mobile app (React Native) does not send an Origin header and is
+// unaffected by these checks. CORS only matters for browser-based callers:
+// the Next.js web admin, local dev servers, and Vercel preview builds.
+//
+// Override or extend at runtime with the CORS_ALLOWED_ORIGINS env var
+// (comma-separated). Wildcards: `*` matches one URL segment, so
+// `https://*.vercel.app` covers every preview deploy.
+const DEFAULT_CORS_ORIGINS = [
+  'https://munchly-sg.vercel.app',
+  'https://*.vercel.app',
+  'https://munchly.sg',
+  'https://www.munchly.sg',
+  'https://*.munchly.sg',
+  'http://localhost:3000',
+  'http://localhost:3001',
+  'http://localhost:8081',
+];
+const corsOriginPatterns = [
+  ...DEFAULT_CORS_ORIGINS,
+  ...(process.env.CORS_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+].map((pattern) => {
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]+');
+  return new RegExp(`^${escaped}$`);
+});
+
+function isOriginAllowed(origin) {
+  return corsOriginPatterns.some((re) => re.test(origin));
+}
+
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Id');
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  const origin = req.headers.origin;
+  // No Origin header = non-browser caller (mobile app, curl, server-to-server).
+  // CORS headers are irrelevant here; let the request through untouched.
+  if (origin && isOriginAllowed(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Request-Id');
+  }
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(origin && !isOriginAllowed(origin) ? 403 : 204);
+  }
   next();
 });
 
@@ -485,8 +525,12 @@ app.get('/api/checkout/mobile-return', (req, res) => {
   res.redirect(`munchly://checkout-complete?session_id=${sessionId}`);
 });
 
-app.get('/api/checkout/mobile-cancel', (_req, res) => {
-  res.redirect('munchly://checkout-cancel');
+app.get('/api/checkout/mobile-cancel', (req, res) => {
+  const sessionId = req.query.session_id || '';
+  const target = sessionId
+    ? `munchly://checkout-cancel?session_id=${encodeURIComponent(sessionId)}`
+    : 'munchly://checkout-cancel';
+  res.redirect(target);
 });
 
 // ────────────────────────────────────────────────────────────
@@ -1129,7 +1173,7 @@ apiRouter.post('/checkout', checkoutCreateLimiter, async (req, res) => {
         ? `${returnUrl}/checkout-complete?session_id={CHECKOUT_SESSION_ID}`
         : `${ROOT_URL}/success.html?session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = mobile
-      ? `${ROOT_URL}/api/checkout/mobile-cancel`
+      ? `${ROOT_URL}/api/checkout/mobile-cancel?session_id={CHECKOUT_SESSION_ID}`
       : returnUrl
         ? `${returnUrl}/cart`
         : `${ROOT_URL}/storefront.html`;
