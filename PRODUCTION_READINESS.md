@@ -4,7 +4,7 @@
 > **Scope:** mobile app (Expo/React Native), web admin (Next.js), Supabase backend, Stripe Connect Express
 > **Method:** Five parallel audit subagents covering security, features, correctness, performance, and operations.
 
-**Overall verdict:** ⚠️ **Launch-ready core, polish remaining.** 3 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications, double-submit guard, root error boundary, Sentry across all 3 surfaces, password reset on mobile + web, DB perf indexes, fetchListings pagination, pickup-slot timezone fix, **CI/CD + observability foundations + Jest seed coverage (all 2026-05-02)**, plus the privacy-policy/Sentry legal-exposure all resolved). Remaining: failed-payment recovery (4h), legal counsel review (1–2 weeks external), push notifications backend (2d).
+**Overall verdict:** ⚠️ **Launch-ready core, polish remaining.** 2 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications, double-submit guard, root error boundary, Sentry across all 3 surfaces, password reset on mobile + web, DB perf indexes, fetchListings pagination, pickup-slot timezone fix, CI/CD + observability foundations + Jest seed coverage (all 2026-05-02), **failed-payment recovery (2026-05-04)**, plus the privacy-policy/Sentry legal-exposure all resolved). Remaining: legal counsel review (1–2 weeks external), push notifications backend (2d).
 
 Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** · ✅ **OK**
 
@@ -47,7 +47,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - ✅ HTTPS-only network calls.
 
 ### 1.7 Other
-- ⚠️ **HIGH — CORS wildcard.** `stripe-connect-sample/server.js:145` sets `Access-Control-Allow-Origin: '*'`. **Fix:** allowlist known origins.
+- ✅ **CORS allowlist shipped** (resolved 2026-05-04). `stripe-connect-sample/server.js` replaced the `*` with an explicit allowlist: `https://munchly-sg.vercel.app` (production web admin), `https://*.vercel.app` (preview deploys), `http://localhost:{3000,3001,8081}` (dev). Extendable at runtime via `CORS_ALLOWED_ORIGINS` env var (comma-separated) for future custom domains. Origin echoed back per request (not `*`); requests with no Origin header (mobile app, server-to-server) bypass CORS entirely. Regex anchoring blocks impersonation like `vercel.app.evil.com`.
 - 🟡 **MEDIUM — No rate limiting on auth endpoints.** Brute-force / credential-stuffing risk. **Fix:** add rate-limit middleware on `/auth/*`, signup, refunds.
 - ✅ No PII in logs; storage bucket policies enforce per-user folders; immutable admin audit log present.
 
@@ -70,7 +70,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - ✅ Seller onboarding via Stripe V2 Accounts (Express).
 - 🟡 **MEDIUM — Payouts partial.** Auto-transfers work post-checkout; no manual payout UI for failed/incomplete transfers.
 - ✅ Refund end-to-end (admin only): UI + API + webhook + ledger update.
-- ❌ **BLOCKER — No failed-payment recovery.** `checkout-cancel.tsx` only routes home; cart lost on declined card. **Fix:** preserve cart, show retry CTA with new payment method.
+- ✅ **Failed-payment recovery shipped** (resolved 2026-05-04). Cancel screen (`app/checkout-cancel.tsx`) now reads `session_id` from the deep link, surfaces a primary **Try again** CTA that routes back to `/checkout` with the cart still loaded, and cleans up the stale `pending_checkout_<sessionId>` AsyncStorage entry. Server (`stripe-connect-sample/server.js`) appends `?session_id={CHECKOUT_SESSION_ID}` to `cancel_url` and forwards it through `/api/checkout/mobile-cancel`. Empty-cart edge case falls back to "Back to marketplace" only. Note: out of scope — in-app retry-with-different-card without leaving the app (would require migrating off Stripe Checkout to PaymentSheet) and decline-reason surfacing (a cancelled Checkout Session doesn't expose the underlying decline detail).
 - ✅ Tax + platform commission (2%) + Stripe fee deduction computed server-side.
 
 ### 2.3 Account Management
@@ -287,11 +287,11 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 
 | # | Category | Blocker | Effort |
 |---|---|---|---|
-| 1 | Features | No failed-payment recovery (cart lost on decline) | 4h |
-| 2 | Features | All legal docs marked "draft" — counsel review | 1–2 weeks |
-| 3 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
+| 1 | Features | All legal docs marked "draft" — counsel review | 1–2 weeks |
+| 2 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
 
 ### Recently resolved
+- ✅ **Failed-payment recovery (2026-05-04)** — `app/checkout-cancel.tsx` now reads `session_id` from the deep link, surfaces a primary **Try again** CTA that routes back to `/checkout` with the cart still loaded, falls back to "Back to marketplace" only when the cart is empty, and clears the stale `pending_checkout_<sessionId>` AsyncStorage entry. Server appends `?session_id={CHECKOUT_SESSION_ID}` to the Stripe `cancel_url` and forwards it through `/api/checkout/mobile-cancel`. Requires Railway redeploy of `stripe-connect-sample` for the URL change to land in production.
 - ✅ **CI/CD pipeline (2026-05-02)** — `.github/workflows/ci.yml` running 6 parallel jobs on every PR + push to master: mobile typecheck + jest, web lint + typecheck, server syntax + jest, security npm-audit. Adds `typecheck` and `test:ci` scripts to all three `package.json`s.
 - ✅ **Observability foundations (2026-05-02)** — structured JSON logger (`stripe-connect-sample/lib/logger.js`) with PII redaction; per-request `requestId` middleware (Sentry-tagged + access log); `/health` + `/health/ready` probes (Stripe key + Supabase ping); webhook idempotency table + dedup pattern that turns Stripe retries into 200-OK no-ops with status tracking for ops triage.
 - ✅ **Jest seed coverage (2026-05-02)** — 62 unit tests across mobile + server. Mobile (jest-expo): `lib/pickupSlotTime` regression suite for the timezone-fix bug. Server (plain Jest): PII scrubbing (regex + recursive redaction + Sentry `beforeSend` integration) and the structured logger (level filter, child context, stdout/stderr routing). All tests run in CI on every PR.
