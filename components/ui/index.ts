@@ -26,4 +26,5 @@ export {
   MetricCardSkeleton,
   DashboardSkeleton,
 } from '@/components/ui/Skeleton';
+export { StatusModal, type StatusModalKind } from '@/components/ui/StatusModal';
 export { ui } from '@/components/ui/theme';

@@ -30,7 +30,7 @@
 const Sentry = require('./instrument');
 const crypto = require('node:crypto');
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const Stripe = require('stripe');
 const { createClient } = require('@supabase/supabase-js');
 const { logger } = require('./lib/logger');
@@ -620,7 +620,10 @@ apiRouter.use(requireAuth);
 // Skipped entirely when ALLOW_UNAUTHENTICATED_API=true (dev-only), so
 // local testing isn't blocked by your own retries.
 function userKey(req) {
-  return req.authUser?.id || req.ip;
+  // Authenticated requests bucket by user ID. Unauthenticated fallback uses
+  // the library's IPv6-safe helper so a single /64 range can't masquerade as
+  // 2^64 distinct keys and trivially bypass the limit.
+  return req.authUser?.id || ipKeyGenerator(req.ip);
 }
 function rateLimitHandler(label) {
   return (req, res) => {

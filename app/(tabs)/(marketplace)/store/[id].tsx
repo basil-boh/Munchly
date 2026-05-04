@@ -473,6 +473,51 @@ export default function StoreScreen() {
           </View>
         ) : null}
 
+        {/* Private dining */}
+        {store.private_dining_enabled && !isOwnStore ? (
+          <View style={s.privateDiningSection}>
+            <View style={s.privateDiningCard}>
+              <View style={s.privateDiningHeader}>
+                <View style={s.privateDiningIcon}>
+                  <Ionicons name="wine-outline" size={22} color={ui.accent} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.privateDiningTitle}>Private dining</Text>
+                  <Text style={s.privateDiningSub}>
+                    {store.private_dining_min_party_size != null && store.private_dining_max_party_size != null
+                      ? `Parties of ${store.private_dining_min_party_size}–${store.private_dining_max_party_size}`
+                      : store.private_dining_min_party_size != null
+                        ? `Min party of ${store.private_dining_min_party_size}`
+                        : store.private_dining_max_party_size != null
+                          ? `Up to ${store.private_dining_max_party_size} guests`
+                          : 'Bookable for special occasions'}
+                  </Text>
+                </View>
+              </View>
+              {store.private_dining_description ? (
+                <Text style={s.privateDiningBody}>{store.private_dining_description}</Text>
+              ) : null}
+              <Pressable
+                onPress={() => {
+                  if (!user) {
+                    Alert.alert('Sign in required', 'Sign in to make a reservation.', [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Sign in', onPress: () => router.push('/login') },
+                    ]);
+                    return;
+                  }
+                  router.push(`/reserve/${store.id}` as never);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Reserve private dining"
+                style={({ pressed }) => [s.privateDiningCta, pressed && { opacity: 0.9 }]}>
+                <Text style={s.privateDiningCtaText}>Reserve a date</Text>
+                <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
         {/* Products */}
         <View style={s.productsSection}>
           <Text style={s.sectionTitle}>Products ({listings.length})</Text>
@@ -739,6 +784,62 @@ const s = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     color: ui.listingBody,
+  },
+  privateDiningSection: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  privateDiningCard: {
+    borderRadius: 18,
+    backgroundColor: ui.brandSand,
+    borderWidth: 1,
+    borderColor: 'rgba(234, 88, 12, 0.18)',
+    padding: 16,
+    gap: 10,
+  },
+  privateDiningHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  privateDiningIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  privateDiningTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: ui.text,
+    letterSpacing: -0.2,
+  },
+  privateDiningSub: {
+    marginTop: 2,
+    fontSize: 13,
+    color: ui.textMuted,
+  },
+  privateDiningBody: {
+    fontSize: 14,
+    color: ui.listingBody,
+    lineHeight: 20,
+  },
+  privateDiningCta: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: ui.accent,
+  },
+  privateDiningCtaText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
   productsSection: {
     paddingHorizontal: 16,

@@ -155,8 +155,85 @@ export type Store = {
   meta_url: string | null;
   /** Store contact phone; shown on buyer order progress to enable tel: call. */
   phone: string | null;
+  /** Private dining opt-in. When true, the marketplace shows a "Private dining" badge. */
+  private_dining_enabled: boolean;
+  /** Owner-authored copy describing the private dining experience. */
+  private_dining_description: string | null;
+  /** Min/max party size (null = no constraint). */
+  private_dining_min_party_size: number | null;
+  private_dining_max_party_size: number | null;
+  /** Min lead time in hours (e.g. 24 = no same-day bookings). */
+  private_dining_min_lead_hours: number;
+  /** How far ahead a customer can book (days). */
+  private_dining_max_advance_days: number;
   created_at: string;
   updated_at: string;
+};
+
+/**
+ * Availability window the store offers for private dining. A row is either:
+ *   - recurring weekly (`day_of_week` set, `specific_date` null), or
+ *   - a one-off date  (`day_of_week` null, `specific_date` set as YYYY-MM-DD).
+ * Enforced by a DB CHECK; helpers should treat the two kinds separately.
+ */
+export type PrivateDiningSlot = {
+  id: string;
+  store_id: string;
+  /** 0 = Sunday … 6 = Saturday. Null for one-off date slots. */
+  day_of_week: number | null;
+  /** YYYY-MM-DD for one-off slots. Null for recurring weekly. */
+  specific_date: string | null;
+  start_time: string;
+  end_time: string;
+  /** Number of independent reservations that can run in parallel in this window. */
+  capacity: number;
+  created_at: string;
+};
+
+export type PrivateDiningReservationStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'declined'
+  | 'cancelled'
+  | 'completed';
+
+/**
+ * Status the UI displays. A `confirmed` row whose end-time has already passed
+ * is rendered as `completed` even though we never persist that flip — saves
+ * us a chore for the seller and a cron job on the backend.
+ */
+export type EffectivePrivateDiningStatus = PrivateDiningReservationStatus;
+
+export type PrivateDiningReservation = {
+  id: string;
+  store_id: string;
+  customer_id: string;
+  reservation_date: string;
+  start_time: string;
+  end_time: string;
+  party_size: number;
+  occasion: string | null;
+  special_requests: string | null;
+  contact_name: string;
+  contact_phone: string;
+  status: PrivateDiningReservationStatus;
+  decline_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  /** Joined for the owner inbox; populated by the seller-side fetch. */
+  customer?: {
+    display_name: string | null;
+    avatar_url: string | null;
+    username: string | null;
+  } | null;
+  /** Joined for the buyer-side list; populated by the customer fetch. */
+  store?: {
+    id: string;
+    name: string;
+    image_url: string | null;
+    location: string | null;
+    phone: string | null;
+  } | null;
 };
 
 export type StoreReview = {

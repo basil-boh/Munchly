@@ -114,6 +114,8 @@ function RootLayoutNav() {
         <Stack.Screen name="support" options={{ headerShown: false }} />
         <Stack.Screen name="report" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="auth" options={{ headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="reserve/[storeId]" options={{ headerShown: false }} />
+        <Stack.Screen name="reservations" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>
   );
