@@ -25,6 +25,11 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: 'com.basil.munchly.app.mobile',
     supportsTablet: true,
+    /** Declares the app uses only exempt encryption (HTTPS), so Apple skips the
+     * export-compliance prompt on every TestFlight/App Store upload. */
+    config: {
+      usesNonExemptEncryption: false,
+    },
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
         'Munchly can use your location to show nearby home cooks (optional).',
