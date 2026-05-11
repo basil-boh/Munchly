@@ -11,7 +11,7 @@ import { ui } from '@/components/ui/theme';
 import { toast } from '@/lib/toast';
 
 const MARKET_HERO = [ui.marketHeroFrom, ui.marketHeroTo] as const;
-export const SUPPORT_EMAIL = 'basil.boh001@gmail.com';
+export const SUPPORT_EMAIL = 'support@munchly.sg';
 
 const FAQ: { q: string; a: string }[] = [
   {
