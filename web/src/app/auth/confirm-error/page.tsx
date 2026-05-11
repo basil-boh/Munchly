@@ -78,10 +78,10 @@ export default async function ConfirmErrorPage({ searchParams }: Props) {
           <p className="mt-6 text-xs text-muted">
             Stuck? Email{" "}
             <a
-              href="mailto:hello@munchly.sg"
+              href="mailto:support@munchly.sg"
               className="text-primary hover:underline"
             >
-              hello@munchly.sg
+              support@munchly.sg
             </a>{" "}
             and we&apos;ll sort it out.
           </p>

@@ -617,7 +617,7 @@ function DashboardMock() {
           <div className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
           <div className="h-2.5 w-2.5 rounded-full bg-green-400" />
           <div className="ml-3 text-[11px] font-medium text-stone-400">
-            munchly.sg / dashboard
+            www.munchly.sg / dashboard
           </div>
         </div>
 
