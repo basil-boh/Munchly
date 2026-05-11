@@ -634,6 +634,21 @@ function rateLimitHandler(label) {
     });
   };
 }
+// Baseline limiter applied to every /api route. Acts as a coarse abuse
+// ceiling for endpoints that don't have their own tighter limiter
+// (account creation, onboarding-link generation, product listing, etc.).
+// Stacked under the per-endpoint checkout limiters — those still enforce
+// their tighter caps independently. Set high enough (120/min ≈ 2/s) that
+// no legitimate UI burst hits it.
+const apiBaselineLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userKey,
+  skip: () => allowUnauthenticatedApi,
+  handler: rateLimitHandler('api_baseline'),
+});
 const checkoutCreateLimiter = rateLimit({
   windowMs: 60_000,
   max: 5,
@@ -661,6 +676,12 @@ const checkoutFinalizeLimiter = rateLimit({
   skip: () => allowUnauthenticatedApi,
   handler: rateLimitHandler('checkout_finalize'),
 });
+
+// Mount the baseline limiter onto apiRouter *after* requireAuth (registered
+// above) and *before* any route handlers below — so userKey() always sees
+// req.authUser populated by requireAuth, and every /api/* route gets the
+// coarse ceiling automatically.
+apiRouter.use(apiBaselineLimiter);
 
 // ────────────────────────────────────────────────────────────
 // 6. CONNECTED ACCOUNTS API
