@@ -43,3 +43,6 @@ yarn-error.*
 /android
 
 .env.local
+
+# Claude Code — per-developer permission grants, never share
+.claude/settings.local.json
