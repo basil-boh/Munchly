@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Order, OrderStatus } from "@/lib/types";
 import { fetchBuyerOrders, isChatOpenForOrder } from "@/lib/api";
+import {
+  cancelOrderWithRefund,
+  requestOrderRefund,
+  CancelWindowClosedError,
+} from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/client";
 import { formatCents } from "@/lib/utils";
 import { formatTransactionId } from "@/lib/orderFormat";
@@ -25,7 +30,9 @@ import {
 import { OrderProgressEmptyIllustration } from "@/components/marketplace/OrderProgressEmptyIllustration";
 import { cn } from "@/lib/utils";
 import {
+  Ban,
   Check,
+  CheckCircle2,
   ChevronLeft,
   Flame,
   Hourglass,
@@ -40,6 +47,7 @@ import {
   ShoppingBag,
   Star,
   Store,
+  XCircle,
   type LucideIcon,
 } from "lucide-react";
 
@@ -560,12 +568,268 @@ function RecentOrderChip({
   );
 }
 
+type RefundMode =
+  | "can_cancel"
+  | "can_request"
+  | "pending"
+  | "refunded"
+  | "rejected"
+  | null;
+
+/** Has the order's pickup window already elapsed? Anchored to Singapore (UTC+8),
+ *  mirroring the server's isWithinCancelWindow check. */
+function pickupWindowPassed(order: Order): boolean {
+  if (!order.pickup_date) return false;
+  const end = order.pickup_end_time || "23:59:59";
+  const t = new Date(`${order.pickup_date}T${end}+08:00`).getTime();
+  return !Number.isNaN(t) && t < Date.now();
+}
+
+/** Which refund affordance (if any) the buyer should see for this order. */
+function refundCardMode(order: Order): RefundMode {
+  if (order.refunded_at || order.refund_status === "refunded") return "refunded";
+  if (order.refund_status === "requested") return "pending";
+  if (order.refund_status === "rejected") return "rejected";
+  if (order.status === "cancelled") return null;
+  if (
+    (order.status === "pending" || order.status === "confirmed") &&
+    !pickupWindowPassed(order)
+  ) {
+    return "can_cancel";
+  }
+  if (["preparing", "ready", "picked_up", "completed"].includes(order.status)) {
+    return "can_request";
+  }
+  return null;
+}
+
+const REFUND_CARD_BASE =
+  "rounded-2xl border border-[rgba(169,55,2,0.1)] bg-[rgba(255,255,255,0.97)] p-[18px] shadow-[0_4px_12px_rgba(32,26,24,0.06)]";
+
+/** Buyer-facing refund actions: instant Cancel (in-window) or Request a refund
+ *  (out-of-window), plus read-only states once a refund is in flight. */
+function RefundActionCard({
+  order,
+  onDone,
+}: {
+  order: Order;
+  onDone: () => void;
+}) {
+  const mode = refundCardMode(order);
+  const [busy, setBusy] = useState(false);
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  if (!mode) return null;
+  const total = formatCents(order.total_cents);
+
+  if (mode === "refunded") {
+    const amt =
+      order.refund_amount_cents != null
+        ? formatCents(order.refund_amount_cents)
+        : total;
+    return (
+      <div className={REFUND_CARD_BASE} style={{ color: TITLE }}>
+        <div className="flex items-start gap-3">
+          <CheckCircle2 className="h-6 w-6 shrink-0 text-[#15803D]" />
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-extrabold">Refunded</p>
+            <p className="mt-1.5 text-[13px] leading-5 opacity-90" style={{ color: BODY }}>
+              {amt} was refunded for this order.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (mode === "pending") {
+    return (
+      <div className={REFUND_CARD_BASE} style={{ color: TITLE }}>
+        <div className="flex items-start gap-3">
+          <Hourglass className="h-6 w-6 shrink-0 text-[#B45309]" />
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-extrabold">Refund request under review</p>
+            <p className="mt-1.5 text-[13px] leading-5 opacity-90" style={{ color: BODY }}>
+              We&apos;re reviewing your refund request and will update you once a
+              decision is made.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (mode === "rejected") {
+    return (
+      <div className={REFUND_CARD_BASE} style={{ color: TITLE }}>
+        <div className="flex items-start gap-3">
+          <XCircle className="h-6 w-6 shrink-0 text-[#B91C1C]" />
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-extrabold">Refund request declined</p>
+            <p className="mt-1.5 text-[13px] leading-5 opacity-90" style={{ color: BODY }}>
+              Your refund request wasn&apos;t approved. Contact support if you have
+              questions.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const doCancel = async () => {
+    const ok = window.confirm(
+      `Cancel this order? You'll be refunded ${total} in full. This can't be undone.`
+    );
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await cancelOrderWithRefund(order.id);
+      onDone();
+    } catch (err) {
+      if (err instanceof CancelWindowClosedError) {
+        window.alert(
+          "The cook has started this order — please request a refund instead."
+        );
+        onDone();
+      } else {
+        window.alert(
+          err instanceof Error ? err.message : "Could not cancel. Please try again."
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitRequest = async () => {
+    const trimmed = reason.trim();
+    if (trimmed.length < 1) return;
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await requestOrderRefund(order.id, trimmed);
+      setReasonOpen(false);
+      setReason("");
+      onDone();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not submit request."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (mode === "can_cancel") {
+    return (
+      <div className={REFUND_CARD_BASE} style={{ color: TITLE }}>
+        <h3 className="text-[17px] font-bold tracking-tight">Need to cancel?</h3>
+        <p className="mt-1.5 text-[13px] leading-5 opacity-90" style={{ color: BODY }}>
+          You can cancel now for a full {total} refund. Once the cook starts
+          preparing your order, you&apos;ll need to request a refund instead.
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={doCancel}
+          className="mt-3.5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[rgba(185,28,28,0.5)] bg-[rgba(185,28,28,0.06)] text-[15px] font-extrabold text-[#B91C1C] transition-opacity hover:opacity-80 disabled:opacity-50"
+        >
+          <Ban className="h-[18px] w-[18px]" />
+          {busy ? "Cancelling…" : "Cancel order & refund"}
+        </button>
+      </div>
+    );
+  }
+
+  // can_request
+  return (
+    <div className={REFUND_CARD_BASE} style={{ color: TITLE }}>
+      <h3 className="text-[17px] font-bold tracking-tight">Something wrong?</h3>
+      <p className="mt-1.5 text-[13px] leading-5 opacity-90" style={{ color: BODY }}>
+        If there&apos;s an issue with this order, you can request a refund. Our
+        team will review it.
+      </p>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setErrorMsg(null);
+          setReasonOpen(true);
+        }}
+        className="mt-3.5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[rgba(169,55,2,0.35)] bg-[rgba(255,255,255,0.8)] text-[15px] font-extrabold transition-opacity hover:opacity-80 disabled:opacity-50"
+        style={{ color: ACCENT }}
+      >
+        <Receipt className="h-[18px] w-[18px]" />
+        Request a refund
+      </button>
+
+      {reasonOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(32,26,24,0.45)] px-6">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h4
+              className="text-lg font-extrabold tracking-tight"
+              style={{ color: TITLE }}
+            >
+              Request a refund
+            </h4>
+            <p
+              className="mt-1.5 text-[13px] leading-5 opacity-85"
+              style={{ color: BODY }}
+            >
+              Tell us what went wrong. This goes to our team for review.
+            </p>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Order was never ready for pickup"
+              rows={3}
+              disabled={busy}
+              className="mt-3.5 w-full resize-none rounded-xl border border-[rgba(88,66,58,0.3)] bg-[rgba(255,244,238,0.6)] px-3.5 py-3 text-sm leading-5 outline-none focus:border-[#F26B38]"
+              style={{ color: TITLE }}
+            />
+            {errorMsg ? (
+              <p className="mt-2 text-[13px] font-medium text-[#B91C1C]">
+                {errorMsg}
+              </p>
+            ) : null}
+            <div className="mt-4 flex gap-2.5">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setReasonOpen(false);
+                  setReason("");
+                }}
+                className="min-h-12 flex-1 rounded-xl border border-[rgba(88,66,58,0.3)] text-[15px] font-bold transition-opacity hover:opacity-80 disabled:opacity-50"
+                style={{ color: BODY }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy || reason.trim().length < 1}
+                onClick={submitRequest}
+                className="min-h-12 flex-1 rounded-xl text-[15px] font-extrabold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                style={{ backgroundColor: PRIMARY_CTA }}
+              >
+                {busy ? "Submitting…" : "Submit request"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function OrderDetailStack({
   order,
   onWriteReview,
+  onRefundDone,
 }: {
   order: Order;
   onWriteReview: () => void;
+  onRefundDone: () => void;
 }) {
   return (
     <div className="flex flex-col gap-4 pb-2">
@@ -574,6 +838,7 @@ function OrderDetailStack({
       <StoreCard order={order} />
       <OrderSummaryCard order={order} />
       <ReviewPromptCard order={order} onReview={onWriteReview} />
+      <RefundActionCard order={order} onDone={onRefundDone} />
     </div>
   );
 }
@@ -738,7 +1003,11 @@ export function BuyerOrderProgress() {
             </aside>
             <section className="min-w-0 max-w-3xl lg:max-w-none">
               {selectedOrder ? (
-                <OrderDetailStack order={selectedOrder} onWriteReview={onWriteReview} />
+                <OrderDetailStack
+                  order={selectedOrder}
+                  onWriteReview={onWriteReview}
+                  onRefundDone={load}
+                />
               ) : null}
             </section>
           </div>

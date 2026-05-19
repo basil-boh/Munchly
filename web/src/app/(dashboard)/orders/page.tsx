@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSellerOrders, updateOrderStatus } from "@/lib/api";
+import { cancelOrderWithRefund } from "@/lib/stripe";
 import type { Order, OrderStatus } from "@/lib/types";
 import { formatCents, formatDateTime, formatDate, formatTime } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -108,19 +109,34 @@ export default function OrdersPage() {
     setUpdating(null);
   }
 
+  // Cancelling an order issues an immediate full refund to the buyer (and
+  // reverses the seller transfer) via the server — confirm first.
   async function handleCancel(order: Order) {
     if (!userId) return;
+    const buyerName = order.buyer?.display_name || "the buyer";
+    const ok = window.confirm(
+      `Cancel order #${order.order_number}? This refunds ${formatCents(
+        order.total_cents
+      )} to ${buyerName} in full and pulls the funds back from your account. ` +
+        `This can't be undone.`
+    );
+    if (!ok) return;
     setUpdating(order.id);
     try {
-      await updateOrderStatus(order.id, "cancelled");
+      await cancelOrderWithRefund(order.id);
       await loadOrders(userId);
       if (selectedOrder?.id === order.id) {
         setSelectedOrder(null);
       }
-    } catch {
-      // Silently fail
+    } catch (err) {
+      window.alert(
+        err instanceof Error
+          ? err.message
+          : "Could not cancel the order. Please try again."
+      );
+    } finally {
+      setUpdating(null);
     }
-    setUpdating(null);
   }
 
   if (loading) {
@@ -216,14 +232,14 @@ export default function OrdersPage() {
                             <ArrowRight className="h-3 w-3 ml-1" />
                           </Button>
                         )}
-                        {order.status === "pending" && (
+                        {ACTIVE_STATUSES.includes(order.status) && (
                           <Button
                             size="sm"
                             variant="destructive"
                             disabled={updating === order.id}
                             onClick={() => handleCancel(order)}
                           >
-                            Cancel
+                            Cancel &amp; refund
                           </Button>
                         )}
                       </div>
@@ -425,13 +441,13 @@ export default function OrdersPage() {
                     Mark as{" "}
                     {nextStatusLabel(selectedOrder.status)}
                   </Button>
-                  {selectedOrder.status === "pending" && (
+                  {ACTIVE_STATUSES.includes(selectedOrder.status) && (
                     <Button
                       variant="destructive"
                       disabled={updating === selectedOrder.id}
                       onClick={() => handleCancel(selectedOrder)}
                     >
-                      Cancel Order
+                      Cancel &amp; refund
                     </Button>
                   )}
                 </div>
