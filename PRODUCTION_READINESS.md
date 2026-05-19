@@ -4,7 +4,7 @@
 > **Scope:** mobile app (Expo/React Native), web admin (Next.js), Supabase backend, Stripe Connect Express
 > **Method:** Five parallel audit subagents covering security, features, correctness, performance, and operations.
 
-**Overall verdict:** ⚠️ **Launch-ready core, polish remaining.** 2 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications, double-submit guard, root error boundary, Sentry across all 3 surfaces, password reset on mobile + web, DB perf indexes, fetchListings pagination, pickup-slot timezone fix, CI/CD + observability foundations + Jest seed coverage (all 2026-05-02), **failed-payment recovery (2026-05-04)**, plus the privacy-policy/Sentry legal-exposure all resolved). Remaining: legal counsel review (1–2 weeks external), push notifications backend (2d).
+**Overall verdict:** ⚠️ **Launch-ready core, polish remaining.** 2 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications, double-submit guard, root error boundary, Sentry across all 3 surfaces, password reset on mobile + web, DB perf indexes, fetchListings pagination, pickup-slot timezone fix, CI/CD + observability foundations + Jest seed coverage (all 2026-05-02), **failed-payment recovery (2026-05-04)**, **iOS export-compliance flag + baseline API rate limit + mobile Sentry source-map upload (all 2026-05-12)**, plus the privacy-policy/Sentry legal-exposure all resolved). Remaining: legal counsel review (1–2 weeks external), push notifications backend (2d).
 
 Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** · ✅ **OK**
 
@@ -48,7 +48,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 
 ### 1.7 Other
 - ✅ **CORS allowlist shipped** (resolved 2026-05-04). `stripe-connect-sample/server.js` replaced the `*` with an explicit allowlist: `https://munchly-sg.vercel.app` (production web admin), `https://*.vercel.app` (preview deploys), `http://localhost:{3000,3001,8081}` (dev). Extendable at runtime via `CORS_ALLOWED_ORIGINS` env var (comma-separated) for future custom domains. Origin echoed back per request (not `*`); requests with no Origin header (mobile app, server-to-server) bypass CORS entirely. Regex anchoring blocks impersonation like `vercel.app.evil.com`.
-- 🟡 **MEDIUM — No rate limiting on auth endpoints.** Brute-force / credential-stuffing risk. **Fix:** add rate-limit middleware on `/auth/*`, signup, refunds.
+- ✅ **Rate limiting shipped** (resolved 2026-05-12, PR #15). Two layers now in place: (1) tight per-endpoint limiters on `/checkout` (5/min), `/checkout/transfers` (10/min), `/checkout/finalize` (10/min) — already present, keyed by authenticated user id with IPv6-safe fallback; (2) **new** `apiBaselineLimiter` (120/min per authenticated user) mounted on `apiRouter` covering `/accounts`, `/accounts/:id/account-link`, `/products`, etc., to prevent spam Stripe account creation or onboarding-link generation. Auth itself runs through Supabase Auth (which has its own rate limits), so no separate `/auth/*` middleware needed. **Pending:** add app-level limiter to `/api/admin/refund` if buyer-initiated refunds ever expose a public surface.
 - ✅ No PII in logs; storage bucket policies enforce per-user folders; immutable admin audit log present.
 
 ---
@@ -216,7 +216,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
   - **Railway (Stripe server)** — `SENTRY_DSN`, `NODE_ENV=production` set in Railway service env.
 - ✅ **Server-only secrets purged from EAS** (resolved 2026-05-01) — `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_PUBLISHABLE_KEY`, bare `SUPABASE_URL` deleted from EAS production environment. Mobile env now contains only `EXPO_PUBLIC_*` vars + Sentry build-time identifiers.
 - ✅ **`EXPO_PUBLIC_STRIPE_API_URL` switched to HTTPS** (resolved 2026-05-01) on EAS production. Required for iOS App Transport Security; plain-HTTP Stripe API calls would have silently failed on device.
-- ⚠️ **HIGH — Source maps require one more step on mobile.** EAS build env is configured, but the build phases that invoke `sentry-cli upload` need to be added to iOS/Android via the wizard (one-time): `npx @sentry/wizard@latest -i reactNative --saas --org nus-f4 --project react-native`. Choose "use existing setup" when prompted. Web source maps upload automatically via `withSentryConfig` in `next.config.ts` when `SENTRY_AUTH_TOKEN` is present at build time (now done).
+- ✅ **Mobile source-map upload shipped** (resolved 2026-05-12, PR #16). Ran `npx @sentry/wizard@latest -i reactNative`; created `metro.config.js` wrapping Metro with `getSentryExpoConfig()` so EAS bundle uploads source maps automatically on every build. `SENTRY_AUTH_TOKEN` registered as an EAS project secret (rotated after accidental chat-paste). Wizard also added a duplicate `Sentry.init()` to `app/_layout.tsx` with `sendDefaultPii: true` and a hardcoded DSN — both reverted to preserve the existing PII-scrubbing init in `lib/sentry.ts`. Web source maps upload automatically via `withSentryConfig` in `next.config.ts`.
 - ❌ **BLOCKER — Silent error swallowing** across 15+ `console.warn`/empty `.catch` sites.
 - ⚠️ No Babel plugin to strip console calls in prod builds.
 
@@ -251,7 +251,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 
 ### 5.5 App Store Readiness
 - ✅ iOS bundle ID, icon, splash, location permission set.
-- ⚠️ **HIGH — iOS privacy manifest missing** (`ITSAppUsesNonExemptEncryption`, required iOS 17+).
+- ✅ **iOS export-compliance flag shipped** (resolved 2026-05-12, PR #15). `app.config.ts` now sets `ios.config.usesNonExemptEncryption = false` — Munchly uses only standard HTTPS, which Apple classifies as exempt. App Store / TestFlight uploads no longer prompt for export-compliance documentation.
 - ⚠️ APNS certs not yet configured.
 - ✅ **Android `POST_NOTIFICATIONS` permission added** (resolved 2026-05-01) — `app.config.ts` `android.permissions` includes it; will appear in `AndroidManifest.xml` after next prebuild.
 - ⚠️ FCM credentials not documented.
@@ -274,7 +274,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 ### 5.9 Stripe Connect
 - ✅ `stripe-connect-sample/` IS the production server (deployed at `munchly-production-sg.up.railway.app`).
 - ✅ Webhook signature verification, server-side order creation, idempotency keys.
-- 🟡 No per-user rate limiting on `/api/checkout*`.
+- ✅ Per-authenticated-user rate limiting on `/api/checkout*` (5–10/min) + baseline limiter (120/min) on the rest of `/api/*` (cross-listed §1.7).
 
 ### 5.10 Repo Hygiene
 - ✅ `.gitignore` covers node_modules, `.env`, native builds, `.DS_Store`.
@@ -291,6 +291,9 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 | 2 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
 
 ### Recently resolved
+- ✅ **iOS export-compliance flag (2026-05-12, PR #15)** — `app.config.ts` adds `ios.config.usesNonExemptEncryption = false`. Munchly uses only HTTPS, which Apple treats as exempt, so this is accurate. Stops Apple from prompting for export-compliance docs on every TestFlight / App Store upload.
+- ✅ **Baseline API rate limiter (2026-05-12, PR #15)** — `stripe-connect-sample/server.js` adds `apiBaselineLimiter` (120 req/min per authenticated user) mounted on `apiRouter` after `requireAuth`. Closes the gap on `/accounts`, `/accounts/:id/account-link`, `/products` which had no rate limit. Existing tighter per-endpoint checkout limiters (`/checkout` 5/min, `/checkout/transfers` 10/min, `/checkout/finalize` 10/min) still stack on top — this is a coarse abuse ceiling, not a replacement.
+- ✅ **Mobile Sentry source-map upload (2026-05-12, PR #16)** — ran `npx @sentry/wizard@latest -i reactNative`, kept the `metro.config.js` it generated (wraps Metro with `getSentryExpoConfig()` so EAS uploads source maps on every build), reverted the wizard's duplicate `Sentry.init()` to `app/_layout.tsx` (would have overridden the PII-scrubbing init in `lib/sentry.ts` with `sendDefaultPii: true` and a hardcoded DSN). `SENTRY_AUTH_TOKEN` set as EAS project secret. Crash reports on production mobile builds will now resolve to real file paths and line numbers instead of `index.android.bundle:1:48291`. Cleanup of accidentally-committed `.claude/settings.local.json` shipped in PR #17.
 - ✅ **Failed-payment recovery (2026-05-04)** — `app/checkout-cancel.tsx` now reads `session_id` from the deep link, surfaces a primary **Try again** CTA that routes back to `/checkout` with the cart still loaded, falls back to "Back to marketplace" only when the cart is empty, and clears the stale `pending_checkout_<sessionId>` AsyncStorage entry. Server appends `?session_id={CHECKOUT_SESSION_ID}` to the Stripe `cancel_url` and forwards it through `/api/checkout/mobile-cancel`. Requires Railway redeploy of `stripe-connect-sample` for the URL change to land in production.
 - ✅ **CI/CD pipeline (2026-05-02)** — `.github/workflows/ci.yml` running 6 parallel jobs on every PR + push to master: mobile typecheck + jest, web lint + typecheck, server syntax + jest, security npm-audit. Adds `typecheck` and `test:ci` scripts to all three `package.json`s.
 - ✅ **Observability foundations (2026-05-02)** — structured JSON logger (`stripe-connect-sample/lib/logger.js`) with PII redaction; per-request `requestId` middleware (Sentry-tagged + access log); `/health` + `/health/ready` probes (Stripe key + Supabase ping); webhook idempotency table + dedup pattern that turns Stripe retries into 200-OK no-ops with status tracking for ops triage.
@@ -299,7 +302,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - ✅ **`fetchListings()` paginated (2026-05-02)** — `{ limit, cursor }` API, default 50 rows; cursor uses `created_at` for infinite-scroll-ready ordering.
 - ✅ **Pickup-slot timezone fix (2026-05-02)** — `formatHm12h` is now pure string math (no `Date` / local TZ dep). Buyers abroad see the seller's canonical Singapore time. `MUNCHLY_TIMEZONE` constant + `formatPickupDate` / `formatPickupTimeRange` helpers added for future per-store TZ evolution.
 - ✅ **Password reset flow shipped (2026-05-02)** — `app/auth/forgot-password.tsx` (request link), `app/auth/reset-password.tsx` (set new password), `AuthContext.resetPassword(email)` + `AuthContext.updatePassword(newPassword)`. Deep link `munchly://auth/reset-password` redirected from the Supabase reset email. Login screen's "Forgot password?" link now navigates instead of showing a "coming soon" toast.
-- ✅ **Sentry production-grade monitoring across mobile, web admin, and Stripe server** (2026-05-01) — PII scrubbing, user context (UID-only) on auth state change, error boundary forwarding, browser router tracing, Express auto-instrumentation. **All DSNs and auth tokens deployed to EAS / Vercel / Railway production environments** and verified live (Stripe server confirmed receiving events via `/debug-sentry` test). EAS server-only secrets purged. Only outstanding step: run `npx @sentry/wizard@latest -i reactNative` once to add mobile source-map upload to native build phases.
+- ✅ **Sentry production-grade monitoring across mobile, web admin, and Stripe server** (2026-05-01) — PII scrubbing, user context (UID-only) on auth state change, error boundary forwarding, browser router tracing, Express auto-instrumentation. **All DSNs and auth tokens deployed to EAS / Vercel / Railway production environments** and verified live (Stripe server confirmed receiving events via `/debug-sentry` test). EAS server-only secrets purged. Mobile source-map upload wired via `metro.config.js` + `getSentryExpoConfig()` on 2026-05-12 (PR #16).
 - ✅ **Double-submit on checkout fixed** — synchronous `useRef` guard + per-buyer-namespaced Stripe idempotency key forwarded from client → server → Stripe. Retries now return the same session instead of charging twice.
 - ✅ **Root error boundary mounted** — new `components/RootErrorBoundary.tsx` catches provider-init errors (above expo-router's auto-mounted route boundary) and shows a "Try again" UI.
 - ✅ **Android `POST_NOTIFICATIONS` permission** added to `app.config.ts` (will land in `AndroidManifest.xml` on next prebuild).
@@ -327,11 +330,11 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 11. **Webhook event-id deduplication** table.
 12. **Stale-closure / setState-after-unmount** in `checkout-complete.tsx`.
 13. **Persistent error UI** on auth / payment failures (replace 3s toast).
-14. **iOS privacy manifest** + APNS cert config.
+14. **APNS / FCM cert config** for push notifications (iOS export-compliance flag now done — 2026-05-12).
 15. **Admin moderation UI** (listing takedown queue, user list/suspend).
 16. **Error boundary at root** + structured logging.
 17. **Stripe response validation** (zod) — eliminate `<T = any>` blind spots.
-18. **Rate limiting** on auth + payment endpoints.
+18. ~~Rate limiting on auth + payment endpoints~~ — **resolved 2026-05-12** (see Recently resolved).
 
 ---
 
