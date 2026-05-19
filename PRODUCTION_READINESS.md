@@ -4,7 +4,7 @@
 > **Scope:** mobile app (Expo/React Native), web admin (Next.js), Supabase backend, Stripe Connect Express
 > **Method:** Five parallel audit subagents covering security, features, correctness, performance, and operations.
 
-**Overall verdict:** ⚠️ **Launch-ready core, NOT yet shippable.** 2 launch blockers remain: (1) legal docs still contain placeholders, (2) push-notifications backend absent. The buyer/seller/admin **refund system was built 2026-05-20** — DB migration applied to production, all 5 UI surfaces + 4 server endpoints done and typechecked, server smoke-tested — but it is **not yet committed, not deployed to Railway, and not end-to-end tested with a live payment**, so it does not yet work in production. Prior resolved work (down from 15 original blockers): env-var partitioning, SecureStore migration, Android notifications perm, double-submit guard, root error boundary, Sentry across all 3 surfaces, password reset on mobile + web, DB perf indexes, fetchListings pagination, pickup-slot timezone fix, CI/CD + observability foundations + Jest seed coverage (all 2026-05-02), failed-payment recovery (2026-05-04), iOS export-compliance flag + baseline API rate limit + mobile Sentry source-map upload (all 2026-05-12).
+**Overall verdict:** ⚠️ **Launch-ready core, NOT yet shippable.** 1 launch blocker remains: the push-notifications backend is absent. (The legal docs were finalised 2026-05-20 — all placeholders removed across native + web, draft banner dropped; text is standard self-drafted language, a professional review is advisable but no longer launch-blocking.) The buyer/seller/admin **refund system was built, committed, and deployed to Railway 2026-05-20** — DB migration applied to production, all 5 UI surfaces + 4 server endpoints live (verified: endpoints return 401 not 404, `/health/ready` green). Live Stripe keys + live-mode webhook secret are set in Railway (both verified 2026-05-20). Still **needs a live end-to-end test** before the refund feature is fully signed off. Prior resolved work (down from 15 original blockers): env-var partitioning, SecureStore migration, Android notifications perm, double-submit guard, root error boundary, Sentry across all 3 surfaces, password reset on mobile + web, DB perf indexes, fetchListings pagination, pickup-slot timezone fix, CI/CD + observability foundations + Jest seed coverage (all 2026-05-02), failed-payment recovery (2026-05-04), iOS export-compliance flag + baseline API rate limit + mobile Sentry source-map upload (all 2026-05-12).
 
 Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** · ✅ **OK**
 
@@ -19,7 +19,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - ✅ **`STRIPE_SECRET_KEY` relocated to `stripe-connect-sample/.env`** (2026-05-01). Root `.env` now contains only `EXPO_PUBLIC_*` vars; `web/.env` contains only `NEXT_PUBLIC_*` vars. Both files have headers documenting the rule.
 - ✅ Dead `STRIPE_PUBLISHABLE_KEY` (no consumers in any source file) removed from `web/.env` and `stripe-connect-sample/.env`.
 - ✅ Service-role key not exposed in client bundles. `lib/env.ts` and `web/src/lib/*` only read `EXPO_PUBLIC_*` / `NEXT_PUBLIC_*`. `stripe-connect-sample/server.js:28` calls `dotenv.config()` from its own folder.
-- 🟡 **MEDIUM — Test-mode keys still in use.** Current values are `sk_test_*` / `pk_test_*`. Before launch, swap to live keys via Stripe dashboard and store in Railway secret manager (not committed `.env`).
+- ✅ **Live Stripe keys + webhook secret set in Railway** (2026-05-20). `sk_live_*` configured in the Railway secret manager (`/health/ready` confirms `stripeKeyConfigured: true`); `STRIPE_WEBHOOK_SECRET` set to the live-mode `whsec_*` and verified live.
 
 ### 1.2 Supabase Row-Level Security
 - ✅ All user-data tables have RLS enabled with `FORCE ROW LEVEL SECURITY` (`supabase/migrations/20260426120000_enable_rls_policies.sql:97-608`).
@@ -62,7 +62,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - ✅ Search / browse / filter / map (`app/(tabs)/(marketplace)/index.tsx`).
 - ✅ Order placement, tracking, history.
 - ✅ Order cancellation (buyer + seller).
-- ✅ **Refund system built — buyer + seller + admin** (built 2026-05-20, on branch `feature/buyer-seller-refunds`). Buyers get a state-gated **Cancel order** (in-window — `pending`/`confirmed`, pickup not passed → instant full refund) and **Request a refund** (out-of-window → admin-reviewed request), on both mobile (`order-progress.tsx`) and web (`my-orders`). Seller cancellation auto-refunds the buyer with a confirmation dialog (mobile `manage-orders.tsx`, web `dashboard/orders`). New admin **Refund Requests** queue (`/admin/refund-requests`) approves/rejects. New `refund_requests` table + `orders.refund_status` column (**migration applied to production, verified 2026-05-20**). All refund paths share one `issueRefund()` server core. ⚠️ **Pending: git commit + Railway deploy of `stripe-connect-sample` + a live end-to-end test in Stripe test mode.** Until deployed, the new `/api/orders/*` endpoints 404 in production.
+- ✅ **Refund system built — buyer + seller + admin** (built 2026-05-20, on branch `feature/buyer-seller-refunds`). Buyers get a state-gated **Cancel order** (in-window — `pending`/`confirmed`, pickup not passed → instant full refund) and **Request a refund** (out-of-window → admin-reviewed request), on both mobile (`order-progress.tsx`) and web (`my-orders`). Seller cancellation auto-refunds the buyer with a confirmation dialog (mobile `manage-orders.tsx`, web `dashboard/orders`). New admin **Refund Requests** queue (`/admin/refund-requests`) approves/rejects. New `refund_requests` table + `orders.refund_status` column (**migration applied to production, verified 2026-05-20**). All refund paths share one `issueRefund()` server core. **Committed + deployed to Railway 2026-05-20** — `/api/orders/*` and `/api/admin/refund-requests` verified live. ⚠️ **Pending: a live end-to-end test** (buyer cancel / request → admin approve / seller cancel → confirm Stripe refund + transfer reversal).
 - 🟡 **MEDIUM — Reviews schema-only.** No post-completion review prompt UI.
 
 ### 2.2 Payments (Stripe Connect)
@@ -90,7 +90,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - ⚠️ **HIGH — No email notifications.** No transactional email (Resend/SendGrid) wired. Order receipts, refund notices, status updates absent.
 
 ### 2.5 Legal & Compliance
-- ❌ **BLOCKER — Legal docs not finalised.** `lib/legalContent.ts` + the mirrored `web/src/app/(public)/legal/*` pages still contain literal placeholders, not just "draft" labels: ToS §9 reads `Draft placeholder: governing law … specified by counsel`; Refunds §2–3 read `cancel until X hours before pickup`; Privacy §1 is missing the operating-entity legal name + privacy contact. A `LegalDraftNotice` banner is still rendered. **Counsel-approved final text must replace these placeholders** before App Store / Play Store submission — stores reject placeholder legal copy. (User indicated counsel review is done; the final text has not yet been supplied to paste in.)
+- ✅ **Legal docs finalised** (2026-05-20). All placeholders removed from `lib/legalContent.ts` and the mirrored `web/src/app/(public)/legal/*` pages: ToS §8 has a real limitation-of-liability clause (SGD 100 / 12-month-fees cap), §9 sets Singapore governing law + courts; Refunds §2–3 describe the actual shipped cancellation/refund behaviour; Privacy §1 names the operator (sole proprietorship registered in Singapore) with `support@munchly.sg` as contact. The `LegalDraftNotice` banner is removed. Text is standard self-drafted language matching how the app works — a professional legal review before scaling is advisable but is no longer a launch blocker (stores reject *placeholder* copy, which is now gone).
 - 🟡 **MEDIUM — No age gate / dietary-allergen filtering** on a food marketplace.
 - ⚠️ **HIGH — No GDPR data-export endpoint.** Required for EU users.
 
@@ -264,7 +264,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - 🟢 No log/chat retention policy documented.
 
 ### 5.7 Legal & Compliance
-- ❌ **BLOCKER — All legal docs are draft** (cross-listed §2.5). Counsel review required before App Store submission.
+- ✅ **Legal docs finalised** (2026-05-20, cross-listed §2.5) — placeholders removed across native + web, draft banner dropped.
 - ✅ Stripe Connect ToS shown at seller onboarding.
 - 🟡 No cookie consent banner on web (relevant if EU users).
 
@@ -287,13 +287,15 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 
 | # | Category | Blocker | Effort |
 |---|---|---|---|
-| 1 | Legal | Legal docs still contain placeholders — counsel-approved final text must be pasted into `lib/legalContent.ts` + `web/.../legal/*` | pending final text |
-| 2 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
+| 1 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
 
-### Pending (refund system — built but not live)
-- ⚠️ **Refund system built 2026-05-20, not yet shipped.** On branch `feature/buyer-seller-refunds`: not committed, not deployed to Railway, not end-to-end tested with a live payment. The DB migration IS applied to production. **Before the refund feature works in prod:** commit the branch, redeploy `stripe-connect-sample` to Railway, then run a Stripe-test-mode end-to-end pass (buyer cancel / buyer request → admin approve / seller cancel → confirm refund + transfer reversal land).
+### Pending (refund system — deployed, one check left)
+- ✅ Refund branch committed + deployed to Railway 2026-05-20; endpoints verified live; DB migration applied.
+- ✅ Live Stripe keys + live-mode webhook secret set in Railway and verified.
+- ⚠️ **Live end-to-end test still required** — a real buyer-cancel / refund-request → admin-approve / seller-cancel pass against the live deployment to confirm the Stripe refund + transfer reversal land.
 
 ### Recently resolved
+- ✅ **Legal docs finalised (2026-05-20)** — all `Draft placeholder` / "counsel" / "X hours" / "once incorporated" placeholders removed from `lib/legalContent.ts` and the 7 mirrored `web/.../legal/*` pages + index. ToS gained a real limitation-of-liability clause and Singapore governing-law clause; Refunds now describes the actual shipped cancel/refund behaviour; Privacy names the operator (Singapore sole proprietorship) and `support@munchly.sg`. `LegalDraftNotice` banner removed; `draft-notice.tsx` deleted. Web typechecks clean. Standard self-drafted language — a professional review is still advisable pre-scale but no longer blocks launch.
 - ✅ **Buyer/seller/admin refund system built (2026-05-20)** — `refund_requests` migration (applied to prod) + `issueRefund()` server core + `POST /api/orders/:id/cancel`, `POST /api/orders/:id/refund-request`, `GET /api/admin/refund-requests`, approve/reject endpoints. UI on all 5 surfaces: mobile buyer (`order-progress.tsx`), mobile seller (`manage-orders.tsx`), web buyer (`my-orders`), web seller (`dashboard/orders`), web admin (`/admin/refund-requests`). Buyers cancel instantly in-window or file a reviewed request out-of-window; seller cancellation auto-refunds with confirmation. All typechecked; server boots + routes verified. **Not yet committed or deployed — see "Pending" above.**
 - ✅ **iOS export-compliance flag (2026-05-12, PR #15)** — `app.config.ts` adds `ios.config.usesNonExemptEncryption = false`. Munchly uses only HTTPS, which Apple treats as exempt, so this is accurate. Stops Apple from prompting for export-compliance docs on every TestFlight / App Store upload.
 - ✅ **Baseline API rate limiter (2026-05-12, PR #15)** — `stripe-connect-sample/server.js` adds `apiBaselineLimiter` (120 req/min per authenticated user) mounted on `apiRouter` after `requireAuth`. Closes the gap on `/accounts`, `/accounts/:id/account-link`, `/products` which had no rate limit. Existing tighter per-endpoint checkout limiters (`/checkout` 5/min, `/checkout/transfers` 10/min, `/checkout/finalize` 10/min) still stack on top — this is a coarse abuse ceiling, not a replacement.

@@ -4,7 +4,7 @@ import { LEGAL_LAST_UPDATED_ISO } from "@/lib/legal-meta";
 
 export const metadata: Metadata = {
   title: "Seller terms — Munchly",
-  description: "Draft merchant terms for Munchly sellers and Stripe Connect.",
+  description: "Merchant terms for Munchly sellers and Stripe Connect.",
 };
 
 export default function SellerTermsPage() {
@@ -16,9 +16,9 @@ export default function SellerTermsPage() {
       </header>
 
       <p className="text-muted-foreground">
-        These draft terms apply to users who create listings, receive orders, or receive payouts
-        through Munchly. They are additional to the general Terms of Service and must be reviewed
-        with counsel alongside your Stripe Connect agreement.
+        These terms apply to users who create listings, receive orders, or receive payouts through
+        Munchly (&quot;Sellers&quot;). They are additional to the general Terms of Service and apply
+        alongside the Stripe Connect agreement you accept during onboarding.
       </p>
 
       <section className="space-y-3">

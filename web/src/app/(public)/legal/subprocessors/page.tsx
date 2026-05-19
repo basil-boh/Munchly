@@ -27,9 +27,8 @@ export default function SubprocessorsPage() {
       </header>
 
       <p className="text-muted-foreground">
-        Munchly uses third-party services to operate the platform. This list is a technical draft
-        for transparency and should be reconciled with your Privacy Policy and vendor DPAs after
-        legal review.
+        Munchly uses the third-party services below to operate the platform. Payment data is
+        handled by our payment provider under its own agreements and PCI obligations.
       </p>
 
       <div className="overflow-x-auto rounded-lg border border-border">
