@@ -5,12 +5,15 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   type ViewStyle,
 } from 'react-native';
@@ -22,6 +25,7 @@ import { ui } from '@/components/ui/theme';
 import { UnreadBadge } from '@/components/ui/UnreadBadge';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchBuyerOrders, isChatOpenForOrder } from '@/lib/api';
+import { cancelOrderWithRefund, requestOrderRefund, CancelWindowClosedError } from '@/lib/stripe';
 import { useUnreadOrderCounts } from '@/lib/useUnreadOrderCounts';
 import { isSupabaseConfigured } from '@/lib/env';
 import { toast } from '@/lib/toast';
@@ -449,14 +453,249 @@ function RecentOrderChip({
   );
 }
 
+type RefundMode = 'can_cancel' | 'can_request' | 'pending' | 'refunded' | 'rejected' | null;
+
+/** Has the order's pickup window already elapsed? Anchored to Singapore (UTC+8),
+ *  mirroring the server's isWithinCancelWindow check. */
+function pickupWindowPassed(order: Order): boolean {
+  if (!order.pickup_date) return false;
+  const end = order.pickup_end_time || '23:59:59';
+  const t = new Date(`${order.pickup_date}T${end}+08:00`).getTime();
+  return !Number.isNaN(t) && t < Date.now();
+}
+
+/** Which refund affordance (if any) the buyer should see for this order. */
+function refundCardMode(order: Order): RefundMode {
+  if (order.refunded_at || order.refund_status === 'refunded') return 'refunded';
+  if (order.refund_status === 'requested') return 'pending';
+  if (order.refund_status === 'rejected') return 'rejected';
+  if (order.status === 'cancelled') return null;
+  // In-window: the cook hasn't started AND pickup hasn't passed → instant cancel.
+  if ((order.status === 'pending' || order.status === 'confirmed') && !pickupWindowPassed(order)) {
+    return 'can_cancel';
+  }
+  // Out-of-window but still a live/finished order → admin-reviewed refund request.
+  if (['preparing', 'ready', 'picked_up', 'completed'].includes(order.status)) {
+    return 'can_request';
+  }
+  return null;
+}
+
+/** Buyer-facing refund actions: instant Cancel (in-window) or Request a refund
+ *  (out-of-window), plus read-only states once a refund is in flight. */
+function RefundActionCard({ order, onDone }: { order: Order; onDone: () => void }) {
+  const mode = refundCardMode(order);
+  const [busy, setBusy] = useState(false);
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const [reason, setReason] = useState('');
+
+  if (!mode) return null;
+  const total = currency(order.total_cents);
+
+  if (mode === 'refunded') {
+    const amt = order.refund_amount_cents != null ? currency(order.refund_amount_cents) : total;
+    return (
+      <View style={[styles.detailCard, styles.refundInfoCard]}>
+        <View style={styles.refundInfoRow}>
+          <Ionicons name="checkmark-circle" size={24} color="#15803D" />
+          <View style={styles.refundInfoTextCol}>
+            <Text style={styles.refundInfoTitle}>Refunded</Text>
+            <Text style={styles.refundInfoBody}>{amt} was refunded for this order.</Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+  if (mode === 'pending') {
+    return (
+      <View style={[styles.detailCard, styles.refundInfoCard]}>
+        <View style={styles.refundInfoRow}>
+          <Ionicons name="hourglass-outline" size={24} color="#B45309" />
+          <View style={styles.refundInfoTextCol}>
+            <Text style={styles.refundInfoTitle}>Refund request under review</Text>
+            <Text style={styles.refundInfoBody}>
+              We&apos;re reviewing your refund request and will update you once a decision is made.
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+  if (mode === 'rejected') {
+    return (
+      <View style={[styles.detailCard, styles.refundInfoCard]}>
+        <View style={styles.refundInfoRow}>
+          <Ionicons name="close-circle-outline" size={24} color="#B91C1C" />
+          <View style={styles.refundInfoTextCol}>
+            <Text style={styles.refundInfoTitle}>Refund request declined</Text>
+            <Text style={styles.refundInfoBody}>
+              Your refund request wasn&apos;t approved. Contact support if you have questions.
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  const doCancel = () => {
+    Alert.alert(
+      'Cancel this order?',
+      `You'll be refunded ${total} in full. This can't be undone.`,
+      [
+        { text: 'Keep order', style: 'cancel' },
+        {
+          text: 'Cancel & refund',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              await cancelOrderWithRefund(order.id);
+              toast.success({ title: 'Order cancelled', message: `${total} will be refunded.` });
+              onDone();
+            } catch (err) {
+              if (err instanceof CancelWindowClosedError) {
+                toast.error({
+                  title: 'Cancellation window closed',
+                  message: 'The cook has started this order — please request a refund instead.',
+                });
+                onDone();
+              } else {
+                toast.error({
+                  title: 'Could not cancel',
+                  message: err instanceof Error ? err.message : 'Please try again.',
+                });
+              }
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const submitRequest = async () => {
+    const trimmed = reason.trim();
+    if (trimmed.length < 1) return;
+    setBusy(true);
+    try {
+      await requestOrderRefund(order.id, trimmed);
+      setReasonOpen(false);
+      setReason('');
+      toast.success({ title: 'Refund requested', message: 'Our team will review your request.' });
+      onDone();
+    } catch (err) {
+      toast.error({
+        title: 'Could not submit request',
+        message: err instanceof Error ? err.message : 'Please try again.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (mode === 'can_cancel') {
+    return (
+      <View style={styles.detailCard}>
+        <Text style={styles.cardSectionTitle}>Need to cancel?</Text>
+        <Text style={styles.refundInfoBody}>
+          You can cancel now for a full {total} refund. Once the cook starts preparing your order,
+          you&apos;ll need to request a refund instead.
+        </Text>
+        <Pressable
+          disabled={busy}
+          onPress={doCancel}
+          style={({ pressed }) => [styles.refundDangerBtn, (pressed || busy) && { opacity: 0.7 }]}>
+          {busy ? (
+            <ActivityIndicator size="small" color="#B91C1C" />
+          ) : (
+            <>
+              <Ionicons name="close-circle-outline" size={18} color="#B91C1C" />
+              <Text style={styles.refundDangerBtnText}>Cancel order & refund</Text>
+            </>
+          )}
+        </Pressable>
+      </View>
+    );
+  }
+
+  // can_request
+  return (
+    <View style={styles.detailCard}>
+      <Text style={styles.cardSectionTitle}>Something wrong?</Text>
+      <Text style={styles.refundInfoBody}>
+        If there&apos;s an issue with this order, you can request a refund. Our team will review it.
+      </Text>
+      <Pressable
+        disabled={busy}
+        onPress={() => setReasonOpen(true)}
+        style={({ pressed }) => [styles.refundRequestBtn, pressed && { opacity: 0.85 }]}>
+        <Ionicons name="cash-outline" size={18} color={ACCENT} />
+        <Text style={styles.refundRequestBtnText}>Request a refund</Text>
+      </Pressable>
+
+      <Modal
+        visible={reasonOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReasonOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Request a refund</Text>
+            <Text style={styles.modalSubtitle}>
+              Tell us what went wrong. This goes to our team for review.
+            </Text>
+            <TextInput
+              value={reason}
+              onChangeText={setReason}
+              placeholder="e.g. Order was never ready for pickup"
+              placeholderTextColor={MUTED}
+              multiline
+              style={styles.modalInput}
+              editable={!busy}
+            />
+            <View style={styles.modalActions}>
+              <Pressable
+                disabled={busy}
+                onPress={() => {
+                  setReasonOpen(false);
+                  setReason('');
+                }}
+                style={({ pressed }) => [styles.modalBtnGhost, pressed && { opacity: 0.8 }]}>
+                <Text style={styles.modalBtnGhostText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                disabled={busy || reason.trim().length < 1}
+                onPress={submitRequest}
+                style={({ pressed }) => [
+                  styles.modalBtnPrimary,
+                  (busy || reason.trim().length < 1) && { opacity: 0.5 },
+                  pressed && { opacity: 0.85 },
+                ]}>
+                {busy ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.modalBtnPrimaryText}>Submit request</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
 function OrderDetailStack({
   order,
   unreadCount,
   onWriteReview,
+  onRefundDone,
 }: {
   order: Order;
   unreadCount: number;
   onWriteReview: () => void;
+  onRefundDone: () => void;
 }) {
   return (
     <View style={styles.detailStack}>
@@ -465,6 +704,7 @@ function OrderDetailStack({
       <StoreCard order={order} unreadCount={unreadCount} />
       <OrderSummaryCard order={order} />
       <ReviewPromptCard order={order} onReview={onWriteReview} />
+      <RefundActionCard order={order} onDone={onRefundDone} />
     </View>
   );
 }
@@ -651,6 +891,7 @@ export default function OrderProgressScreen() {
                 order={selectedOrder}
                 unreadCount={unreadByOrder[selectedOrder.id] ?? 0}
                 onWriteReview={onWriteReview}
+                onRefundDone={load}
               />
             ) : null}
           </>
@@ -1278,5 +1519,135 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: -0.2,
+  },
+  // ── Refund action card ──
+  refundInfoCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
+  },
+  refundInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  refundInfoTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  refundInfoTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: TITLE,
+  },
+  refundInfoBody: {
+    marginTop: 6,
+    fontSize: 13,
+    lineHeight: 20,
+    color: BODY,
+    opacity: 0.9,
+  },
+  refundDangerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 14,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(185, 28, 28, 0.5)',
+    backgroundColor: 'rgba(185, 28, 28, 0.06)',
+  },
+  refundDangerBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#B91C1C',
+  },
+  refundRequestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 14,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(169, 55, 2, 0.35)',
+    backgroundColor: 'rgba(255, 255, 255, 0.8)',
+  },
+  refundRequestBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: ACCENT,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(32, 26, 24, 0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 22,
+  },
+  modalTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    color: TITLE,
+  },
+  modalSubtitle: {
+    marginTop: 6,
+    fontSize: 13,
+    lineHeight: 19,
+    color: BODY,
+    opacity: 0.85,
+  },
+  modalInput: {
+    marginTop: 14,
+    minHeight: 88,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(88, 66, 58, 0.3)',
+    backgroundColor: 'rgba(255, 244, 238, 0.6)',
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+    fontSize: 14,
+    lineHeight: 20,
+    color: TITLE,
+    textAlignVertical: 'top',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 16,
+  },
+  modalBtnGhost: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(88, 66, 58, 0.3)',
+  },
+  modalBtnGhostText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: BODY,
+  },
+  modalBtnPrimary: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PRIMARY_CTA,
+  },
+  modalBtnPrimaryText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
 });

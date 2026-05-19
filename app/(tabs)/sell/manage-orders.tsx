@@ -7,6 +7,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
+    Alert,
     Modal,
     Platform,
     Pressable,
@@ -24,6 +25,8 @@ import { UnreadBadge } from '@/components/ui/UnreadBadge';
 import { tabScrollContentPaddingBottom } from '@/constants/Navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchSellerOrders, fetchSellerStats, isChatOpenForOrder, updateOrderStatus } from '@/lib/api';
+import { cancelOrderWithRefund } from '@/lib/stripe';
+import { toast } from '@/lib/toast';
 import { useUnreadOrderCounts } from '@/lib/useUnreadOrderCounts';
 import { isSupabaseConfigured } from '@/lib/env';
 import { formatTransactionId } from '@/lib/orderFormat';
@@ -518,6 +521,48 @@ export default function ManageOrdersScreen() {
     [load]
   );
 
+  // Seller cancellation: confirm, then issue an immediate full refund through
+  // the server (reverses the seller transfer). Shares the per-order `busy`
+  // lock with advanceStatus so the two actions can't fire at once.
+  const cancelOrder = useCallback(
+    (order: Order) => {
+      Alert.alert(
+        'Cancel this order?',
+        `This refunds ${formatSgd(order.total_cents)} to ${buyerDisplayName(order)} in full and ` +
+          `pulls the funds back from your account. This can't be undone.`,
+        [
+          { text: 'Keep order', style: 'cancel' },
+          {
+            text: 'Cancel & refund',
+            style: 'destructive',
+            onPress: async () => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              setUpdatingId(order.id);
+              try {
+                await cancelOrderWithRefund(order.id);
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                toast.success({
+                  title: 'Order cancelled',
+                  message: 'The buyer has been refunded in full.',
+                });
+                await load();
+              } catch (err) {
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+                toast.error({
+                  title: 'Could not cancel order',
+                  message: err instanceof Error ? err.message : 'Please try again.',
+                });
+              } finally {
+                setUpdatingId(null);
+              }
+            },
+          },
+        ],
+      );
+    },
+    [load]
+  );
+
   const contentGap = orderTab === 'history' ? 32 : 20;
   const bottomPad = tabScrollContentPaddingBottom(insets);
 
@@ -761,6 +806,19 @@ export default function ManageOrdersScreen() {
                           )}
                         </Pressable>
                       </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel order and refund buyer"
+                        disabled={busy}
+                        onPress={() => cancelOrder(order)}
+                        style={({ pressed }) => [
+                          styles.cancelOrderBtn,
+                          busy && { opacity: 0.5 },
+                          pressed && !busy && { opacity: 0.7 },
+                        ]}>
+                        <Ionicons name="close-circle-outline" size={15} color="#B91C1C" />
+                        <Text style={styles.cancelOrderBtnText}>Cancel order &amp; refund buyer</Text>
+                      </Pressable>
                     </View>
                   );
                 })
@@ -927,6 +985,19 @@ export default function ManageOrdersScreen() {
                           )}
                         </Pressable>
                       </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel order and refund buyer"
+                        disabled={busy}
+                        onPress={() => cancelOrder(order)}
+                        style={({ pressed }) => [
+                          styles.cancelOrderBtn,
+                          busy && { opacity: 0.5 },
+                          pressed && !busy && { opacity: 0.7 },
+                        ]}>
+                        <Ionicons name="close-circle-outline" size={15} color="#B91C1C" />
+                        <Text style={styles.cancelOrderBtnText}>Cancel order &amp; refund buyer</Text>
+                      </Pressable>
                     </View>
                   );
                 })
@@ -1836,6 +1907,21 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
     gap: 10,
     marginTop: 4,
+  },
+  cancelOrderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(32,26,24,0.1)',
+  },
+  cancelOrderBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#B91C1C',
   },
   secondaryBtn: {
     flexDirection: 'row',

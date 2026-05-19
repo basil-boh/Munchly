@@ -104,3 +104,57 @@ export async function adminResolveReport(params: {
     body: JSON.stringify(params),
   });
 }
+
+// ── Refund requests ─────────────────────────────────────────
+
+export type AdminRefundRequest = {
+  id: string;
+  order_id: string;
+  requested_by: string | null;
+  requester_role: "buyer" | "seller" | "admin";
+  reason: string | null;
+  amount_cents: number;
+  status: "pending" | "approved" | "rejected" | "auto_processed" | "failed";
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  decision_note: string | null;
+  stripe_refund_id: string | null;
+  created_at: string;
+  orders: {
+    order_number: number;
+    total_cents: number;
+    status: string;
+    buyer_id: string;
+    seller_id: string;
+  } | null;
+};
+
+export async function adminListRefundRequests(
+  status?: string
+): Promise<{ requests: AdminRefundRequest[] }> {
+  const q = status ? `?status=${encodeURIComponent(status)}` : "";
+  return adminFetch(`/api/admin/refund-requests${q}`);
+}
+
+export async function adminApproveRefundRequest(params: {
+  requestId: string;
+  note?: string;
+}): Promise<{
+  ok: true;
+  refund: { id: string; amount: number; status: string };
+}> {
+  return adminFetch(`/api/admin/refund-requests/${params.requestId}/approve`, {
+    method: "POST",
+    body: JSON.stringify({ note: params.note ?? "" }),
+  });
+}
+
+export async function adminRejectRefundRequest(params: {
+  requestId: string;
+  note?: string;
+}): Promise<{ ok: true }> {
+  return adminFetch(`/api/admin/refund-requests/${params.requestId}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ note: params.note ?? "" }),
+  });
+}

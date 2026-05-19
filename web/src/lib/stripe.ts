@@ -148,4 +148,56 @@ export async function getCheckoutSession(sessionId: string): Promise<{
   return stripeApi(`/api/checkout/session/${sessionId}`);
 }
 
+// ── Order cancellation & refunds ────────────────────────────
+
+export type RefundResult = {
+  ok: true;
+  refund: { id: string; amount: number; status: string };
+};
+
+/** Thrown by cancelOrderWithRefund when the buyer is out of the instant-cancel
+ *  window — callers should fall back to a refund request. */
+export class CancelWindowClosedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CancelWindowClosedError";
+  }
+}
+
+/**
+ * Cancel an order, issuing an immediate full refund (reverses the seller's
+ * transfer). Works for the buyer while the order is still in the cancel
+ * window, and for the seller on any pre-pickup order.
+ */
+export async function cancelOrderWithRefund(
+  orderId: string,
+  reason?: string
+): Promise<RefundResult> {
+  try {
+    return await stripeApi(`/api/orders/${orderId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ reason: reason ?? "" }),
+    });
+  } catch (err) {
+    if (err instanceof Error && /can no longer be cancelled/i.test(err.message)) {
+      throw new CancelWindowClosedError(err.message);
+    }
+    throw err;
+  }
+}
+
+/**
+ * File a refund request for an out-of-window order. Creates a pending request
+ * for admin review — no money moves until an admin approves it.
+ */
+export async function requestOrderRefund(
+  orderId: string,
+  reason: string
+): Promise<{ ok: true; requestId: string }> {
+  return stripeApi(`/api/orders/${orderId}/refund-request`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
 export const isStripeConfigured = !!stripeApiUrl;

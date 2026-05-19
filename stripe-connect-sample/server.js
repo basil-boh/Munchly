@@ -625,6 +625,125 @@ async function writeAuditLog(actorId, action, targetType, targetId, details) {
   }
 }
 
+// ────────────────────────────────────────────────────────────
+// Refund core — shared by the admin endpoint, buyer/seller cancel,
+// and admin approval of a refund request.
+// ────────────────────────────────────────────────────────────
+
+// issueRefund moves the money: a full-or-partial Stripe refund, reversing the
+// per-seller transfer so the platform isn't out of pocket, then updates the
+// order's refund bookkeeping and writes the audit log. Throws an Error with a
+// `.statusCode` on any failure so HTTP callers can surface it cleanly.
+async function issueRefund(orderId, { amountCents, reason, actorId, actorRole } = {}) {
+  if (!supabaseAdmin) {
+    const e = new Error('Server is not connected to Supabase.');
+    e.statusCode = 500;
+    throw e;
+  }
+
+  const { data: order, error: orderErr } = await supabaseAdmin
+    .from('orders')
+    .select('id, order_number, buyer_id, seller_id, total_cents, stripe_session_id, refunded_at')
+    .eq('id', orderId)
+    .maybeSingle();
+  if (orderErr || !order) {
+    const e = new Error('Order not found.');
+    e.statusCode = 404;
+    throw e;
+  }
+  if (order.refunded_at) {
+    const e = new Error('This order has already been refunded.');
+    e.statusCode = 409;
+    throw e;
+  }
+  if (!order.stripe_session_id) {
+    const e = new Error('Order has no Stripe session — cannot refund.');
+    e.statusCode = 422;
+    throw e;
+  }
+
+  const refundAmount = Number.isFinite(amountCents) && amountCents > 0
+    ? Math.min(Math.floor(amountCents), order.total_cents)
+    : order.total_cents;
+
+  const session = await stripeClient.checkout.sessions.retrieve(order.stripe_session_id, {
+    expand: ['payment_intent.latest_charge'],
+  });
+  const charge = session.payment_intent?.latest_charge;
+  if (!charge?.id) {
+    const e = new Error('Could not resolve charge for refund.');
+    e.statusCode = 422;
+    throw e;
+  }
+
+  const refund = await stripeClient.refunds.create(
+    {
+      charge: charge.id,
+      amount: refundAmount,
+      // reverse_transfer pulls funds back from the seller's connected account
+      // so the platform doesn't eat the refund.
+      reverse_transfer: true,
+      metadata: {
+        order_id: order.id,
+        actor_id: actorId || '',
+        actor_role: actorRole || '',
+        reason: reason || '',
+      },
+    },
+    // Namespaced per order so a double-approve / retry returns the same
+    // refund instead of paying twice.
+    { idempotencyKey: `refund:${order.id}` },
+  );
+
+  const { error: updateErr } = await supabaseAdmin
+    .from('orders')
+    .update({
+      refunded_at: new Date().toISOString(),
+      refund_amount_cents: refundAmount,
+      refund_reason: reason || null,
+      stripe_refund_id: refund.id,
+      status: 'cancelled',
+      refund_status: 'refunded',
+    })
+    .eq('id', order.id);
+  if (updateErr) {
+    // The Stripe refund already succeeded — log loudly but don't throw, or the
+    // caller would retry and (idempotency aside) the books would drift.
+    console.error('[refund] order bookkeeping update failed:', updateErr);
+    Sentry.captureException(new Error('refund_order_update_failed'), {
+      tags: { stage: 'refund_bookkeeping' },
+      extra: { orderId: order.id, stripeRefundId: refund.id, dbError: updateErr.message },
+    });
+  }
+
+  await writeAuditLog(actorId, 'refund.issued', 'order', order.id, {
+    order_number: order.order_number,
+    amount_cents: refundAmount,
+    reason: reason || null,
+    actor_role: actorRole || null,
+    stripe_refund_id: refund.id,
+  });
+
+  console.log(`[refund] $${refundAmount / 100} refunded on order ${order.id} (${actorRole || 'unknown'})`);
+  return { order, refund, refundAmount };
+}
+
+// A buyer may instant-cancel (full auto-refund) only while the order is still
+// in the cancel window: the seller hasn't started preparing it AND the pickup
+// window hasn't elapsed. Outside the window the buyer can only file a refund
+// request for admin review. Pickup times are anchored to Singapore (UTC+8).
+function isWithinCancelWindow(order) {
+  if (!order || !['pending', 'confirmed'].includes(order.status)) return false;
+  if (order.pickup_date) {
+    const end = order.pickup_end_time || '23:59:59';
+    const pickupEnd = new Date(`${order.pickup_date}T${end}+08:00`);
+    if (!Number.isNaN(pickupEnd.getTime()) && pickupEnd.getTime() < Date.now()) {
+      return false;
+    }
+  }
+  return true;
+}
+
 const apiRouter = express.Router();
 apiRouter.use(requireAuth);
 
@@ -1579,6 +1698,155 @@ apiRouter.get('/checkout/session/:id', async (req, res) => {
   }
 });
 
+// ── 8b. Cancel an order (buyer in-window, or seller any time pre-pickup) ──
+// Body: { reason? }
+// Either party to the order may call this. A buyer is only allowed while the
+// order is still in the cancel window (see isWithinCancelWindow); a seller may
+// cancel any non-terminal order. Both paths issue an immediate full refund.
+apiRouter.post('/orders/:id/cancel', async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
+    const userId = req.authUser.id;
+    const orderId = req.params.id;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 2000) : '';
+
+    const { data: order, error } = await supabaseAdmin
+      .from('orders')
+      .select('id, buyer_id, seller_id, status, pickup_date, pickup_end_time, refunded_at')
+      .eq('id', orderId)
+      .maybeSingle();
+    if (error || !order) return res.status(404).json({ error: 'Order not found.' });
+
+    const isBuyer = order.buyer_id === userId;
+    const isSeller = order.seller_id === userId;
+    if (!isBuyer && !isSeller) {
+      return res.status(403).json({ error: 'You are not a party to this order.' });
+    }
+    if (order.refunded_at || order.status === 'cancelled') {
+      return res.status(409).json({ error: 'This order is already cancelled.' });
+    }
+    if (['picked_up', 'completed'].includes(order.status)) {
+      return res.status(409).json({ error: 'A completed order cannot be cancelled.' });
+    }
+
+    // Buyers may only instant-cancel inside the window; sellers may cancel any
+    // non-terminal order (they're forfeiting the sale).
+    if (isBuyer && !isSeller && !isWithinCancelWindow(order)) {
+      return res.status(409).json({
+        error: 'This order can no longer be cancelled. Please request a refund instead.',
+        code: 'cancel_window_closed',
+      });
+    }
+
+    const actorRole = isSeller ? 'seller' : 'buyer';
+    const fallbackReason = isSeller ? 'Seller cancelled the order' : 'Buyer cancelled the order';
+    const { refund, refundAmount } = await issueRefund(orderId, {
+      reason: reason || fallbackReason,
+      actorId: userId,
+      actorRole,
+    });
+
+    // Record the instant refund in the queue so it shows in the admin view.
+    await supabaseAdmin.from('refund_requests').insert({
+      order_id: orderId,
+      requested_by: userId,
+      requester_role: actorRole,
+      reason: reason || fallbackReason,
+      amount_cents: refundAmount,
+      status: 'auto_processed',
+      reviewed_at: new Date().toISOString(),
+      stripe_refund_id: refund.id,
+    });
+
+    // If a buyer's review request was already pending, close it out — the
+    // cancellation refund supersedes it.
+    await supabaseAdmin
+      .from('refund_requests')
+      .update({
+        status: 'auto_processed',
+        reviewed_at: new Date().toISOString(),
+        decision_note: 'Superseded by a full cancellation refund.',
+      })
+      .eq('order_id', orderId)
+      .eq('status', 'pending');
+
+    res.json({
+      ok: true,
+      refund: { id: refund.id, amount: refund.amount, status: refund.status },
+    });
+  } catch (err) {
+    console.error('[orders/cancel] error:', err.message);
+    Sentry.captureException(err, { tags: { stage: 'order_cancel' } });
+    res.status(err.statusCode || 500).json({ error: err.message || 'Cancellation failed.' });
+  }
+});
+
+// ── 8c. Buyer files a refund request (out-of-window) ──
+// Body: { reason }
+// Creates a pending refund_requests row for admin review. Does NOT move money.
+apiRouter.post('/orders/:id/refund-request', async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
+    const userId = req.authUser.id;
+    const orderId = req.params.id;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (reason.length < 1) {
+      return res.status(400).json({ error: 'A reason is required.' });
+    }
+
+    const { data: order, error } = await supabaseAdmin
+      .from('orders')
+      .select('id, buyer_id, status, total_cents, refunded_at, refund_status, stripe_session_id')
+      .eq('id', orderId)
+      .maybeSingle();
+    if (error || !order) return res.status(404).json({ error: 'Order not found.' });
+    if (order.buyer_id !== userId) {
+      return res.status(403).json({ error: 'Only the buyer can request a refund.' });
+    }
+    if (order.refunded_at) {
+      return res.status(409).json({ error: 'This order has already been refunded.' });
+    }
+    if (!order.stripe_session_id) {
+      return res.status(422).json({ error: 'This order has no payment to refund.' });
+    }
+    if (order.refund_status === 'requested') {
+      return res.status(409).json({ error: 'A refund request is already open for this order.' });
+    }
+
+    const { data: created, error: insErr } = await supabaseAdmin
+      .from('refund_requests')
+      .insert({
+        order_id: orderId,
+        requested_by: userId,
+        requester_role: 'buyer',
+        reason: reason.slice(0, 2000),
+        amount_cents: order.total_cents,
+        status: 'pending',
+      })
+      .select('id')
+      .single();
+    if (insErr) {
+      // 23505 → the one-pending-per-order unique index tripped (race).
+      if (insErr.code === '23505') {
+        return res.status(409).json({ error: 'A refund request is already open for this order.' });
+      }
+      throw insErr;
+    }
+
+    await supabaseAdmin.from('orders').update({ refund_status: 'requested' }).eq('id', orderId);
+
+    res.json({ ok: true, requestId: created.id });
+  } catch (err) {
+    console.error('[orders/refund-request] error:', err.message);
+    Sentry.captureException(err, { tags: { stage: 'refund_request' } });
+    res.status(err.statusCode || 500).json({ error: err.message || 'Could not submit refund request.' });
+  }
+});
+
 // ────────────────────────────────────────────────────────────
 // 9. ADMIN API
 // ────────────────────────────────────────────────────────────
@@ -1591,93 +1859,155 @@ apiRouter.get('/checkout/session/:id', async (req, res) => {
 const adminRouter = express.Router();
 adminRouter.use(requireAdmin);
 
-// ── 9a. Refund an order ──
+// ── 9a. Refund an order (direct admin refund) ──
 // Body: { orderId, amountCents?, reason }
 //   - amountCents omitted → full refund
 //   - reverses the per-seller transfer too, so the platform isn't out of pocket
 adminRouter.post('/refund', async (req, res) => {
   try {
-    if (!supabaseAdmin) {
-      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
-    }
-
     const { orderId, amountCents, reason } = req.body || {};
     if (!orderId || typeof orderId !== 'string') {
       return res.status(400).json({ error: 'orderId is required.' });
     }
-
-    const { data: order, error: orderErr } = await supabaseAdmin
-      .from('orders')
-      .select('id, order_number, buyer_id, seller_id, total_cents, stripe_session_id, refunded_at')
-      .eq('id', orderId)
-      .maybeSingle();
-    if (orderErr || !order) {
-      return res.status(404).json({ error: 'Order not found.' });
-    }
-    if (order.refunded_at) {
-      return res.status(409).json({ error: 'This order has already been refunded.' });
-    }
-    if (!order.stripe_session_id) {
-      return res.status(422).json({ error: 'Order has no Stripe session — cannot refund.' });
-    }
-
-    const refundAmount = Number.isFinite(amountCents) && amountCents > 0
-      ? Math.min(Math.floor(amountCents), order.total_cents)
-      : order.total_cents;
-
-    const session = await stripeClient.checkout.sessions.retrieve(order.stripe_session_id, {
-      expand: ['payment_intent.latest_charge'],
+    const { refund } = await issueRefund(orderId, {
+      amountCents,
+      reason,
+      actorId: req.authUser.id,
+      actorRole: 'admin',
     });
-    const charge = session.payment_intent?.latest_charge;
-    if (!charge?.id) {
-      return res.status(422).json({ error: 'Could not resolve charge for refund.' });
-    }
-
-    const refund = await stripeClient.refunds.create(
-      {
-        charge: charge.id,
-        amount: refundAmount,
-        // reverse_transfer pulls funds back from the seller's connected
-        // account so the platform doesn't eat the refund.
-        reverse_transfer: true,
-        // refund_application_fee: false — there is no application fee in our
-        // separate-charges-and-transfers model. The platform's commission was
-        // never an application fee, just a smaller transfer.
-        metadata: {
-          order_id: order.id,
-          admin_id: req.authUser.id,
-          reason: reason || '',
-        },
-      },
-      { idempotencyKey: `refund:${order.id}` },
-    );
-
-    const { error: updateErr } = await supabaseAdmin
-      .from('orders')
-      .update({
-        refunded_at: new Date().toISOString(),
-        refund_amount_cents: refundAmount,
-        refund_reason: reason || null,
-        stripe_refund_id: refund.id,
-        status: 'cancelled',
-      })
-      .eq('id', order.id);
-    if (updateErr) {
-      console.error('[admin/refund] order update failed:', updateErr);
-    }
-
-    await writeAuditLog(req.authUser.id, 'refund.issued', 'order', order.id, {
-      order_number: order.order_number,
-      amount_cents: refundAmount,
-      reason: reason || null,
-      stripe_refund_id: refund.id,
-    });
-
-    console.log(`[admin/refund] $${refundAmount / 100} refunded on order ${order.id} by ${req.authUser.id}`);
     res.json({ refund: { id: refund.id, amount: refund.amount, status: refund.status } });
   } catch (err) {
     console.error('[admin/refund] error:', err.message);
-    res.status(500).json({ error: err.message || 'Refund failed.' });
+    res.status(err.statusCode || 500).json({ error: err.message || 'Refund failed.' });
+  }
+});
+
+// ── 9a-ii. Refund request queue ──
+// List requests (optionally filtered by status); each row carries a nested
+// `orders` summary so the admin UI doesn't need a second query.
+adminRouter.get('/refund-requests', async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
+    const status = typeof req.query.status === 'string' ? req.query.status : null;
+    const limit = Math.min(parseInt(req.query.limit, 10) || 50, 200);
+    let q = supabaseAdmin
+      .from('refund_requests')
+      .select('*, orders(order_number, total_cents, status, buyer_id, seller_id)')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (status) q = q.eq('status', status);
+    const { data, error } = await q;
+    if (error) throw error;
+    res.json({ requests: data || [] });
+  } catch (err) {
+    console.error('[admin/refund-requests] error:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Approve a pending request → issues the refund. Body: { note? }
+adminRouter.post('/refund-requests/:id/approve', async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
+    const requestId = req.params.id;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 2000) : '';
+
+    const { data: reqRow, error } = await supabaseAdmin
+      .from('refund_requests')
+      .select('id, order_id, reason, status')
+      .eq('id', requestId)
+      .maybeSingle();
+    if (error || !reqRow) return res.status(404).json({ error: 'Refund request not found.' });
+    if (reqRow.status !== 'pending') {
+      return res.status(409).json({ error: `Request is already ${reqRow.status}.` });
+    }
+
+    let refund;
+    try {
+      ({ refund } = await issueRefund(reqRow.order_id, {
+        reason: reqRow.reason || 'Approved refund request',
+        actorId: req.authUser.id,
+        actorRole: 'admin',
+      }));
+    } catch (refundErr) {
+      // Don't leave the request stuck "pending" — mark it failed for ops triage.
+      await supabaseAdmin
+        .from('refund_requests')
+        .update({
+          status: 'failed',
+          reviewed_by: req.authUser.id,
+          reviewed_at: new Date().toISOString(),
+          decision_note: `Refund failed: ${refundErr.message}`,
+        })
+        .eq('id', requestId);
+      throw refundErr;
+    }
+
+    await supabaseAdmin
+      .from('refund_requests')
+      .update({
+        status: 'approved',
+        reviewed_by: req.authUser.id,
+        reviewed_at: new Date().toISOString(),
+        decision_note: note || null,
+        stripe_refund_id: refund.id,
+      })
+      .eq('id', requestId);
+
+    res.json({ ok: true, refund: { id: refund.id, amount: refund.amount, status: refund.status } });
+  } catch (err) {
+    console.error('[admin/refund-requests/approve] error:', err.message);
+    res.status(err.statusCode || 500).json({ error: err.message || 'Approval failed.' });
+  }
+});
+
+// Reject a pending request → no money moves. Body: { note? }
+adminRouter.post('/refund-requests/:id/reject', async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Server is not connected to Supabase.' });
+    }
+    const requestId = req.params.id;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 2000) : '';
+
+    const { data: reqRow, error } = await supabaseAdmin
+      .from('refund_requests')
+      .select('id, order_id, status')
+      .eq('id', requestId)
+      .maybeSingle();
+    if (error || !reqRow) return res.status(404).json({ error: 'Refund request not found.' });
+    if (reqRow.status !== 'pending') {
+      return res.status(409).json({ error: `Request is already ${reqRow.status}.` });
+    }
+
+    await supabaseAdmin
+      .from('refund_requests')
+      .update({
+        status: 'rejected',
+        reviewed_by: req.authUser.id,
+        reviewed_at: new Date().toISOString(),
+        decision_note: note || null,
+      })
+      .eq('id', requestId);
+
+    await supabaseAdmin
+      .from('orders')
+      .update({ refund_status: 'rejected' })
+      .eq('id', reqRow.order_id);
+
+    await writeAuditLog(req.authUser.id, 'refund_request.rejected', 'order', reqRow.order_id, {
+      refund_request_id: requestId,
+      note: note || null,
+    });
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[admin/refund-requests/reject] error:', err.message);
+    res.status(500).json({ error: err.message || 'Rejection failed.' });
   }
 });
 

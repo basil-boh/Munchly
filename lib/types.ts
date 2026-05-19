@@ -264,6 +264,9 @@ export const BUYER_ORDER_HISTORY_STATUSES: OrderStatus[] = ['completed', 'cancel
 
 export type DeliveryMethod = 'standard' | 'pickup';
 
+/** Refund lifecycle on an order (denormalised from refund_requests). */
+export type RefundStatus = 'none' | 'requested' | 'refunded' | 'rejected';
+
 export type Order = {
   id: string;
   order_number: number;
@@ -282,6 +285,10 @@ export type Order = {
   pickup_end_time: string | null;
   created_at: string;
   updated_at: string;
+  /** Refund bookkeeping — server-managed (see refund_requests migration). */
+  refund_status?: RefundStatus;
+  refunded_at?: string | null;
+  refund_amount_cents?: number | null;
   items?: OrderItem[];
   buyer?: { display_name: string | null; avatar_url: string | null; username: string | null } | null;
   seller?: {

@@ -4,7 +4,7 @@
 > **Scope:** mobile app (Expo/React Native), web admin (Next.js), Supabase backend, Stripe Connect Express
 > **Method:** Five parallel audit subagents covering security, features, correctness, performance, and operations.
 
-**Overall verdict:** ⚠️ **Launch-ready core, polish remaining.** 2 blockers remaining (down from 15 — env-var partitioning, SecureStore migration, Android notifications, double-submit guard, root error boundary, Sentry across all 3 surfaces, password reset on mobile + web, DB perf indexes, fetchListings pagination, pickup-slot timezone fix, CI/CD + observability foundations + Jest seed coverage (all 2026-05-02), **failed-payment recovery (2026-05-04)**, **iOS export-compliance flag + baseline API rate limit + mobile Sentry source-map upload (all 2026-05-12)**, plus the privacy-policy/Sentry legal-exposure all resolved). Remaining: legal counsel review (1–2 weeks external), push notifications backend (2d).
+**Overall verdict:** ⚠️ **Launch-ready core, NOT yet shippable.** 2 launch blockers remain: (1) legal docs still contain placeholders, (2) push-notifications backend absent. The buyer/seller/admin **refund system was built 2026-05-20** — DB migration applied to production, all 5 UI surfaces + 4 server endpoints done and typechecked, server smoke-tested — but it is **not yet committed, not deployed to Railway, and not end-to-end tested with a live payment**, so it does not yet work in production. Prior resolved work (down from 15 original blockers): env-var partitioning, SecureStore migration, Android notifications perm, double-submit guard, root error boundary, Sentry across all 3 surfaces, password reset on mobile + web, DB perf indexes, fetchListings pagination, pickup-slot timezone fix, CI/CD + observability foundations + Jest seed coverage (all 2026-05-02), failed-payment recovery (2026-05-04), iOS export-compliance flag + baseline API rate limit + mobile Sentry source-map upload (all 2026-05-12).
 
 Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** · ✅ **OK**
 
@@ -48,28 +48,28 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 
 ### 1.7 Other
 - ✅ **CORS allowlist shipped** (resolved 2026-05-04). `stripe-connect-sample/server.js` replaced the `*` with an explicit allowlist: `https://munchly-sg.vercel.app` (production web admin), `https://*.vercel.app` (preview deploys), `http://localhost:{3000,3001,8081}` (dev). Extendable at runtime via `CORS_ALLOWED_ORIGINS` env var (comma-separated) for future custom domains. Origin echoed back per request (not `*`); requests with no Origin header (mobile app, server-to-server) bypass CORS entirely. Regex anchoring blocks impersonation like `vercel.app.evil.com`.
-- ✅ **Rate limiting shipped** (resolved 2026-05-12, PR #15). Two layers now in place: (1) tight per-endpoint limiters on `/checkout` (5/min), `/checkout/transfers` (10/min), `/checkout/finalize` (10/min) — already present, keyed by authenticated user id with IPv6-safe fallback; (2) **new** `apiBaselineLimiter` (120/min per authenticated user) mounted on `apiRouter` covering `/accounts`, `/accounts/:id/account-link`, `/products`, etc., to prevent spam Stripe account creation or onboarding-link generation. Auth itself runs through Supabase Auth (which has its own rate limits), so no separate `/auth/*` middleware needed. **Pending:** add app-level limiter to `/api/admin/refund` if buyer-initiated refunds ever expose a public surface.
+- ✅ **Rate limiting shipped** (resolved 2026-05-12, PR #15). Two layers now in place: (1) tight per-endpoint limiters on `/checkout` (5/min), `/checkout/transfers` (10/min), `/checkout/finalize` (10/min) — already present, keyed by authenticated user id with IPv6-safe fallback; (2) **new** `apiBaselineLimiter` (120/min per authenticated user) mounted on `apiRouter` covering `/accounts`, `/accounts/:id/account-link`, `/products`, etc., to prevent spam Stripe account creation or onboarding-link generation. Auth itself runs through Supabase Auth (which has its own rate limits), so no separate `/auth/*` middleware needed. The buyer-facing refund endpoints added 2026-05-20 (`/api/orders/:id/cancel`, `/api/orders/:id/refund-request`) sit on `apiRouter`, so they inherit the 120/min baseline limiter.
 - ✅ No PII in logs; storage bucket policies enforce per-user folders; immutable admin audit log present.
 
 ---
 
 ## 2. Feature Completeness
 
-**Verdict:** ⚠️ ~68% complete — core marketplace works; ~5 blockers and 6 high-priority gaps.
+**Verdict:** ⚠️ ~74% complete — core marketplace works; refund system built (deploy pending); remaining gaps: email verification, transactional email, push notifications, GDPR export, admin moderation UI.
 
 ### 2.1 Marketplace Core
 - ✅ Listing CRUD (`lib/api.ts`, `app/(tabs)/sell/edit-listing/[id].tsx`).
 - ✅ Search / browse / filter / map (`app/(tabs)/(marketplace)/index.tsx`).
 - ✅ Order placement, tracking, history.
 - ✅ Order cancellation (buyer + seller).
-- ⚠️ **HIGH — Refund flow partial.** Schema + admin UI ready (`web/src/app/(admin)/admin/refunds/page.tsx`), but no buyer-initiated cancellation→refund trigger. **Fix:** wire RPC + buyer-side refund request UI.
+- ✅ **Refund system built — buyer + seller + admin** (built 2026-05-20, on branch `feature/buyer-seller-refunds`). Buyers get a state-gated **Cancel order** (in-window — `pending`/`confirmed`, pickup not passed → instant full refund) and **Request a refund** (out-of-window → admin-reviewed request), on both mobile (`order-progress.tsx`) and web (`my-orders`). Seller cancellation auto-refunds the buyer with a confirmation dialog (mobile `manage-orders.tsx`, web `dashboard/orders`). New admin **Refund Requests** queue (`/admin/refund-requests`) approves/rejects. New `refund_requests` table + `orders.refund_status` column (**migration applied to production, verified 2026-05-20**). All refund paths share one `issueRefund()` server core. ⚠️ **Pending: git commit + Railway deploy of `stripe-connect-sample` + a live end-to-end test in Stripe test mode.** Until deployed, the new `/api/orders/*` endpoints 404 in production.
 - 🟡 **MEDIUM — Reviews schema-only.** No post-completion review prompt UI.
 
 ### 2.2 Payments (Stripe Connect)
 - ✅ Buyer checkout, multi-seller grouping, GST 9% calculation.
 - ✅ Seller onboarding via Stripe V2 Accounts (Express).
 - 🟡 **MEDIUM — Payouts partial.** Auto-transfers work post-checkout; no manual payout UI for failed/incomplete transfers.
-- ✅ Refund end-to-end (admin only): UI + API + webhook + ledger update.
+- ✅ Refund end-to-end: admin direct refund + buyer/seller flows (see §2.1), all sharing one `issueRefund()` server core (Stripe refund + `reverse_transfer` + ledger + audit log). `transfer.failed` handler is dead code — Stripe has no such event; failed transfers surface synchronously at `transfers.create()` (see §3.1).
 - ✅ **Failed-payment recovery shipped** (resolved 2026-05-04). Cancel screen (`app/checkout-cancel.tsx`) now reads `session_id` from the deep link, surfaces a primary **Try again** CTA that routes back to `/checkout` with the cart still loaded, and cleans up the stale `pending_checkout_<sessionId>` AsyncStorage entry. Server (`stripe-connect-sample/server.js`) appends `?session_id={CHECKOUT_SESSION_ID}` to `cancel_url` and forwards it through `/api/checkout/mobile-cancel`. Empty-cart edge case falls back to "Back to marketplace" only. Note: out of scope — in-app retry-with-different-card without leaving the app (would require migrating off Stripe Checkout to PaymentSheet) and decline-reason surfacing (a cancelled Checkout Session doesn't expose the underlying decline detail).
 - ✅ Tax + platform commission (2%) + Stripe fee deduction computed server-side.
 
@@ -90,13 +90,13 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 - ⚠️ **HIGH — No email notifications.** No transactional email (Resend/SendGrid) wired. Order receipts, refund notices, status updates absent.
 
 ### 2.5 Legal & Compliance
-- ❌ **BLOCKER — All legal docs marked "draft pending lawyer review"** (`lib/legalContent.ts:9, 111-112`). App Store/Play Store will reject.
+- ❌ **BLOCKER — Legal docs not finalised.** `lib/legalContent.ts` + the mirrored `web/src/app/(public)/legal/*` pages still contain literal placeholders, not just "draft" labels: ToS §9 reads `Draft placeholder: governing law … specified by counsel`; Refunds §2–3 read `cancel until X hours before pickup`; Privacy §1 is missing the operating-entity legal name + privacy contact. A `LegalDraftNotice` banner is still rendered. **Counsel-approved final text must replace these placeholders** before App Store / Play Store submission — stores reject placeholder legal copy. (User indicated counsel review is done; the final text has not yet been supplied to paste in.)
 - 🟡 **MEDIUM — No age gate / dietary-allergen filtering** on a food marketplace.
 - ⚠️ **HIGH — No GDPR data-export endpoint.** Required for EU users.
 
 ### 2.6 Admin (`web/src/app/(admin)`)
 - ⚠️ **HIGH — User management partial.** Counts shown; no list/suspend/export UI.
-- ✅ Order management + dispute view + admin-issued refunds.
+- ✅ Order management + dispute view + admin-issued refunds + **refund-request review queue** (`/admin/refund-requests`, built 2026-05-20 — approve/reject buyer requests, plus a record of instant cancellations).
 - 🟡 **MEDIUM — Listing moderation stub only.** No moderation queue or takedown.
 - 🟢 **LOW — Analytics light.** Counts only; no revenue/cohort breakdown.
 
@@ -247,7 +247,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
   - All jobs run in parallel with concurrency cancellation on the same ref. Add the `npm run` scripts: `typecheck`, `test`, `test:ci` are wired in each project's `package.json`.
 - ⚠️ **Recommended next:** turn on **Dependabot** (Settings → Code security → Dependency graph + Dependabot alerts/updates) and **GitHub secret scanning** + **CodeQL** (free for public + GitHub Advanced Security on private). Layered on top of the CI we just set up, that closes the gap on supply-chain + accidentally-committed secrets.
 - ✅ **Test runner / tests shipped** (cross-listed with §3.8).
-- ⚠️ Migration baseline unclear — `schema.sql` is reference-only; bootstrap path on fresh env not documented.
+- ⚠️ Migration baseline unclear — `schema.sql` is reference-only; bootstrap path on fresh env not documented. **2026-05-20 spot-check** (service-role object probe) confirmed `admin_dashboard`, `webhook_idempotency`, and `refund_requests` migrations are applied to production. For a definitive list, run `select version from supabase_migrations.schema_migrations order by version;` in the Supabase SQL editor and compare to `supabase/migrations/`.
 
 ### 5.5 App Store Readiness
 - ✅ iOS bundle ID, icon, splash, location permission set.
@@ -287,10 +287,14 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 
 | # | Category | Blocker | Effort |
 |---|---|---|---|
-| 1 | Features | All legal docs marked "draft" — counsel review | 1–2 weeks |
+| 1 | Legal | Legal docs still contain placeholders — counsel-approved final text must be pasted into `lib/legalContent.ts` + `web/.../legal/*` | pending final text |
 | 2 | Ops | Push notifications half-wired (no token registration / sender) | 2d |
 
+### Pending (refund system — built but not live)
+- ⚠️ **Refund system built 2026-05-20, not yet shipped.** On branch `feature/buyer-seller-refunds`: not committed, not deployed to Railway, not end-to-end tested with a live payment. The DB migration IS applied to production. **Before the refund feature works in prod:** commit the branch, redeploy `stripe-connect-sample` to Railway, then run a Stripe-test-mode end-to-end pass (buyer cancel / buyer request → admin approve / seller cancel → confirm refund + transfer reversal land).
+
 ### Recently resolved
+- ✅ **Buyer/seller/admin refund system built (2026-05-20)** — `refund_requests` migration (applied to prod) + `issueRefund()` server core + `POST /api/orders/:id/cancel`, `POST /api/orders/:id/refund-request`, `GET /api/admin/refund-requests`, approve/reject endpoints. UI on all 5 surfaces: mobile buyer (`order-progress.tsx`), mobile seller (`manage-orders.tsx`), web buyer (`my-orders`), web seller (`dashboard/orders`), web admin (`/admin/refund-requests`). Buyers cancel instantly in-window or file a reviewed request out-of-window; seller cancellation auto-refunds with confirmation. All typechecked; server boots + routes verified. **Not yet committed or deployed — see "Pending" above.**
 - ✅ **iOS export-compliance flag (2026-05-12, PR #15)** — `app.config.ts` adds `ios.config.usesNonExemptEncryption = false`. Munchly uses only HTTPS, which Apple treats as exempt, so this is accurate. Stops Apple from prompting for export-compliance docs on every TestFlight / App Store upload.
 - ✅ **Baseline API rate limiter (2026-05-12, PR #15)** — `stripe-connect-sample/server.js` adds `apiBaselineLimiter` (120 req/min per authenticated user) mounted on `apiRouter` after `requireAuth`. Closes the gap on `/accounts`, `/accounts/:id/account-link`, `/products` which had no rate limit. Existing tighter per-endpoint checkout limiters (`/checkout` 5/min, `/checkout/transfers` 10/min, `/checkout/finalize` 10/min) still stack on top — this is a coarse abuse ceiling, not a replacement.
 - ✅ **Mobile Sentry source-map upload (2026-05-12, PR #16)** — ran `npx @sentry/wizard@latest -i reactNative`, kept the `metro.config.js` it generated (wraps Metro with `getSentryExpoConfig()` so EAS uploads source maps on every build), reverted the wizard's duplicate `Sentry.init()` to `app/_layout.tsx` (would have overridden the PII-scrubbing init in `lib/sentry.ts` with `sendDefaultPii: true` and a hardcoded DSN). `SENTRY_AUTH_TOKEN` set as EAS project secret. Crash reports on production mobile builds will now resolve to real file paths and line numbers instead of `index.android.bundle:1:48291`. Cleanup of accidentally-committed `.claude/settings.local.json` shipped in PR #17.
@@ -317,7 +321,7 @@ Legend: ❌ **BLOCKER** · ⚠️ **HIGH** · 🟡 **MEDIUM** · 🟢 **LOW** ·
 
 ## Top High-Priority Items (fix before launch or hot-fix shortly after)
 
-1. **Refund flow:** wire buyer-initiated cancellation→refund.
+1. ~~Refund flow: wire buyer-initiated cancellation→refund.~~ — **built 2026-05-20** (commit + deploy pending — see "Pending").
 2. **Email verification gate:** check `email_confirmed_at` post-login.
 3. **Email notifications:** integrate Resend/SendGrid for receipts + refund notices.
 4. **GDPR data-export endpoint** for EU users.
