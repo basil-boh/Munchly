@@ -59,11 +59,17 @@ if (!STRIPE_SECRET_KEY) {
   process.exit(1);
 }
 
-// PLACEHOLDER — Your Stripe webhook signing secret.
-// The Stripe CLI prints this (whsec_…) when you run `stripe listen`.
-// Set it in your .env file as STRIPE_WEBHOOK_SECRET.
-const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET;
-if (!STRIPE_WEBHOOK_SECRET) {
+// Your Stripe webhook signing secret(s).
+// Accepts ONE secret or a COMMA-SEPARATED LIST. Stripe's "event destinations"
+// model puts snapshot (v1) and thin (v2) events on separate destinations, each
+// with its own whsec_… secret — production sets both here, comma-separated.
+// The Stripe CLI prints a single whsec_… for local dev. Set it in .env as
+// STRIPE_WEBHOOK_SECRET (e.g. `STRIPE_WEBHOOK_SECRET=whsec_aaa,whsec_bbb`).
+const STRIPE_WEBHOOK_SECRETS = (process.env.STRIPE_WEBHOOK_SECRET || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+if (STRIPE_WEBHOOK_SECRETS.length === 0) {
   // In production, missing the webhook secret silently means every webhook
   // signature check fails and the app drifts out of sync with Stripe (paid
   // orders never finalize, capability changes never propagate). Refuse to
@@ -282,20 +288,33 @@ app.post(
     //   • v1 events       (e.g. charge.refunded, charge.dispute.*, transfer.failed)
     // Each has its own verification helper in the Stripe SDK. Peek at the
     // payload shape — v2 thin payloads have `related_object`, v1 payloads
-    // have `data.object` — and route to the correct verifier. Both verify
-    // against the same STRIPE_WEBHOOK_SECRET so the signature check is
-    // equally strict in either path.
+    // have `data.object` — and route to the correct verifier. Snapshot and
+    // thin destinations carry separate signing secrets, so we don't know up
+    // front which secret signed this event: try every configured secret and
+    // accept the first that verifies. Verification stays equally strict —
+    // a forged event matches none of the secrets and is rejected.
     let thinEvent = null;
     let v1Event = null;
     try {
       // Cheap pre-parse to detect format. Done after-the-fact verification
       // is what actually proves authenticity — this just routes us.
       const peek = JSON.parse(req.body.toString('utf8'));
-      if (peek && peek.related_object && !peek.data) {
-        thinEvent = stripeClient.parseThinEvent(req.body, sig, STRIPE_WEBHOOK_SECRET);
-      } else {
-        v1Event = stripeClient.webhooks.constructEvent(req.body, sig, STRIPE_WEBHOOK_SECRET);
+      const isThin = Boolean(peek && peek.related_object && !peek.data);
+      let lastErr = null;
+      for (const secret of STRIPE_WEBHOOK_SECRETS) {
+        try {
+          if (isThin) {
+            thinEvent = stripeClient.parseThinEvent(req.body, sig, secret);
+          } else {
+            v1Event = stripeClient.webhooks.constructEvent(req.body, sig, secret);
+          }
+          lastErr = null;
+          break;
+        } catch (err) {
+          lastErr = err;
+        }
       }
+      if (lastErr) throw lastErr;
     } catch (err) {
       req.log.warn('webhook_signature_invalid', { err: err.message });
       return res.status(400).json({ error: 'Signature verification failed' });
