@@ -4,7 +4,7 @@ import { LEGAL_LAST_UPDATED_ISO } from "@/lib/legal-meta";
 
 export const metadata: Metadata = {
   title: "Refunds & cancellations — Munchly",
-  description: "Draft refund and cancellation policy for Munchly orders.",
+  description: "Refund and cancellation policy for Munchly orders.",
 };
 
 export default function RefundsPage() {
@@ -16,9 +16,9 @@ export default function RefundsPage() {
       </header>
 
       <p className="text-muted-foreground">
-        This draft sets expectations for buyers and sellers. Replace timelines and procedures with
-        counsel-approved language that matches your actual Stripe configuration and operational
-        playbook.
+        This policy explains how cancellations and refunds work for orders placed through Munchly,
+        and reflects how the Munchly app actually processes them. Refunds are returned to the
+        original payment method through our payment provider, Stripe.
       </p>
 
       <section className="space-y-3">
@@ -33,16 +33,29 @@ export default function RefundsPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold">2. Cancellations before pickup</h2>
         <p className="text-muted-foreground">
-          Draft placeholder: define whether buyers may cancel until X hours before the scheduled
-          pickup window, how Sellers cancel, and how partial prep affects refunds.
+          A buyer may cancel an order for a full, automatic refund at any time before the Seller has
+          started preparing it — that is, while the order is still marked &quot;pending&quot; or
+          &quot;confirmed&quot;. Once the Seller has begun preparing the order, it can no longer be
+          cancelled directly; the buyer may instead submit a refund request (see section 3).
+        </p>
+        <p className="text-muted-foreground">
+          A Seller may cancel an order at any time before the buyer collects it. When a Seller
+          cancels, the buyer is automatically refunded in full.
         </p>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-semibold">3. Failed pickup or no-show</h2>
+        <h2 className="text-base font-semibold">3. Refund requests</h2>
         <p className="text-muted-foreground">
-          Draft placeholder: define whether fees are forfeited, whether Sellers must offer a
-          one-time reschedule, and how to evidence a no-show.
+          When an order can no longer be cancelled directly — for example, the Seller has already
+          started preparing it, or the pickup window has passed — the buyer may submit a refund
+          request through the app, with a reason. Munchly reviews each request and either approves a
+          full refund or declines it, taking into account whether the order was prepared, collected,
+          or affected by a quality or safety issue.
+        </p>
+        <p className="text-muted-foreground">
+          Munchly will not unreasonably withhold a refund where an order was not made available for
+          collection. Refund requests are usually reviewed within a few business days.
         </p>
       </section>
 

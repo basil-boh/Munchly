@@ -1,12 +1,11 @@
 /**
  * Native copies of the legal documents that live on the public web app at
- * `/legal/...`. Keep this in sync with `web/src/app/(public)/legal/*`. The
- * content here is the same draft text counsel will replace.
+ * `/legal/...`. Keep this in sync with `web/src/app/(public)/legal/*`.
  */
 
 import type { LegalPathKey } from '@/lib/legalUrls';
 
-export const LEGAL_LAST_UPDATED_ISO = '2026-04-18';
+export const LEGAL_LAST_UPDATED_ISO = '2026-05-20';
 
 export type LegalSection = {
   /** Numbered heading shown at the top of the section. */
@@ -32,7 +31,7 @@ export type LegalDoc = {
 
 export const LEGAL_INDEX_TITLE = 'Legal centre';
 export const LEGAL_INDEX_DESCRIPTION =
-  'Munchly connects buyers with independent home cooks in Singapore. Use the links below for our draft policies pending lawyer review.';
+  'Munchly connects buyers with independent home cooks in Singapore. The policies below explain how the service works and how we handle your personal data.';
 
 export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
   terms: {
@@ -85,19 +84,20 @@ export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
       {
         heading: '8. Limitation of liability',
         paragraphs: [
-          "To the extent permitted by Singapore law, Munchly's aggregate liability arising out of these terms or the service shall be limited as set out in counsel-approved terms. Some jurisdictions do not allow certain limitations; those limits apply only to the extent permitted.",
+          "To the maximum extent permitted by Singapore law, Munchly is not liable for any indirect, incidental, special, or consequential loss, or for any loss of profits, data, or goodwill, arising out of or relating to your use of the service. To the maximum extent permitted by law, Munchly's total aggregate liability arising out of or relating to these terms or the service shall not exceed the greater of (a) the total platform fees Munchly earned on your transactions in the twelve (12) months before the event giving rise to the claim, or (b) SGD 100.",
+          'Nothing in these terms limits or excludes liability that cannot be limited or excluded under Singapore law, including liability for death or personal injury caused by negligence, or for fraud.',
         ],
       },
       {
         heading: '9. Governing law and disputes',
         paragraphs: [
-          'Draft placeholder: governing law and dispute resolution for Singapore-based users shall be specified by counsel (for example, courts of the Republic of Singapore or arbitration rules).',
+          'These terms, and any dispute arising out of or relating to them or the service, are governed by the laws of the Republic of Singapore, without regard to its conflict-of-laws principles. You and Munchly submit to the exclusive jurisdiction of the courts of Singapore.',
         ],
       },
       {
         heading: '10. Changes',
         paragraphs: [
-          'Munchly may update these terms. Material changes should be communicated as counsel advises (for example, in-app notice or email). Continued use after the effective date may constitute acceptance.',
+          'Munchly may update these terms from time to time. For material changes, we will give reasonable notice before they take effect — for example, an in-app notice or an email to the address on your account. Continued use of the service after the effective date constitutes acceptance of the updated terms.',
         ],
       },
     ],
@@ -106,15 +106,15 @@ export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
   privacy: {
     key: 'privacy',
     title: 'Privacy Policy',
-    summary: 'How we handle personal data (PDPA-oriented draft).',
+    summary: 'How we collect, use, and protect your personal data (PDPA-aligned).',
     intro: [
-      "This draft describes how Munchly intends to collect, use, and disclose personal data in connection with the Munchly marketplace. It is structured for review against Singapore's Personal Data Protection Act 2012 (PDPA). Munchly will publish a counsel-approved version before relying on this policy.",
+      "This Privacy Policy explains how Munchly collects, uses, and discloses personal data in connection with the Munchly marketplace. It is written to align with Singapore's Personal Data Protection Act 2012 (PDPA).",
     ],
     sections: [
       {
         heading: '1. Who holds your data',
         paragraphs: [
-          'The data controller will be the Munchly operating entity identified on this page once incorporated. Contact details for privacy inquiries will be added here.',
+          'Munchly is operated as a sole proprietorship registered in Singapore ("Munchly", "we", "us"). For any question about this policy, or to make a request about your personal data, contact us at support@munchly.sg.',
         ],
       },
       {
@@ -173,7 +173,7 @@ export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
       {
         heading: '7. Your rights',
         paragraphs: [
-          'Subject to exceptions in the PDPA, you may have rights to access and correct your personal data, withdraw consent for certain optional uses, and lodge a complaint with the relevant regulator. Munchly will provide contact instructions for requests in the final policy.',
+          'Subject to the exceptions in the PDPA, you may request access to and correction of your personal data, and withdraw consent for certain optional uses. You may also lodge a complaint with the Personal Data Protection Commission of Singapore. To make a request, contact us at support@munchly.sg; we will respond within a reasonable time as required by the PDPA.',
         ],
       },
       {
@@ -190,7 +190,7 @@ export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
     title: 'Seller / merchant terms',
     summary: 'Additional terms for sellers, payouts, and Stripe Connect.',
     intro: [
-      'These draft terms apply to users who create listings, receive orders, or receive payouts through Munchly. They are additional to the general Terms of Service and must be reviewed with counsel alongside your Stripe Connect agreement.',
+      'These terms apply to users who create listings, receive orders, or receive payouts through Munchly ("Sellers"). They are additional to the general Terms of Service and apply alongside the Stripe Connect agreement you accept during onboarding.',
     ],
     sections: [
       {
@@ -235,9 +235,9 @@ export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
   refunds: {
     key: 'refunds',
     title: 'Refunds & cancellations',
-    summary: 'Preorder, pickup, and payment disputes (draft).',
+    summary: 'Cancellations, refunds, and payment disputes.',
     intro: [
-      'This draft sets expectations for buyers and sellers. Replace timelines and procedures with counsel-approved language that matches your actual Stripe configuration and operational playbook.',
+      'This policy explains how cancellations and refunds work for orders placed through Munchly, and reflects how the Munchly app actually processes them. Refunds are returned to the original payment method through our payment provider, Stripe.',
     ],
     sections: [
       {
@@ -249,13 +249,15 @@ export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
       {
         heading: '2. Cancellations before pickup',
         paragraphs: [
-          'Draft placeholder: define whether buyers may cancel until X hours before the scheduled pickup window, how Sellers cancel, and how partial prep affects refunds.',
+          'A buyer may cancel an order for a full, automatic refund at any time before the Seller has started preparing it — that is, while the order is still marked "pending" or "confirmed". Once the Seller has begun preparing the order, it can no longer be cancelled directly; the buyer may instead submit a refund request (see section 3).',
+          'A Seller may cancel an order at any time before the buyer collects it. When a Seller cancels, the buyer is automatically refunded in full.',
         ],
       },
       {
-        heading: '3. Failed pickup or no-show',
+        heading: '3. Refund requests',
         paragraphs: [
-          'Draft placeholder: define whether fees are forfeited, whether Sellers must offer a one-time reschedule, and how to evidence a no-show.',
+          'When an order can no longer be cancelled directly — for example, the Seller has already started preparing it, or the pickup window has passed — the buyer may submit a refund request through the app, with a reason. Munchly reviews each request and either approves a full refund or declines it, taking into account whether the order was prepared, collected, or affected by a quality or safety issue.',
+          'Munchly will not unreasonably withhold a refund where an order was not made available for collection. Refund requests are usually reviewed within a few business days.',
         ],
       },
       {
@@ -276,7 +278,7 @@ export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
   community: {
     key: 'community',
     title: 'Community & content',
-    summary: 'Listings, photos, and reviews (draft).',
+    summary: 'Rules for listings, photos, and reviews.',
     sections: [
       {
         heading: '1. Your content',
@@ -299,7 +301,7 @@ export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
       {
         heading: '4. Moderation',
         paragraphs: [
-          'Munchly may remove content or restrict accounts to protect users and comply with law. Procedures for appeals will be described in the final policy where required.',
+          'Munchly may remove content or restrict accounts to protect users and comply with the law. Where appropriate, we will tell you the reason, and you may contact us at support@munchly.sg to ask us to review the decision.',
         ],
       },
     ],
@@ -308,21 +310,21 @@ export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
   cookies: {
     key: 'cookies',
     title: 'Cookies & similar technologies',
-    summary: 'Web cookies (draft).',
+    summary: 'How the website uses cookies and similar technologies.',
     intro: [
-      "This page describes how Munchly's website may use cookies and similar technologies. Update it when you add analytics or advertising pixels that require consent under the PDPA or ePrivacy-style expectations for your audience.",
+      'This page describes how the Munchly website uses cookies and similar technologies. If we introduce analytics or advertising technologies that require consent, we will update this page and ask for consent as required.',
     ],
     sections: [
       {
         heading: '1. Essential cookies',
         paragraphs: [
-          'Some cookies are required to operate the site (for example, session and security cookies). These are typically exempt from marketing consent requirements but should still be described in the final version.',
+          'Some cookies are required for the site to function — for example, session and security cookies that keep you signed in and protect against fraud. These are not used for marketing and cannot be switched off through the site.',
         ],
       },
       {
         heading: '2. Analytics and performance',
         paragraphs: [
-          'If you enable optional analytics on the marketing site, describe the vendor, what is collected, and how users can opt out or withdraw consent.',
+          'If Munchly introduces optional analytics on the website, this page will be updated to name the provider, describe what is collected, and explain how to opt out or withdraw consent.',
         ],
       },
       {
@@ -339,7 +341,7 @@ export const LEGAL_DOCS: Record<Exclude<LegalPathKey, 'index'>, LegalDoc> = {
     title: 'Subprocessors',
     summary: 'Infrastructure and payment processors we use.',
     intro: [
-      'Munchly uses third-party services to operate the platform. This list is a technical draft for transparency and should be reconciled with your Privacy Policy and vendor DPAs after legal review.',
+      'Munchly uses the third-party services below to operate the platform. Payment data is handled by our payment provider under its own agreements and PCI obligations.',
     ],
     sections: [],
     table: {

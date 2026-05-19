@@ -13,8 +13,8 @@ export default function LegalIndexPage() {
       <header>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Legal centre</h1>
         <p className="mt-2 text-muted-foreground">
-          Munchly connects buyers with independent home cooks in Singapore. Use the links below
-          for draft policies pending lawyer review.
+          Munchly connects buyers with independent home cooks in Singapore. The policies below
+          explain how the service works and how we handle your personal data.
         </p>
       </header>
       <ul className="list-none space-y-3 border-t border-border pt-6">
@@ -28,7 +28,7 @@ export default function LegalIndexPage() {
           <Link href={legalPaths.privacy} className="font-medium text-primary hover:underline">
             Privacy Policy
           </Link>
-          <p className="text-muted-foreground">How we handle personal data (PDPA-oriented draft).</p>
+          <p className="text-muted-foreground">How we collect, use, and protect your personal data (PDPA-aligned).</p>
         </li>
         <li>
           <Link href={legalPaths.sellerTerms} className="font-medium text-primary hover:underline">
@@ -40,19 +40,19 @@ export default function LegalIndexPage() {
           <Link href={legalPaths.refunds} className="font-medium text-primary hover:underline">
             Refunds & cancellations
           </Link>
-          <p className="text-muted-foreground">Preorder, pickup, and payment disputes (draft).</p>
+          <p className="text-muted-foreground">Cancellations, refunds, and payment disputes.</p>
         </li>
         <li>
           <Link href={legalPaths.community} className="font-medium text-primary hover:underline">
             Community & content
           </Link>
-          <p className="text-muted-foreground">Listings, photos, and reviews (draft).</p>
+          <p className="text-muted-foreground">Rules for listings, photos, and reviews.</p>
         </li>
         <li>
           <Link href={legalPaths.cookies} className="font-medium text-primary hover:underline">
             Cookies & similar technologies
           </Link>
-          <p className="text-muted-foreground">Web cookies (draft).</p>
+          <p className="text-muted-foreground">How the website uses cookies and similar technologies.</p>
         </li>
         <li>
           <Link href={legalPaths.subprocessors} className="font-medium text-primary hover:underline">

@@ -6,7 +6,7 @@ import { legalPaths } from "@/lib/legal-paths";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — Munchly",
-  description: "Draft privacy policy for Munchly (Singapore PDPA-oriented).",
+  description: "Privacy policy for Munchly (Singapore PDPA-aligned).",
 };
 
 export default function PrivacyPage() {
@@ -18,17 +18,17 @@ export default function PrivacyPage() {
       </header>
 
       <p className="text-muted-foreground">
-        This draft describes how Munchly intends to collect, use, and disclose personal data in
-        connection with the Munchly marketplace. It is structured for review against Singapore&apos;s
-        Personal Data Protection Act 2012 (PDPA). Munchly will publish a counsel-approved version
-        before relying on this policy.
+        This Privacy Policy explains how Munchly collects, uses, and discloses personal data in
+        connection with the Munchly marketplace. It is written to align with Singapore&apos;s
+        Personal Data Protection Act 2012 (PDPA).
       </p>
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold">1. Who holds your data</h2>
         <p className="text-muted-foreground">
-          The data controller will be the Munchly operating entity identified on this page once
-          incorporated. Contact details for privacy inquiries will be added here.
+          Munchly is operated as a sole proprietorship registered in Singapore (&quot;Munchly&quot;,
+          &quot;we&quot;, &quot;us&quot;). For any question about this policy, or to make a request
+          about your personal data, contact us at support@munchly.sg.
         </p>
       </section>
 
@@ -106,10 +106,11 @@ export default function PrivacyPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold">7. Your rights</h2>
         <p className="text-muted-foreground">
-          Subject to exceptions in the PDPA, you may have rights to access and correct your
-          personal data, withdraw consent for certain optional uses, and lodge a complaint with
-          the relevant regulator. Munchly will provide contact instructions for requests in the
-          final policy.
+          Subject to the exceptions in the PDPA, you may request access to and correction of your
+          personal data, and withdraw consent for certain optional uses. You may also lodge a
+          complaint with the Personal Data Protection Commission of Singapore. To make a request,
+          contact us at support@munchly.sg; we will respond within a reasonable time as required by
+          the PDPA.
         </p>
       </section>
 

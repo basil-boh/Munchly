@@ -4,7 +4,7 @@ import { LEGAL_LAST_UPDATED_ISO } from "@/lib/legal-meta";
 
 export const metadata: Metadata = {
   title: "Community & content — Munchly",
-  description: "Draft community and user-generated content policy for Munchly.",
+  description: "Community and user-generated content policy for Munchly.",
 };
 
 export default function CommunityPage() {
@@ -44,8 +44,9 @@ export default function CommunityPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold">4. Moderation</h2>
         <p className="text-muted-foreground">
-          Munchly may remove content or restrict accounts to protect users and comply with law.
-          Procedures for appeals will be described in the final policy where required.
+          Munchly may remove content or restrict accounts to protect users and comply with the law.
+          Where appropriate, we will tell you the reason, and you may contact us at
+          support@munchly.sg to ask us to review the decision.
         </p>
       </section>
     </div>

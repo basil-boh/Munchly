@@ -4,7 +4,7 @@ import { LEGAL_LAST_UPDATED_ISO } from "@/lib/legal-meta";
 
 export const metadata: Metadata = {
   title: "Terms of Service — Munchly",
-  description: "Draft terms of service for the Munchly marketplace.",
+  description: "Terms of service for the Munchly marketplace.",
 };
 
 export default function TermsPage() {
@@ -18,7 +18,7 @@ export default function TermsPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold">1. Who we are</h2>
         <p className="text-muted-foreground">
-          Munchly provides software and a marketplace that helps buyers discover orders from
+          Munchly provides software and a marketplace that helps buyers discover and order from
           independent sellers (&quot;Sellers&quot;) who offer home-prepared food for pickup.
           Munchly does not prepare food and is not a party to the sale of food between you and a
           Seller except as needed to operate payments and the platform.
@@ -86,28 +86,38 @@ export default function TermsPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold">8. Limitation of liability</h2>
         <p className="text-muted-foreground">
-          To the extent permitted by Singapore law, Munchly&apos;s aggregate liability arising out
-          of these terms or the service shall be limited as set out in counsel-approved terms.
-          Some jurisdictions do not allow certain limitations; those limits apply only to the extent
-          permitted.
+          To the maximum extent permitted by Singapore law, Munchly is not liable for any indirect,
+          incidental, special, or consequential loss, or for any loss of profits, data, or goodwill,
+          arising out of or relating to your use of the service. To the maximum extent permitted by
+          law, Munchly&apos;s total aggregate liability arising out of or relating to these terms or
+          the service shall not exceed the greater of (a) the total platform fees Munchly earned on
+          your transactions in the twelve (12) months before the event giving rise to the claim, or
+          (b) SGD 100.
+        </p>
+        <p className="text-muted-foreground">
+          Nothing in these terms limits or excludes liability that cannot be limited or excluded
+          under Singapore law, including liability for death or personal injury caused by
+          negligence, or for fraud.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold">9. Governing law and disputes</h2>
         <p className="text-muted-foreground">
-          Draft placeholder: governing law and dispute resolution for Singapore-based users shall
-          be specified by counsel (for example, courts of the Republic of Singapore or arbitration
-          rules).
+          These terms, and any dispute arising out of or relating to them or the service, are
+          governed by the laws of the Republic of Singapore, without regard to its conflict-of-laws
+          principles. You and Munchly submit to the exclusive jurisdiction of the courts of
+          Singapore.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold">10. Changes</h2>
         <p className="text-muted-foreground">
-          Munchly may update these terms. Material changes should be communicated as counsel advises
-          (for example, in-app notice or email). Continued use after the effective date may
-          constitute acceptance.
+          Munchly may update these terms from time to time. For material changes, we will give
+          reasonable notice before they take effect — for example, an in-app notice or an email to
+          the address on your account. Continued use of the service after the effective date
+          constitutes acceptance of the updated terms.
         </p>
       </section>
     </div>
