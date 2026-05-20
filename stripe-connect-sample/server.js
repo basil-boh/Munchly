@@ -552,6 +552,21 @@ app.get('/api/checkout/mobile-cancel', (req, res) => {
   res.redirect(target);
 });
 
+// ── Stripe Connect onboarding return bridges (browser; no JWT) ──
+// Stripe's v2 Account Links require https return_url/refresh_url, so we
+// land here and immediately bounce back into the mobile app via the
+// munchly:// scheme. The Sell screen's browser-dismiss handler then
+// re-fetches account status with a proper Supabase Bearer token.
+app.get('/api/stripe/onboarding-return', (req, res) => {
+  const accountId = req.query.accountId || '';
+  res.redirect(`munchly://stripe/return?accountId=${encodeURIComponent(accountId)}`);
+});
+
+app.get('/api/stripe/onboarding-refresh', (req, res) => {
+  const accountId = req.query.accountId || '';
+  res.redirect(`munchly://stripe/refresh?accountId=${encodeURIComponent(accountId)}`);
+});
+
 // ────────────────────────────────────────────────────────────
 // Authenticated JSON API (Bearer Supabase access_token from Munchly)
 // ────────────────────────────────────────────────────────────
@@ -1005,13 +1020,11 @@ apiRouter.post('/accounts/:id/account-link', async (req, res) => {
           // (card_payments) and recipient (stripe_transfers).
           configurations: ['merchant', 'recipient'],
 
-          // Where to send the user if the link expires.
-          refresh_url: `${ROOT_URL}/?accountId=${accountId}&refresh=true`,
-
-          // Where to send the user after they complete (or
-          // exit) onboarding. We include the accountId so the
-          // dashboard can fetch the updated status.
-          return_url: `${ROOT_URL}/?accountId=${accountId}`,
+          // Stripe v2 Account Links require https URLs. We land on a
+          // server bridge that immediately 302s into the munchly://
+          // deep link, dropping the user back in the app.
+          refresh_url: `${ROOT_URL}/api/stripe/onboarding-refresh?accountId=${accountId}`,
+          return_url: `${ROOT_URL}/api/stripe/onboarding-return?accountId=${accountId}`,
         },
       },
     });
