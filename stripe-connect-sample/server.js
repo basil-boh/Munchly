@@ -1005,13 +1005,15 @@ apiRouter.post('/accounts/:id/account-link', async (req, res) => {
           // (card_payments) and recipient (stripe_transfers).
           configurations: ['merchant', 'recipient'],
 
-          // Where to send the user if the link expires.
-          refresh_url: `${ROOT_URL}/?accountId=${accountId}&refresh=true`,
+          // Where to send the user if the link expires. Deep-links back
+          // into the mobile app so the Sell screen can re-request a link
+          // with a fresh Supabase JWT.
+          refresh_url: `munchly://stripe/refresh?accountId=${accountId}`,
 
-          // Where to send the user after they complete (or
-          // exit) onboarding. We include the accountId so the
-          // dashboard can fetch the updated status.
-          return_url: `${ROOT_URL}/?accountId=${accountId}`,
+          // Where to send the user after they complete (or exit)
+          // onboarding. Deep-links into the app; the Sell screen's
+          // browser-dismiss handler re-fetches account status with auth.
+          return_url: `munchly://stripe/return?accountId=${accountId}`,
         },
       },
     });
