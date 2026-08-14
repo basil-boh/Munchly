@@ -10,11 +10,11 @@
     "test:ci": "jest --ci --coverage --maxWorkers=2"
   },
   "dependencies": {
-    "@sentry/node": "^10.51.0",
+    "@sentry/node": "^10.70.0",
     "@supabase/supabase-js": "^2.49.1",
     "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "express-rate-limit": "^8.4.1",
+    "express": "^4.22.2",
+    "express-rate-limit": "^8.6.2",
     "stripe": "^21.0.1"
   },
   "devDependencies": {
