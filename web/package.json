@@ -20,7 +20,7 @@
     "@radix-ui/react-switch": "^1.2.6",
     "@radix-ui/react-tabs": "^1.1.13",
     "@radix-ui/react-tooltip": "^1.2.8",
-    "@sentry/nextjs": "^10.51.0",
+    "@sentry/nextjs": "^10.70.0",
     "@supabase/ssr": "^0.10.2",
     "@supabase/supabase-js": "^2.103.0",
     "@vis.gl/react-google-maps": "^1.8.3",
@@ -32,7 +32,7 @@
     "next": "16.2.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "react-native": "0.83.2",
+    "react-native": "0.87.0",
     "recharts": "^3.8.1",
     "tailwind-merge": "^3.5.0"
   },
